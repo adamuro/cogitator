@@ -1,0 +1,22 @@
+name: Update units
+
+# Redeploys the app every week, so that its build downloads the latest Wahapedia export.
+# If the export can't be downloaded, the deployment fails and the previous one stays live.
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays at 06:00 UTC
+  workflow_dispatch:
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger a Vercel deployment
+        env:
+          DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::error::Add the URL of a Vercel deploy hook as the VERCEL_DEPLOY_HOOK secret."
+            exit 1
+          fi
+          curl --fail --silent --show-error --request POST "$DEPLOY_HOOK"

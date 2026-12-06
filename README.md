@@ -25,6 +25,8 @@ The file isn't in git because the data belongs to Games Workshop. A deployment h
 npm run update-units && npm run build
 ```
 
+On Vercel, `vercel.json` does this. The "Update units" workflow redeploys every Monday, so that new rules arrive without a code change. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
+
 Without the file, players can still create custom units.
 
 ## Where things are
