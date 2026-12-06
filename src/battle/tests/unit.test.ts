@@ -165,6 +165,149 @@ describe("weapons", () => {
 	});
 });
 
+describe("weapons that wargear options limit", () => {
+	const set = (unit: BattleUnit, name: string, value: number) =>
+		setWeaponCount(unit, getWeapon(unit, name), value);
+	const getMax = (unit: BattleUnit, name: string) =>
+		getMaxWeaponCount(unit, getWeapon(unit, name));
+	const resize = (unit: BattleUnit, value: number) => {
+		const [model] = unit.models;
+		if (!model) throw new Error("The unit has no models.");
+		return setModelCount(unit, model, value);
+	};
+
+	describe("that a model can take more of", () => {
+		// Like a battlesuit commander, who can swap its burst cannon and take three more weapons.
+		const added = [{ option: 1, amount: { count: 3 } }];
+		const swap = { used: [0], replaces: ["Burst cannon"], added };
+		const commander = createUnit(
+			createSquad({
+				models: [
+					{
+						name: "Commander",
+						count: 1,
+						maxCount: 1,
+						toughness: 5,
+						wounds: 6,
+						save: 3,
+					},
+				],
+				weapons: [
+					createWeapon({
+						name: "Burst cannon",
+						limit: { offered: [{ count: 3 }] },
+						added,
+					}),
+					createWeapon({
+						name: "Missile pod",
+						...swap,
+						limit: { offered: [{ count: 1 }, { count: 3 }] },
+					}),
+					createWeapon({
+						name: "Ion blaster",
+						...swap,
+						limit: { offered: [{ count: 1 }, { count: 1 }], unique: true },
+					}),
+				],
+			}),
+		);
+		const counts = (unit: BattleUnit) =>
+			["Burst cannon", "Missile pod", "Ion blaster"].map((name) =>
+				count(unit, name),
+			);
+
+		it("can be added to what it has", () => {
+			expect(getMax(commander, "Missile pod")).toBe(4);
+			expect(counts(set(commander, "Missile pod", 3))).toEqual([1, 3, 0]);
+			expect(counts(set(commander, "Missile pod", 4))).toEqual([0, 4, 0]);
+		});
+
+		it("never make more weapons than the options allow in all", () => {
+			const full = set(set(commander, "Missile pod", 2), "Ion blaster", 1);
+
+			expect(counts(full)).toEqual([1, 2, 1]);
+			expect(counts(set(full, "Missile pod", 3))).toEqual([0, 3, 1]);
+			expect(counts(set(full, "Missile pod", 9))).toEqual([0, 3, 1]);
+		});
+
+		it("are only taken once if the model can't have two", () => {
+			expect(getMax(commander, "Ion blaster")).toBe(1);
+			expect(counts(set(commander, "Ion blaster", 3))).toEqual([1, 0, 1]);
+		});
+	});
+
+	it("depend on how many models can take them", () => {
+		const squad = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon(),
+					createWeapon({
+						name: "Plasma gun",
+						used: [0],
+						replaces: ["Rifle"],
+						limit: { offered: [{ count: 1, per: 5 }] },
+					}),
+				],
+			}),
+		);
+
+		expect(getMax(squad, "Plasma gun")).toBe(1);
+		expect(getMax(resize(squad, 10), "Plasma gun")).toBe(2);
+	});
+
+	it("can be kept to fewer for the whole unit", () => {
+		const squad = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon(),
+					createWeapon({
+						name: "Flamer",
+						used: [0],
+						replaces: ["Rifle"],
+						limit: {
+							offered: [{ count: 1, per: 1 }],
+							max: [{ count: 1 }, { count: 1, per: 10 }],
+						},
+					}),
+				],
+			}),
+		);
+
+		expect(getMax(squad, "Flamer")).toBe(1);
+		expect(getMax(resize(squad, 10), "Flamer")).toBe(2);
+	});
+
+	it("can be for one type of model only", () => {
+		const [trooper] = createSquad().models;
+		if (!trooper) throw new Error("The squad has no models.");
+		const squad = createUnit(
+			createSquad({
+				models: [
+					{ ...trooper, name: "Sergeant", count: 1, maxCount: 1 },
+					trooper,
+				],
+				weapons: [
+					createWeapon({ used: [1, 1] }),
+					createWeapon({
+						name: "Plasma pistol",
+						used: [0, 0],
+						replaces: ["Rifle"],
+						limit: { offered: [{ count: 1, model: 0 }] },
+					}),
+				],
+			}),
+		);
+
+		const sergeant = squad.models.find(({ name }) => name === "Sergeant");
+		if (!sergeant) throw new Error("The squad has no Sergeant.");
+		const withoutSergeant = setModelCount(squad, sergeant, 0);
+
+		expect(getMax(squad, "Plasma pistol")).toBe(1);
+		expect(getMax(resize(squad, 10), "Plasma pistol")).toBe(1);
+		expect(getMax(withoutSergeant, "Plasma pistol")).toBe(0);
+	});
+});
+
 describe("modifiers", () => {
 	const squad = createUnit(createSquad());
 	const lethal: Effect = { type: "keyword", value: "LETHAL HITS" };

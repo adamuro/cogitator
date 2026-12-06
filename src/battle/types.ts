@@ -9,11 +9,13 @@ export interface BattleModel extends ModelProfile {
 	custom?: boolean;
 }
 
-export interface BattleWeapon extends Omit<Weapon, "used"> {
+export interface BattleWeapon extends Omit<Weapon, "used" | "carried"> {
 	id: string;
 	partId: string;
 	/** How many each model uses by default, by the id of the model. */
 	usedBy: Record<string, number>;
+	/** How many each model has, by the id of the model, if that's more than it uses. */
+	carriedBy?: Record<string, number>;
 	/** How many more or fewer are used than by default. */
 	extra: number;
 	/** The index of the chosen profile. */

@@ -2,6 +2,7 @@ import { averageDice, isDice, parseDice } from "@/simulation/dice";
 import { getWoundRoll } from "@/simulation/resolve";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
 import type { ModelProfile, Weapon } from "../types";
+import { SWAP, getAdditions, getLimit, parseOptions } from "./options";
 import type { Row } from "./tables";
 import { capitalise, findNames, normaliseName, toPlainText } from "./text";
 
@@ -27,30 +28,51 @@ export function importWeapons(
 	const weapons = groupProfiles(wargear).map((weapon) => ({
 		...weapon,
 		used: models.map(() => 0),
+		carried: models.map(() => 0),
 	}));
 
 	const swaps = options.map(parseSwap);
 	const loadouts = parseLoadouts(loadout, models);
 	const names = weapons.map(({ name }) => name);
 	for (const { shares, items } of correctNames(loadouts, names, swaps)) {
-		for (const { weapon, count } of getUsedWeapons(items, weapons)) {
-			weapon.used = weapon.used.map(
-				(used, index) => used + count * (shares[index] ?? 0),
-			);
+		const add = (counts: number[], count: number) =>
+			counts.map((total, index) => total + count * (shares[index] ?? 0));
+		const carried = getCarriedWeapons(items, weapons);
+		for (const { weapon, count } of carried) {
+			weapon.carried = add(weapon.carried, count);
+		}
+		for (const { weapon, count } of getUsedWeapons(carried)) {
+			weapon.used = add(weapon.used, count);
 		}
 	}
 
 	// Models that no loadout mentions are equipped like the others.
 	const isEquipped = (index: number) => weapons.some(({ used }) => used[index]);
 	const equipped = models.findIndex((_, index) => isEquipped(index));
+	const share = (counts: number[]) =>
+		counts.map((count, index) =>
+			isEquipped(index) ? count : (counts[equipped] ?? 0),
+		);
 
-	return weapons.map((weapon) => ({
+	const shared = weapons.map(({ used, carried, ...weapon }) => ({
 		...weapon,
-		used: weapon.used.map((used, index) =>
-			isEquipped(index) ? used : (weapon.used[equipped] ?? 0),
-		),
-		replaces: getReplaced(weapon, weapons, swaps),
+		used: share(used),
+		carried: share(carried),
 	}));
+	const parsed = parseOptions(options, models);
+	return shared.map(({ used, carried, ...weapon }) => {
+		const limit = getLimit(weapon, shared, parsed, carried.some(Boolean));
+		const added = getAdditions(weapon, shared, parsed);
+		return {
+			...weapon,
+			used,
+			// Most models use everything they carry, so it's only kept if it's different.
+			...(carried.some((count, index) => count !== used[index]) && { carried }),
+			replaces: getReplaced(weapon, shared, swaps),
+			...(limit && { limit }),
+			...(added.length > 0 && { added }),
+		};
+	});
 }
 
 /** Combines the profiles of weapons such as "Plasma Pistol - Standard" into one weapon. */
@@ -164,18 +186,23 @@ function findSimilar(name: string, names: string[]): string | undefined {
 	return [...names].sort((a, b) => countWords(b) - countWords(a))[0];
 }
 
-/** Models shoot with all of their weapons except pistols, and fight with their best weapon. */
-function getUsedWeapons(
+/** Returns the weapons of a loadout, and how many of each. */
+function getCarriedWeapons<T extends Pick<Weapon, "name">>(
 	items: Loadout["items"],
-	weapons: Omit<Weapon, "replaces">[],
+	weapons: T[],
 ) {
-	const carried = weapons.flatMap((weapon) => {
+	return weapons.flatMap((weapon) => {
 		const item = items.find(
 			({ name }) => withoutSpaces(name) === withoutSpaces(weapon.name),
 		);
 		return item ? { weapon, count: item.count } : [];
 	});
+}
 
+/** Models shoot with all of their weapons except pistols, and fight with their best weapon. */
+function getUsedWeapons<T extends Pick<Weapon, "type" | "profiles">>(
+	carried: { weapon: T; count: number }[],
+) {
 	const ranged = carried.filter(({ weapon }) => weapon.type === "ranged");
 	const pistols = ranged.filter(({ weapon }) => isPistol(weapon));
 
@@ -197,15 +224,13 @@ function getUsedWeapons(
 /** Reads options such as "This model's bolt pistol can be replaced with 1 plasma pistol." */
 function parseSwap({ description = "" }: Row): Swap {
 	const text = toPlainText(description);
-	const match = text.match(
-		/(?:(?:have|has) (?:their|its|his|her) |replace (?:their|its|his|her) |s?' ?s? )(.+?) (?:(?:can (?:each )?be )?replaced )?with (.+)/,
-	);
+	const match = text.match(SWAP);
 	return { given: match?.[1] ?? "", taken: match?.[2] ?? text };
 }
 
 function getReplaced(
-	weapon: Omit<Weapon, "replaces">,
-	weapons: Omit<Weapon, "replaces">[],
+	weapon: Pick<Weapon, "name" | "type">,
+	weapons: Pick<Weapon, "name" | "type">[],
 	swaps: Swap[],
 ): string[] {
 	const names = weapons.map(({ name }) => name);

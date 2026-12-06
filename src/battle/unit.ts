@@ -1,4 +1,4 @@
-import type { Unit } from "@/catalogue/types";
+import type { Amount, Unit } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
 import { isSimulated, parseKeyword } from "@/simulation/keywords";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
@@ -32,20 +32,25 @@ export function attachUnit(unit: BattleUnit, attached: Unit): BattleUnit {
 	const { id: partId, name, keywords, points } = attached;
 	const models = attached.models.map((model, index) => ({
 		...model,
-		id: `${partId}-model-${index}`,
+		id: getModelId(partId, index),
 		partId,
 	}));
-	const weapons = attached.weapons.map(({ used, ...weapon }, index) => ({
-		...weapon,
-		id: `${partId}-weapon-${index}`,
-		partId,
-		usedBy: Object.fromEntries(
-			models.map((model, modelIndex) => [model.id, used[modelIndex] ?? 0]),
-		),
-		extra: 0,
-		profile: 0,
-		effects: [],
-	}));
+	const byModel = (counts: number[]) =>
+		Object.fromEntries(
+			models.map((model, index) => [model.id, counts[index] ?? 0]),
+		);
+	const weapons = attached.weapons.map(
+		({ used, carried, ...weapon }, index) => ({
+			...weapon,
+			id: `${partId}-weapon-${index}`,
+			partId,
+			usedBy: byModel(used),
+			...(carried && { carriedBy: byModel(carried) }),
+			extra: 0,
+			profile: 0,
+			effects: [],
+		}),
+	);
 	const abilities = attached.abilities.map((ability, index) => ({
 		...ability,
 		id: `${partId}-ability-${index}`,
@@ -63,6 +68,11 @@ export function attachUnit(unit: BattleUnit, attached: Unit): BattleUnit {
 		weapons: [...unit.weapons, ...weapons],
 		abilities: [...unit.abilities, ...abilities],
 	};
+}
+
+/** The datasheets refer to models by their place in the unit. */
+function getModelId(partId: string, index: number): string {
+	return `${partId}-model-${index}`;
 }
 
 export function detachUnit(unit: BattleUnit, partId: string): BattleUnit {
@@ -322,7 +332,51 @@ export function getMaxWeaponCount(
 	const sum = (weapons: BattleWeapon[]) =>
 		weapons.reduce((total, { id }) => total + (counts.get(id) ?? 0), 0);
 	const replaced = group.filter(({ name }) => weapon.replaces.includes(name));
-	return getSlots(unit, group) - sum(group) + sum([weapon, ...replaced]);
+	return Math.min(
+		getWeaponCap(unit, weapon),
+		getSlots(unit, group) - sum(group) + sum([weapon, ...replaced]),
+	);
+}
+
+/**
+ * Returns the most of a weapon that the wargear options allow, whatever the other weapons are: the ones
+ * the models carry, and the ones that they can take. Never fewer than they use by default.
+ */
+function getWeaponCap(unit: BattleUnit, weapon: BattleWeapon): number {
+	const { limit, partId } = weapon;
+	if (!limit) return Number.POSITIVE_INFINITY;
+
+	const offered = sumAmounts(unit, partId, limit.offered);
+	const allowed = limit.max
+		? Math.min(offered, sumAmounts(unit, partId, limit.max))
+		: offered;
+	const cap = getCarriedCount(unit, weapon) + allowed;
+	return Math.max(
+		getDefaultCount(unit, weapon),
+		limit.unique ? Math.min(cap, getPartSize(unit, partId)) : cap,
+	);
+}
+
+/** Works out numbers such as "1 for every 5 models in the unit", for a part of the unit. */
+function sumAmounts(unit: BattleUnit, partId: string, amounts: Amount[]) {
+	return amounts.reduce((sum, { count, per, model }) => {
+		if (model !== undefined) {
+			const id = getModelId(partId, model);
+			return (
+				sum + count * (unit.models.find((other) => other.id === id)?.count ?? 0)
+			);
+		}
+		return (
+			sum + count * (per ? Math.floor(getPartSize(unit, partId) / per) : 1)
+		);
+	}, 0);
+}
+
+function getPartSize(unit: BattleUnit, partId: string): number {
+	return unit.models.reduce(
+		(sum, model) => (model.partId === partId ? sum + model.count : sum),
+		0,
+	);
 }
 
 /** How many of a weapon the player has chosen, which can be more than the models can hold. */
@@ -339,7 +393,10 @@ function getGroupCounts(
 	group: BattleWeapon[],
 ): Map<string, number> {
 	const counts = new Map(
-		group.map((weapon) => [weapon.id, getChosenCount(unit, weapon)]),
+		group.map((weapon) => [
+			weapon.id,
+			Math.min(getChosenCount(unit, weapon), getWeaponCap(unit, weapon)),
+		]),
 	);
 	let excess =
 		[...counts.values()].reduce((sum, count) => sum + count, 0) -
@@ -356,26 +413,40 @@ function getGroupCounts(
 }
 
 /**
- * Returns how many weapons of a group the models can hold together: as many as they have by default,
- * or one each if they don't use any of them by default, like pistols.
+ * Returns how many weapons of a group the models can use together: as many as they use by default, or
+ * as many as they carry if they don't use any of them by default, like pistols. Options such as "This
+ * model can be equipped with up to three of the following" add more.
  */
 function getSlots(unit: BattleUnit, group: BattleWeapon[]): number {
-	const slots = group.reduce(
-		(sum, weapon) => sum + getDefaultCount(unit, weapon),
-		0,
+	const partId = group[0]?.partId ?? "";
+	const additions = new Map(
+		group.flatMap(({ added = [] }) =>
+			added.map(({ option, amount }) => [option, amount]),
+		),
 	);
-	if (slots > 0) return slots;
+	const extra = sumAmounts(unit, partId, [...additions.values()]);
+	const sum = (count: (weapon: BattleWeapon) => number) =>
+		group.reduce((total, weapon) => total + count(weapon), 0);
 
-	const partId = group[0]?.partId;
-	return unit.models.reduce(
-		(sum, model) => (model.partId === partId ? sum + model.count : sum),
-		0,
-	);
+	const used = sum((weapon) => getDefaultCount(unit, weapon));
+	if (used > 0) return used + extra;
+	const carried = sum((weapon) => getCarriedCount(unit, weapon));
+	if (carried > 0 || additions.size > 0) return carried + extra;
+	// Without any of that, no option for these weapons was understood.
+	return getPartSize(unit, partId);
 }
 
 function getDefaultCount(unit: BattleUnit, { usedBy }: BattleWeapon): number {
+	return countByModel(unit, usedBy);
+}
+
+function getCarriedCount(unit: BattleUnit, weapon: BattleWeapon): number {
+	return countByModel(unit, weapon.carriedBy ?? weapon.usedBy);
+}
+
+function countByModel(unit: BattleUnit, counts: Record<string, number>) {
 	const count = unit.models.reduce(
-		(sum, model) => sum + model.count * (usedBy[model.id] ?? 0),
+		(sum, model) => sum + model.count * (counts[model.id] ?? 0),
 		0,
 	);
 	return Math.round(count);
@@ -483,7 +554,11 @@ function getInterchangeable(
 		for (const other of candidates) {
 			const isLinked =
 				current.replaces.includes(other.name) ||
-				other.replaces.includes(current.name);
+				other.replaces.includes(current.name) ||
+				// Options such as "up to three of the following" add weapons that share extra hands.
+				(current.added ?? []).some(({ option }) =>
+					other.added?.some((addition) => addition.option === option),
+				);
 			if (isLinked && !group.includes(other)) group.push(other);
 		}
 	}

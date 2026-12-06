@@ -25,8 +25,39 @@ export interface Weapon {
 	profiles: WeaponProfile[];
 	/** How many each model uses by default, in the same order as the unit's models. */
 	used: number[];
+	/** How many each model has, if that's more than it uses, like a pistol next to a rifle. */
+	carried?: number[];
 	/** Weapons that a model gives up to take this one. */
 	replaces: string[];
+	/** How many more of it the wargear options allow. Missing if they don't say clearly. */
+	limit?: WeaponLimit;
+	/** Options that give models more weapons than they give up, which offer this one. */
+	added?: Addition[];
+}
+
+/** A number that can depend on the size of the unit, such as "1 for every 5 models". */
+export interface Amount {
+	count: number;
+	/** Counts once for every so many models in the unit. */
+	per?: number;
+	/** Counts once for each model of this kind, by its index among the unit's models. */
+	model?: number;
+}
+
+export interface WeaponLimit {
+	/** What each option that offers the weapon allows, added together. */
+	offered: Amount[];
+	/** The most that the unit can take, if a footnote says so. */
+	max?: Amount[];
+	/** Set if a model can't have two of it. */
+	unique?: boolean;
+}
+
+/** Extra weapons from an option, which all the weapons that it offers share. */
+export interface Addition {
+	/** Tells the options of a unit apart. */
+	option: number;
+	amount: Amount;
 }
 
 export interface Ability {
