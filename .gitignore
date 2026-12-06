@@ -21,6 +21,9 @@ next-env.d.ts
 # production
 /build
 
+# unit data, see "Unit data" in the README
+/public/units.json
+
 # misc
 .DS_Store
 *.pem

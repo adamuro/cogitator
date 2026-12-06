@@ -1,31 +1,29 @@
 import "@/styles/globals.css";
 
 import type { Metadata } from "next";
-import { Geist } from "next/font/google";
+import { Mona_Sans } from "next/font/google";
 
 import { TRPCReactProvider } from "@/trpc/react";
-import Providers from "./providers";
 
 export const metadata: Metadata = {
 	title: "Cogitator",
-	description: "Simulate your Warhammer 40k battles quickly and easily.",
+	description: "See how your Warhammer 40,000 fights will usually end.",
 	icons: [{ rel: "icon", url: "/favicon.ico" }],
 };
 
-const geist = Geist({
+const mona = Mona_Sans({
 	subsets: ["latin"],
-	variable: "--font-geist-sans",
+	axes: ["wdth"],
+	variable: "--font-mona",
 });
 
 export default function RootLayout({
 	children,
 }: Readonly<{ children: React.ReactNode }>) {
 	return (
-		<html lang="en" className={`${geist.variable}`}>
+		<html lang="en" className={mona.variable}>
 			<body className="min-h-screen">
-				<TRPCReactProvider>
-					<Providers>{children}</Providers>
-				</TRPCReactProvider>
+				<TRPCReactProvider>{children}</TRPCReactProvider>
 			</body>
 		</html>
 	);

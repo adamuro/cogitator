@@ -1,0 +1,55 @@
+import { cn } from "@/lib/utils";
+import type { ComponentProps } from "react";
+
+/** A button that stays pressed. */
+export function Toggle({
+	pressed,
+	className,
+	...props
+}: ComponentProps<"button"> & { pressed: boolean }) {
+	return (
+		<button
+			type="button"
+			aria-pressed={pressed}
+			className={cn(
+				"min-h-8 rounded-md bg-muted px-2.5 py-1 text-left text-sm leading-tight outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected aria-pressed:text-selected-foreground",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+interface ChoiceProps<T> {
+	label: string;
+	options: { value: T; label: string }[];
+	value: T;
+	onChange: (value: T) => void;
+	className?: string;
+}
+
+/** A row of buttons of which exactly one is pressed. */
+export function Choice<T extends string | number>({
+	label,
+	options,
+	value,
+	onChange,
+	className,
+}: ChoiceProps<T>) {
+	return (
+		<fieldset className={cn("flex rounded-lg bg-muted p-0.5", className)}>
+			<legend className="sr-only">{label}</legend>
+			{options.map((option) => (
+				<button
+					key={option.value}
+					type="button"
+					aria-pressed={option.value === value}
+					onClick={() => onChange(option.value)}
+					className="min-h-7 flex-1 rounded-md px-2 py-1 text-muted-foreground text-sm leading-tight outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground"
+				>
+					{option.label}
+				</button>
+			))}
+		</fieldset>
+	);
+}

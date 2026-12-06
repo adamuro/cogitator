@@ -1,0 +1,64 @@
+import type { Ability, ModelProfile, Unit, Weapon } from "@/catalogue/types";
+import type { Effect } from "@/simulation/effects";
+import type { AttackType, Situation } from "@/simulation/types";
+
+export interface BattleModel extends ModelProfile {
+	id: string;
+	partId: string;
+	/** Added by the player, like everything else that's custom. */
+	custom?: boolean;
+}
+
+export interface BattleWeapon extends Omit<Weapon, "used"> {
+	id: string;
+	partId: string;
+	/** How many each model uses by default, by the id of the model. */
+	usedBy: Record<string, number>;
+	/** How many more or fewer are used than by default. */
+	extra: number;
+	/** The index of the chosen profile. */
+	profile: number;
+	/** Modifiers that only affect this weapon. */
+	effects: Effect[];
+	custom?: boolean;
+}
+
+export interface BattleAbility extends Ability {
+	id: string;
+	partId: string;
+	active: boolean;
+	custom?: boolean;
+}
+
+/** A datasheet that a unit consists of. */
+export interface BattlePart {
+	id: string;
+	name: string;
+	keywords: string[];
+	/** Missing if the price isn't known. */
+	points?: Unit["points"];
+	custom?: boolean;
+}
+
+/**
+ * A unit that's set up for a fight, together with the characters attached to it. It has its own copy
+ * of all the data, so everything about it can be changed.
+ */
+export interface BattleUnit {
+	/** The army that the player has chosen it from. */
+	army?: string;
+	/** The first one is the unit that the others are attached to. */
+	parts: BattlePart[];
+	/** In the order in which the defender wants to lose them. */
+	models: BattleModel[];
+	/** In the order in which they attack. */
+	weapons: BattleWeapon[];
+	abilities: BattleAbility[];
+}
+
+export interface Battle {
+	attacker: BattleUnit | null;
+	defender: BattleUnit | null;
+	attackType: AttackType;
+	situation: Situation;
+}

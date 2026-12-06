@@ -1,0 +1,200 @@
+import { describe, expect, it } from "@jest/globals";
+import type { Effect } from "../effects";
+import { getChances, getWoundRoll, resolveWeapon } from "../resolve";
+import type { Situation } from "../types";
+import { SITUATION, createTarget, createWeapon } from "./fixtures";
+
+type WeaponOptions = Parameters<typeof createWeapon>[0];
+
+function resolve(
+	weapon: WeaponOptions,
+	situation: Partial<Situation> = {},
+	target = createTarget(),
+) {
+	const resolved = resolveWeapon(
+		createWeapon(weapon),
+		{ ...SITUATION, ...situation },
+		target,
+	);
+	const defence = resolved.defences[0];
+	if (!defence) throw new Error("The target needs a group.");
+
+	return { ...resolved, defence };
+}
+
+describe("wound roll", () => {
+	it.each([
+		[8, 4, 2],
+		[5, 4, 3],
+		[4, 4, 4],
+		[3, 4, 5],
+		[2, 4, 6],
+		[4, 7, 5],
+	])(
+		"Strength %i against Toughness %i needs %i+",
+		(strength, toughness, roll) => {
+			expect(getWoundRoll(strength, toughness)).toBe(roll);
+		},
+	);
+});
+
+describe("hit roll", () => {
+	const plusOne: Effect = { type: "hitRoll", value: 1 };
+
+	it("never changes by more than 1", () => {
+		expect(
+			resolve({ skill: 4, effects: [plusOne, plusOne] }).hit?.minimum,
+		).toBe(3);
+	});
+
+	it("changes further when the skill is better too", () => {
+		const effects: Effect[] = [plusOne, { type: "skill", value: 1 }];
+
+		expect(resolve({ skill: 4, effects }).hit?.minimum).toBe(2);
+	});
+
+	it("gets a bonus from Heavy while stationary", () => {
+		const weapon = { skill: 4, keywords: ["HEAVY"] };
+
+		expect(resolve(weapon).hit?.minimum).toBe(4);
+		expect(resolve(weapon, { stationary: true }).hit?.minimum).toBe(3);
+	});
+
+	it("gets worse against targets in cover, but not below 6+", () => {
+		const cover = { cover: true };
+
+		expect(resolve({ skill: 3 }, cover).hit?.minimum).toBe(4);
+		expect(resolve({ skill: 6 }, cover).hit?.minimum).toBe(6);
+		expect(resolve({ skill: 3, type: "melee" }, cover).hit?.minimum).toBe(3);
+		expect(
+			resolve({ skill: 3, keywords: ["IGNORES COVER"] }, cover).hit?.minimum,
+		).toBe(3);
+		expect(
+			resolve({ skill: 3, keywords: ["PSYCHIC"] }, cover).hit?.minimum,
+		).toBe(3);
+	});
+
+	it("only gets worse against Stealth if every model has it", () => {
+		const stealth: Effect[] = [{ type: "cover" }];
+		const hidden = createTarget([{ effects: stealth }, { effects: stealth }]);
+		const visible = createTarget([{ effects: stealth }, {}]);
+
+		expect(resolve({ skill: 3 }, {}, hidden).hit?.minimum).toBe(4);
+		expect(resolve({ skill: 3 }, {}, visible).hit?.minimum).toBe(3);
+	});
+
+	it("needs a 6 that isn't critical for snap shooting", () => {
+		const { hit } = resolve(
+			{ skill: 2, effects: [{ type: "rerollHits", value: "failed" }] },
+			{ snapShooting: true },
+		);
+
+		expect(hit).toEqual({ minimum: 6, critical: 7, rerollUpTo: 0 });
+	});
+
+	it("needs a 6 for indirect fire, or a 4 when the target is spotted", () => {
+		const weapon = { skill: 2, keywords: ["INDIRECT FIRE"] };
+
+		expect(resolve(weapon).hit?.minimum).toBe(2);
+		expect(resolve(weapon, { indirect: true }).hit?.minimum).toBe(6);
+		expect(
+			resolve(weapon, { indirect: true, stationary: true, spotted: true }).hit
+				?.minimum,
+		).toBe(4);
+	});
+
+	it("isn't needed for Torrent weapons", () => {
+		expect(resolve({ keywords: ["TORRENT"] }).hit).toBeNull();
+		expect(resolve({ skill: undefined }).hit).toBeNull();
+	});
+});
+
+describe("re-rolls", () => {
+	function getChance(value: "ones" | "failed" | "nonCritical") {
+		const { hit } = resolve({
+			skill: 4,
+			effects: [{ type: "rerollHits", value }],
+		});
+		return hit && getChances(hit);
+	}
+
+	it("improve the chance to succeed", () => {
+		expect(getChance("ones")?.success).toBeCloseTo(1 / 2 + (1 / 6) * (1 / 2));
+		expect(getChance("failed")?.success).toBeCloseTo(3 / 4);
+		expect(getChance("nonCritical")?.critical).toBeCloseTo(11 / 36);
+	});
+
+	it("only happen for damage below the average", () => {
+		const effects: Effect[] = [{ type: "rerollDamage", value: "failed" }];
+
+		expect(resolve({ damage: "D6", effects }).rerollDamageUpTo).toBe(3);
+		expect(resolve({ damage: "D6+2", effects }).rerollDamageUpTo).toBe(5);
+		expect(resolve({ damage: "3", effects }).rerollDamageUpTo).toBe(0);
+	});
+});
+
+describe("critical wounds", () => {
+	it("use the best Anti ability that matches the target", () => {
+		const keywords = ["ANTI-INFANTRY 4+", "ANTI-VEHICLE 2+"];
+		const { wound } = resolve({ strength: 1, keywords }).defence;
+
+		expect(wound).toMatchObject({ minimum: 4, critical: 4 });
+	});
+
+	it("are worth more than Lethal Hits when they ignore a good save", () => {
+		const keywords = ["LETHAL HITS", "DEVASTATING WOUNDS"];
+		const armoured = createTarget([{ save: 2 }]);
+
+		expect(resolve({ keywords }).lethalHits).toBe(true);
+		expect(
+			resolve({ keywords: [...keywords, "ANTI-INFANTRY 2+"] }, {}, armoured)
+				.lethalHits,
+		).toBe(false);
+	});
+});
+
+describe("abilities with conditions", () => {
+	it("only apply to targets that match", () => {
+		const keywords = ["SUSTAINED HITS 2: NON-MONSTER/VEHICLE"];
+		const vehicle = createTarget([{}], { keywords: ["VEHICLE"] });
+
+		expect(resolve({ keywords }).sustainedHits?.bonus).toBe(2);
+		expect(resolve({ keywords }, {}, vehicle).sustainedHits).toBeNull();
+	});
+
+	it("don't add up with other instances", () => {
+		const keywords = ["SUSTAINED HITS 1"];
+		const effects: Effect[] = [{ type: "keyword", value: "SUSTAINED HITS 2" }];
+
+		expect(resolve({ keywords, effects }).sustainedHits?.bonus).toBe(2);
+	});
+
+	it("only apply to stronger attacks when they say so", () => {
+		const target = createTarget([{ toughness: 4 }], {
+			effects: [{ type: "woundRoll", value: -1, when: { stronger: true } }],
+		});
+
+		expect(resolve({ strength: 5 }, {}, target).defence.wound.minimum).toBe(4);
+		expect(resolve({ strength: 4 }, {}, target).defence.wound.minimum).toBe(4);
+	});
+});
+
+describe("saves", () => {
+	it("use the invulnerable save when it's better", () => {
+		const target = createTarget([
+			{ save: 3, effects: [{ type: "invulnerable", value: 5 }] },
+		]);
+
+		expect(resolve({ ap: 1 }, {}, target).defence.save.minimum).toBe(4);
+		expect(resolve({ ap: 4 }, {}, target).defence.save.minimum).toBe(5);
+	});
+
+	it("always fail on a 1 and can become impossible", () => {
+		expect(
+			resolve({}, {}, createTarget([{ save: 1 }])).defence.save.minimum,
+		).toBe(2);
+		expect(
+			resolve({ ap: 3 }, {}, createTarget([{ save: 5 }])).defence.save.minimum,
+		).toBe(7);
+	});
+});

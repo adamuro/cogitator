@@ -1,0 +1,118 @@
+import type { Condition, Effect, Reroll } from "@/simulation/effects";
+import type { Situation } from "@/simulation/types";
+
+export const SITUATIONS: Record<keyof Situation, string> = {
+	halfRange: "Within half range",
+	stationary: "Stationary",
+	charged: "Charged",
+	cover: "In cover",
+	plungingFire: "Plunging fire",
+	engaged: "Engaged",
+	snapShooting: "Overwatch",
+	indirect: "Target not visible",
+	spotted: "Spotted by a friendly unit",
+};
+
+/** What each fact does, for players who don't remember the rule. */
+export const SITUATION_HINTS: Record<keyof Situation, string> = {
+	halfRange: "Rapid Fire and Melta get their bonus",
+	stationary: "The unit didn't move, so Heavy weapons get +1 to hit",
+	charged: "Lance weapons get +1 to wound",
+	cover: "Ranged attacks get −1 BS, unless they Ignore Cover",
+	plungingFire: "Shooting down from high terrain gives +1 BS",
+	engaged:
+		"The attacker or its target is in Engagement Range: −1 to hit, except with Close-Quarters",
+	snapShooting: "Only unmodified 6s hit",
+	indirect:
+		"Indirect Fire at a target that can't be seen: only 6s hit, and the target has cover",
+	spotted: "With Stationary, Indirect Fire hits on 4+ instead of only on 6s",
+};
+
+const CONDITIONS: Record<NonNullable<Condition["situation"]>, string> = {
+	charged: "after charging",
+	stationary: "when stationary",
+	halfRange: "within half range",
+};
+
+/** Describes a modifier in a few words, such as "+1 to hit in melee". */
+export function describeEffect(effect: Effect): string {
+	return [getDescription(effect), ...describeCondition(effect.when)].join(" ");
+}
+
+function getDescription(effect: Effect): string {
+	switch (effect.type) {
+		case "hitRoll":
+			return `${withSign(effect.value)} to hit`;
+		case "woundRoll":
+			return `${withSign(effect.value)} to wound`;
+		case "skill":
+			return `${withSign(effect.value)} BS/WS`;
+		case "ap":
+			return `${withSign(effect.value)} AP`;
+		case "attacks":
+		case "strength":
+		case "damage":
+		case "toughness":
+		case "save":
+			return `${withSign(effect.value)} ${effect.type}`;
+		case "criticalHits":
+			return `Critical hits on ${effect.value}+`;
+		case "criticalWounds":
+			return `Critical wounds on ${effect.value}+`;
+		case "rerollHits":
+			return describeReroll("hit", effect.value);
+		case "rerollWounds":
+			return describeReroll("wound", effect.value);
+		case "rerollDamage":
+			return describeReroll("damage", effect.value);
+		case "rerollSaves":
+			return describeReroll("save", effect.value);
+		case "keyword":
+			return formatKeyword(effect.value);
+		case "ignoreHitModifiers":
+			return "Ignore negative hit modifiers";
+		case "ignoreSkillModifiers":
+			return "Ignore negative BS/WS modifiers";
+		case "invulnerable":
+			return `${effect.value}+ invulnerable save`;
+		case "feelNoPain":
+			return `Feel No Pain ${effect.value}+`;
+		case "mortalFeelNoPain":
+			return `Feel No Pain ${effect.value}+ against mortal wounds`;
+		case "halfDamage":
+			return "Half damage";
+		case "cover":
+			return "Benefit of cover";
+	}
+}
+
+function describeReroll(roll: string, reroll: Reroll): string {
+	if (reroll === "ones") return `Re-roll ${roll} rolls of 1`;
+	if (reroll === "nonCritical") return `Re-roll non-critical ${roll} rolls`;
+	return `Re-roll ${roll} rolls`;
+}
+
+function describeCondition(when: Condition = {}): string[] {
+	const target = when.target?.replace(/^NON-/, "");
+	return [
+		when.attack === "melee" ? "in melee" : "",
+		when.attack === "ranged" ? "when shooting" : "",
+		when.psychic ? "against psychic attacks" : "",
+		when.situation ? CONDITIONS[when.situation] : "",
+		when.stronger ? "if Strength is higher than Toughness" : "",
+		target
+			? `${target === when.target ? "against" : "except against"} ${formatKeyword(target)}`
+			: "",
+	].filter(Boolean);
+}
+
+/** Turns "ANTI-VEHICLE 4+" into "Anti-Vehicle 4+", but keeps dice such as "D3". */
+export function formatKeyword(keyword: string): string {
+	return keyword
+		.toLowerCase()
+		.replace(/(^|[ /-])[a-z]/g, (start) => start.toUpperCase());
+}
+
+function withSign(value: number): string {
+	return value > 0 ? `+${value}` : `${value}`;
+}

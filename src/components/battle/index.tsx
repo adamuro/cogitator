@@ -1,0 +1,252 @@
+"use client";
+
+import { type ColorSlots, assignColors } from "@/battle/colors";
+import {
+	NO_SITUATION,
+	getAttackType,
+	getAttackingWeapons,
+} from "@/battle/simulation";
+import type { Battle, BattleUnit } from "@/battle/types";
+import { fitModels } from "@/battle/unit";
+import { Footer } from "@/components/footer";
+import { Results } from "@/components/results";
+import { Button } from "@/components/ui/button";
+import { useAnalysis } from "@/hooks/analysis";
+import { STORAGE_PREFIX, useStoredState } from "@/hooks/stored-state";
+import { cn } from "@/lib/utils";
+import type { AttackType } from "@/simulation/types";
+import { ArrowLeftRight } from "lucide-react";
+import Image from "next/image";
+import { type CSSProperties, useMemo, useState } from "react";
+import { Attacker } from "./attacker";
+import { Defender } from "./defender";
+import { FoldedPanel } from "./folded-panel";
+import { UnitBrowser } from "./unit-browser";
+import { UnitHeader } from "./unit-header";
+
+const STORAGE_KEY = `${STORAGE_PREFIX}battle`;
+const FOLDED_KEY = `${STORAGE_PREFIX}folded`;
+
+const EMPTY_BATTLE: Battle = {
+	attacker: null,
+	defender: null,
+	attackType: "ranged",
+	situation: NO_SITUATION,
+};
+
+/** Which panels the player has folded away. */
+type Folded = Record<"attacker" | "defender", boolean>;
+const NOT_FOLDED: Folded = { attacker: false, defender: false };
+
+/** The widths of the columns. The units share a column on smaller screens. */
+const PANEL_WIDTH = "clamp(18rem,22vw,28rem)";
+const SIDEBAR_WIDTH = "clamp(20rem,22vw,28rem)";
+const FOLDED_WIDTH = "3.5rem";
+
+const COLUMN = "wide:sticky wide:top-14 wide:h-[calc(100dvh-3.5rem)]";
+const PANEL = `${COLUMN} space-y-6 p-5 wide:overflow-y-auto`;
+
+export function BattleSimulator() {
+	const [stored, setBattle] = useStoredState(STORAGE_KEY, EMPTY_BATTLE);
+	const battle = useMemo(() => fitBattle(stored ?? EMPTY_BATTLE), [stored]);
+	const { attacker, defender, attackType, situation } = battle;
+	const { analysis, isFailed } = useAnalysis(battle);
+	const colors = useColors(attacker, attackType);
+	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, NOT_FOLDED);
+	const folded = storedFolded ?? NOT_FOLDED;
+	const isAllFolded = folded.attacker && folded.defender;
+	const fold = (side: keyof Folded, isFolded: boolean) =>
+		setFolded({ ...folded, [side]: isFolded });
+
+	const change = (changes: Partial<Battle>) =>
+		setBattle({ ...battle, ...changes });
+	const changeAttacker = (unit: BattleUnit) => {
+		const isSameUnit = unit.parts[0]?.id === attacker?.parts[0]?.id;
+		change({
+			attacker: unit,
+			attackType: isSameUnit ? attackType : getAttackType(unit),
+		});
+	};
+
+	return (
+		<div
+			className={cn("transition-opacity duration-300", !stored && "opacity-0")}
+		>
+			<header className="top-0 z-20 flex h-14 items-center justify-between border-b bg-background px-5 lg:sticky">
+				<h1>
+					<Image
+						src="/logo.png"
+						alt="Cogitator"
+						width={1080}
+						height={720}
+						sizes="10rem"
+						priority
+						className="h-10 w-30 object-cover"
+					/>
+				</h1>
+				{attacker && defender && (
+					<Button
+						variant="ghost"
+						size="sm"
+						onClick={() =>
+							change({
+								attacker: defender,
+								defender: attacker,
+								attackType: getAttackType(defender, attackType),
+								situation: NO_SITUATION,
+							})
+						}
+					>
+						<ArrowLeftRight />
+						Swap sides
+					</Button>
+				)}
+			</header>
+			{attacker && defender ? (
+				<main
+					style={
+						{
+							"--attacker": folded.attacker ? FOLDED_WIDTH : PANEL_WIDTH,
+							"--defender": folded.defender ? FOLDED_WIDTH : PANEL_WIDTH,
+							"--sidebar": isAllFolded ? FOLDED_WIDTH : SIDEBAR_WIDTH,
+						} as CSSProperties
+					}
+					className="wide:grid-cols-[var(--attacker)_minmax(0,1fr)_var(--defender)] transition-[grid-template-columns] duration-300 lg:grid lg:grid-cols-[var(--sidebar)_minmax(0,1fr)]"
+				>
+					<div className="wide:contents lg:sticky lg:top-14 lg:flex lg:h-[calc(100dvh-3.5rem)] lg:flex-col lg:overflow-y-auto lg:border-r">
+						<section
+							className={cn(
+								folded.attacker ? COLUMN : PANEL,
+								isAllFolded && "lg:flex-1",
+								"wide:border-r",
+							)}
+						>
+							{folded.attacker ? (
+								<FoldedPanel
+									side="attacker"
+									unit={attacker}
+									isNarrow={isAllFolded}
+									onUnfold={() => fold("attacker", false)}
+								/>
+							) : (
+								<>
+									<UnitHeader
+										side="attacker"
+										unit={attacker}
+										onChange={changeAttacker}
+										onFold={() => fold("attacker", true)}
+									/>
+									<Attacker
+										unit={attacker}
+										attackType={attackType}
+										situation={situation}
+										colors={colors}
+										onChange={changeAttacker}
+										onChangeType={(type) => change({ attackType: type })}
+										onChangeSituation={(changed) =>
+											change({ situation: changed })
+										}
+									/>
+								</>
+							)}
+						</section>
+						<section
+							className={cn(
+								folded.defender ? COLUMN : PANEL,
+								isAllFolded && "lg:flex-1",
+								"wide:order-last border-t wide:border-t-0 wide:border-l",
+							)}
+						>
+							{folded.defender ? (
+								<FoldedPanel
+									side="defender"
+									unit={defender}
+									isNarrow={isAllFolded}
+									onUnfold={() => fold("defender", false)}
+								/>
+							) : (
+								<>
+									<UnitHeader
+										side="defender"
+										unit={defender}
+										onChange={(unit) => change({ defender: unit })}
+										onFold={() => fold("defender", true)}
+									/>
+									<Defender
+										unit={defender}
+										attackType={attackType}
+										situation={situation}
+										onChange={(unit) => change({ defender: unit })}
+										onChangeSituation={(changed) =>
+											change({ situation: changed })
+										}
+									/>
+								</>
+							)}
+						</section>
+					</div>
+					<section className="flex flex-col lg:min-h-[calc(100dvh-3.5rem)]">
+						<h2 className="sr-only">Result</h2>
+						{isFailed ? (
+							<p className="p-5 text-muted-foreground">
+								Something in this fight can't be simulated. Try changing the
+								last thing you changed.
+							</p>
+						) : analysis ? (
+							<Results
+								analysis={analysis}
+								colors={colors}
+								isOutdated={analysis.battle !== battle}
+							/>
+						) : (
+							<p className="p-5 text-muted-foreground">
+								Add at least one weapon and one model to see the result.
+							</p>
+						)}
+						{/* The page ends in this column, so the lines of the columns next to it reach the bottom. */}
+						<Footer className="mx-3 mt-auto px-5" />
+					</section>
+				</main>
+			) : (
+				<main className="flex min-h-[calc(100dvh-3.5rem)] flex-col px-5 pt-10">
+					<h2 className="mb-6 font-bold text-4xl [font-stretch:115%]">
+						{attacker
+							? `Who does ${attacker.parts[0]?.name} attack?`
+							: "Who attacks?"}
+					</h2>
+					<UnitBrowser
+						key={attacker ? "defender" : "attacker"}
+						onSelect={
+							attacker ? (unit) => change({ defender: unit }) : changeAttacker
+						}
+						className="rounded-xl bg-card"
+					/>
+					<Footer className="mt-auto border-t-0 pt-16" />
+				</main>
+			)}
+		</div>
+	);
+}
+
+/** Fights saved before there were limits can have more models than their datasheets allow. */
+function fitBattle(battle: Battle): Battle {
+	const attacker = battle.attacker && fitModels(battle.attacker);
+	const defender = battle.defender && fitModels(battle.defender);
+	return attacker === battle.attacker && defender === battle.defender
+		? battle
+		: { ...battle, attacker, defender };
+}
+
+/** Gives each attacking weapon a colour that it keeps for as long as it's used. */
+function useColors(attacker: BattleUnit | null, type: AttackType): ColorSlots {
+	const [slots, setSlots] = useState<ColorSlots>([]);
+
+	const weapons = attacker ? getAttackingWeapons(attacker, type) : [];
+	const assigned = assignColors(
+		slots,
+		weapons.map(({ id }) => id),
+	);
+	if (assigned.some((id, index) => id !== slots[index])) setSlots(assigned);
+
+	return assigned;
+}

@@ -1,64 +1,138 @@
-import type { Weapon } from "@/profiles/attacker/types";
-import type { Unit } from "@/profiles/defender/types";
+import type { Effect } from "./effects";
+
+export type AttackType = "ranged" | "melee";
+
+export interface WeaponProfile {
+	/** Set when a weapon has several profiles to choose from, such as "Supercharge". */
+	name?: string;
+	range?: number;
+	/** A number or a dice roll, such as "2" or "D6+3". */
+	attacks: string;
+	/** Ballistic or Weapon Skill. Left out for weapons that hit automatically. */
+	skill?: number;
+	strength: number;
+	/** Stored as a positive number: 2 means AP-2. */
+	ap: number;
+	damage: string;
+	keywords: string[];
+}
+
+export interface AttackingWeapon {
+	id: string;
+	type: AttackType;
+	/** How many of this weapon are used. */
+	count: number;
+	profile: WeaponProfile;
+	/** Modifiers that apply to this weapon's attacks. */
+	effects: Effect[];
+}
+
+/** Facts about the fight that switch weapon abilities and modifiers on. */
+export interface Situation {
+	/** The target is within half of the weapon's range. */
+	halfRange: boolean;
+	/** The attacking unit did not move. */
+	stationary: boolean;
+	/** The attacking unit charged this turn. */
+	charged: boolean;
+	/** The target has the benefit of cover. */
+	cover: boolean;
+	/** The attacker shoots down from terrain, or is towering and close. */
+	plungingFire: boolean;
+	/** The attacker or a targeted Monster or Vehicle is engaged. */
+	engaged: boolean;
+	/** The attack is made with snap shooting, such as Fire Overwatch. */
+	snapShooting: boolean;
+	/** Indirect Fire weapons shoot at a target the attacker cannot see. */
+	indirect: boolean;
+	/** A friendly unit can see the target of indirect fire. */
+	spotted: boolean;
+}
+
+export interface Attack {
+	/** In the order in which they are resolved. */
+	weapons: AttackingWeapon[];
+	situation: Situation;
+}
+
+/** Models of the target unit that share the same characteristics. */
+export interface TargetGroup {
+	id: string;
+	models: number;
+	toughness: number;
+	wounds: number;
+	/** 7 means the models have no armour save. */
+	save: number;
+	/** Characters are always the last to be attacked, unless the attack has Precision. */
+	character: boolean;
+	/** These models lead or support the unit, so their Toughness only counts once they're alone. */
+	attached: boolean;
+	/** Modifiers that only apply to these models. */
+	effects: Effect[];
+}
+
+export interface Target {
+	/** In the order in which the defender wants to lose them. */
+	groups: TargetGroup[];
+	/** In upper case. */
+	keywords: string[];
+	/** Modifiers that apply to every attack against the unit. */
+	effects: Effect[];
+}
+
+export interface Fight {
+	attack: Attack;
+	target: Target;
+}
+
+export interface Distribution {
+	mean: number;
+	/** Standard deviation. */
+	deviation: number;
+	/** The chance of each exact result, indexed by that result. */
+	chances: number[];
+}
 
 export interface WeaponResult {
-	attacks: number;
-	hits: number;
+	id: string;
+	attacks: Distribution;
+	hits: Distribution;
+	wounds: Distribution;
+	/** Attacks that got past the saving throws. */
+	unsaved: Distribution;
+	/** Wounds the target actually lost. */
+	damage: Distribution;
+	/** Damage beyond the last wound of a model. */
+	wasted: Distribution;
+	slain: Distribution;
+	/** The chance that the target was already destroyed before this weapon attacked. */
+	idle: number;
+}
+
+export interface GroupResult {
+	id: string;
+	models: number;
+	/** The wounds of each model. */
 	wounds: number;
-	failedSaves: number;
-	damage: number;
+	slain: Distribution;
+	damage: Distribution;
 }
 
-export interface WeaponSimulationData {
-	weapon: Weapon;
-	results: WeaponResult[];
-}
+/** The steps of an attack, from the attacks that are made to the models that are slain. */
+export const STEPS = [
+	"attacks",
+	"hits",
+	"wounds",
+	"unsaved",
+	"damage",
+	"slain",
+] as const;
+export type Step = (typeof STEPS)[number];
 
-export interface UnitResult {
-	modelsRemaining: number;
-	woundsRemaining: number;
-	modelsLost: number;
-	woundsLost: number;
-}
-
-export interface UnitSimulationData {
-	unit: Unit;
-	results: UnitResult[];
-}
-
-export interface SimulationData {
-	attacker: WeaponSimulationData[];
-	defender: UnitSimulationData[];
-}
-
-export interface StatisticalResult {
-	mean: number;
-	median: number;
-	mode: number;
-	min: number;
-	max: number;
-}
-
-export type StatisticalResultEntry = keyof StatisticalResult;
-
-export interface WeaponStatisticalResult {
-	weapon: Weapon;
-	attacks: StatisticalResult;
-	hits: StatisticalResult;
-	wounds: StatisticalResult;
-	failedSaves: StatisticalResult;
-	damage: StatisticalResult;
-}
-
-export interface UnitStatisticalResult {
-	unit: Unit;
-	modelsRemaining: StatisticalResult;
-	woundsRemaining: StatisticalResult;
-	modelsLost: StatisticalResult;
-	woundsLost: StatisticalResult;
-}
-
-export interface SimulationResult {
-	attacker: WeaponStatisticalResult[];
-	defender: UnitStatisticalResult[];
+export interface SimulationResult extends Record<Step, Distribution> {
+	runs: number;
+	/** The chance that the whole unit is destroyed. */
+	destroyed: number;
+	weapons: WeaponResult[];
+	groups: GroupResult[];
 }

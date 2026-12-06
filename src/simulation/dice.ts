@@ -1,21 +1,61 @@
-import type { DiceValue } from "@/profiles/attacker/types";
+import { DICE_NUMBER_REGEX } from "@/lib/regex";
 
-export function rollDie(sides: number): number {
-	return Math.floor(Math.random() * sides) + 1;
+/** A fixed number or a dice roll, such as 2, D6 or 2D3+1. */
+export interface Dice {
+	count: number;
+	sides: number;
+	bonus: number;
 }
 
-export function rollDice(diceValue: DiceValue): number {
-	if (!diceValue.includes("D")) return Number(diceValue);
+/** Returns a number from 0 up to, but not including, 1. */
+export type Random = () => number;
 
-	const [dice, flat] = diceValue.split("+");
-	if (!dice) throw new Error(`Invalid dice format: ${diceValue}`);
+export function isDice(text: string): boolean {
+	return DICE_NUMBER_REGEX.test(text);
+}
 
-	const [times, sides] = dice.split("D").map(Number);
-	if ((times && times <= 0) || !sides || sides <= 0) {
-		throw new Error(`Invalid dice format: ${dice}`);
-	}
+export function fixed(bonus: number): Dice {
+	return { count: 0, sides: 0, bonus };
+}
 
-	let result = 0;
-	for (let i = 0; i < (times || 1); i++) result += rollDie(sides);
-	return result + (flat ? Number(flat) : 0);
+export function parseDice(text: string): Dice {
+	if (!isDice(text)) throw new Error(`Invalid dice format: ${text}`);
+
+	const [dice = "", bonus = "0"] = text.split("+");
+	if (!dice.includes("D")) return fixed(Number(dice));
+
+	const [count, sides] = dice.split("D");
+	return {
+		count: Number(count || 1),
+		sides: Number(sides),
+		bonus: Number(bonus),
+	};
+}
+
+export function averageDice(dice: Dice): number {
+	return (dice.count * (dice.sides + 1)) / 2 + dice.bonus;
+}
+
+export function rollDie(sides: number, random: Random): number {
+	return Math.floor(random() * sides) + 1;
+}
+
+export function rollDice(dice: Dice, random: Random): number {
+	let total = dice.bonus;
+	for (let i = 0; i < dice.count; i++) total += rollDie(dice.sides, random);
+	return total;
+}
+
+/**
+ * A seeded random number generator (mulberry32). The same fight always gives the same result, so
+ * the numbers on screen only change when the fight does.
+ */
+export function createRandom(seed: number): Random {
+	let state = seed;
+	return () => {
+		state = (state + 0x6d2b79f5) | 0;
+		let t = Math.imul(state ^ (state >>> 15), 1 | state);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+	};
 }

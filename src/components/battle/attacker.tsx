@@ -1,0 +1,134 @@
+import type { ColorSlots } from "@/battle/colors";
+import { getAttackingWeapons, getRelevantSituation } from "@/battle/simulation";
+import type {
+	BattleAbility,
+	BattlePart,
+	BattleUnit,
+	BattleWeapon,
+} from "@/battle/types";
+import { getDatasheetAbilities, groupByPart } from "@/battle/unit";
+import { Choice } from "@/components/ui/toggle";
+import type { AttackType, Situation } from "@/simulation/types";
+import { Abilities } from "./abilities";
+import { UnitSize } from "./models";
+import { Modifiers } from "./modifiers";
+import { PanelSection } from "./panel-section";
+import { SituationToggles } from "./situation-toggles";
+import { Weapons } from "./weapons";
+
+interface AttackerProps {
+	unit: BattleUnit;
+	attackType: AttackType;
+	situation: Situation;
+	colors: ColorSlots;
+	onChange: (unit: BattleUnit) => void;
+	onChangeType: (type: AttackType) => void;
+	onChangeSituation: (situation: Situation) => void;
+}
+
+export function Attacker({
+	unit,
+	attackType,
+	situation,
+	colors,
+	onChange,
+	onChangeType,
+	onChangeSituation,
+}: AttackerProps) {
+	const weapons = getAttackingWeapons(unit, attackType);
+	const options = getRelevantSituation(weapons, situation);
+	const abilities = getDatasheetAbilities(unit, "attack", attackType);
+	const weaponGroups = groupByPart(unit.parts, unit.weapons);
+	const abilityGroups = groupByPart(unit.parts, abilities);
+	// With characters, each part has its own weapons and abilities under its name.
+	const isLed = unit.parts.length > 1;
+	const parts = weaponGroups.map(({ part, items }, index) => (
+		<PartSettings
+			key={part.id}
+			unit={unit}
+			part={isLed ? part : undefined}
+			weapons={items}
+			abilities={abilityGroups[index]?.items ?? []}
+			type={attackType}
+			colors={colors}
+			onChange={onChange}
+		/>
+	));
+
+	return (
+		<>
+			<UnitSize unit={unit} onChange={onChange} />
+			<div className="space-y-3">
+				<Choice
+					label="Type of attack"
+					options={[
+						{ value: "ranged", label: "Shooting" },
+						{ value: "melee", label: "Fighting" },
+					]}
+					value={attackType}
+					onChange={onChangeType}
+				/>
+				{isLed ? <div className="space-y-6">{parts}</div> : parts}
+			</div>
+			<PanelSection title="Modifiers for all weapons">
+				<Modifiers unit={unit} side="attack" onChange={onChange} />
+			</PanelSection>
+			{options.length > 0 && (
+				<PanelSection title="Situation">
+					<SituationToggles
+						options={options}
+						situation={situation}
+						onChange={onChangeSituation}
+					/>
+				</PanelSection>
+			)}
+		</>
+	);
+}
+
+interface PartSettingsProps {
+	unit: BattleUnit;
+	/** Shown as a heading if the unit has characters. */
+	part?: BattlePart;
+	weapons: BattleWeapon[];
+	abilities: BattleAbility[];
+	type: AttackType;
+	colors: ColorSlots;
+	onChange: (unit: BattleUnit) => void;
+}
+
+/** The weapons and abilities of the unit, or of one of its characters. */
+function PartSettings({
+	unit,
+	part,
+	weapons,
+	abilities,
+	type,
+	colors,
+	onChange,
+}: PartSettingsProps) {
+	return (
+		<section>
+			{part && (
+				<h3 className="-mx-5 border-t bg-muted/60 px-5 py-2 font-medium text-sm">
+					{part.name}
+				</h3>
+			)}
+			<div className="space-y-6">
+				<Weapons
+					unit={unit}
+					partId={part?.id ?? unit.parts[0]?.id ?? ""}
+					weapons={weapons}
+					type={type}
+					colors={colors}
+					onChange={onChange}
+				/>
+				{abilities.length > 0 && (
+					<PanelSection title="Abilities">
+						<Abilities unit={unit} abilities={abilities} onChange={onChange} />
+					</PanelSection>
+				)}
+			</div>
+		</section>
+	);
+}
