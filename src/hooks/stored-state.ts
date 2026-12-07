@@ -1,3 +1,4 @@
+import { STORAGE_PREFIX } from "@/lib/storage";
 import { useEffect, useState } from "react";
 
 /**
@@ -22,9 +23,6 @@ export function useStoredState<T>(key: string, initial: T) {
 
 	return [state, setStoredState] as const;
 }
-
-/** All remembered values start with this. */
-export const STORAGE_PREFIX = "cogitator-";
 
 /** Forgets everything, for example after an old remembered fight crashed the app. */
 export function clearStoredState() {

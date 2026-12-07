@@ -21,7 +21,8 @@ import { Results } from "@/components/results";
 import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
 import { useDatasheets, useStratagems } from "@/hooks/catalogue";
-import { STORAGE_PREFIX, useStoredState } from "@/hooks/stored-state";
+import { useStoredState } from "@/hooks/stored-state";
+import { BATTLE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
 import { ArrowLeftRight } from "lucide-react";
@@ -32,7 +33,6 @@ import { FoldedPanel } from "./folded-panel";
 import { UnitBrowser } from "./unit-browser";
 import { UnitHeader } from "./unit-header";
 
-const STORAGE_KEY = `${STORAGE_PREFIX}battle`;
 const FOLDED_KEY = `${STORAGE_PREFIX}folded`;
 
 const EMPTY_BATTLE: Battle = {
@@ -56,7 +56,7 @@ const COLUMN = "wide:sticky wide:top-14 wide:h-[calc(100dvh-3.5rem)]";
 const PANEL = `${COLUMN} space-y-6 p-5 wide:overflow-y-auto`;
 
 export function BattleSimulator() {
-	const [stored, setBattle] = useStoredState(STORAGE_KEY, EMPTY_BATTLE);
+	const [stored, setBattle] = useStoredState(BATTLE_KEY, EMPTY_BATTLE);
 	const datasheets = useDatasheets();
 	const stratagems = useStratagems();
 	const battle = useMemo(
@@ -99,8 +99,13 @@ export function BattleSimulator() {
 		change({ stratagems: { ...battle.stratagems, [side]: used } });
 
 	return (
+		// The script in the layout marks a saved fight before the page is shown. The page then waits for the fight
+		// instead of flashing the first page, and without one it shows at once.
 		<div
-			className={cn("transition-opacity duration-300", !stored && "opacity-0")}
+			className={cn(
+				"transition-opacity duration-300",
+				!stored && "in-data-saved:opacity-0",
+			)}
 		>
 			<header className="top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b bg-background px-5 lg:sticky">
 				<h1 className="col-start-2 flex">
@@ -245,11 +250,19 @@ export function BattleSimulator() {
 				</main>
 			) : (
 				<main className="flex min-h-[calc(100dvh-3.5rem)] flex-col px-5 pt-10">
-					<h2 className="mb-6 font-bold text-4xl [font-stretch:115%]">
-						{attacker
-							? `Who does ${attacker.parts[0]?.name} attack?`
-							: "Who attacks?"}
-					</h2>
+					<hgroup className="mb-6 space-y-3">
+						<h2 className="font-bold text-4xl [font-stretch:115%]">
+							{attacker
+								? `Who does ${attacker.parts[0]?.name} attack?`
+								: "Who attacks?"}
+						</h2>
+						{!attacker && (
+							<p className="text-pretty text-muted-foreground">
+								Pick two Warhammer 40,000 units, and Cogitator plays out their
+								fight 10,000 times to show how it usually ends.
+							</p>
+						)}
+					</hgroup>
 					<UnitBrowser
 						key={attacker ? "defender" : "attacker"}
 						onSelect={attacker ? changeDefender : changeAttacker}

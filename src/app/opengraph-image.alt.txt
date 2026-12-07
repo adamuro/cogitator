@@ -1,0 +1,1 @@
+Cogitator, a Warhammer 40k damage calculator
