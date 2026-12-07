@@ -1,12 +1,57 @@
-import type { Unit } from "@/catalogue/types";
-import type { BattleUnit } from "./types";
-import { createUnit } from "./unit";
+import type { Stratagem, Unit } from "@/catalogue/types";
+import { getUnitStratagems, refreshStratagem } from "./stratagems";
+import type { Battle, BattleStratagem, BattleUnit, Side } from "./types";
+import { createUnit, fitModels } from "./unit";
 
 /** A model, weapon or ability, which comes from a datasheet unless the player added it. */
 interface Item {
 	id: string;
 	partId: string;
 	custom?: boolean;
+}
+
+/**
+ * Saved fights have their own copies of the datasheets and stratagems, which get the latest rules once the
+ * catalogue has loaded. Their models are then brought within the limits, which can be lower than before,
+ * and a stratagem that its unit can no longer use is left out.
+ */
+export function fitBattle(
+	battle: Battle,
+	datasheets: ReadonlyMap<string, Unit>,
+	stratagems: ReadonlyMap<string, Stratagem>,
+): Battle {
+	const fit = (unit: BattleUnit | null) =>
+		unit && fitModels(refreshUnit(unit, datasheets));
+	const attacker = fit(battle.attacker);
+	const defender = fit(battle.defender);
+
+	const saved: Partial<Record<Side, unknown>> | undefined = battle.stratagems;
+	const fitStratagem = (side: Side, unit: BattleUnit | null) => {
+		const value = saved?.[side];
+		// Fights that were saved before each side could use one stratagem don't use any.
+		const used = isStratagem(value) ? value : null;
+		// Until the catalogue has loaded, it isn't known which ones the unit can use.
+		if (stratagems.size === 0) return used;
+
+		const usable = unit ? getUnitStratagems(unit, datasheets, stratagems) : [];
+		return refreshStratagem(used, usable);
+	};
+	const used = {
+		attacker: fitStratagem("attacker", attacker),
+		defender: fitStratagem("defender", defender),
+	};
+
+	return attacker === battle.attacker &&
+		defender === battle.defender &&
+		used.attacker === saved?.attacker &&
+		used.defender === saved?.defender
+		? battle
+		: { ...battle, attacker, defender, stratagems: used };
+}
+
+/** Whether a saved value is a stratagem, rather than nothing or a list of them. */
+function isStratagem(value: unknown): value is BattleStratagem {
+	return typeof value === "object" && value !== null && "versions" in value;
 }
 
 /**

@@ -1,5 +1,10 @@
 import type { Condition, Effect, Reroll } from "@/simulation/effects";
-import type { Situation } from "@/simulation/types";
+import type { AttackType, Situation } from "@/simulation/types";
+
+export const ATTACK_TYPES: Record<AttackType, string> = {
+	ranged: "Shooting",
+	melee: "Fighting",
+};
 
 export const SITUATIONS: Record<keyof Situation, string> = {
 	halfRange: "Within half range",

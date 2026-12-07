@@ -1,10 +1,10 @@
 "use client";
 
 import {
-	NEGLIGIBLE_CHANCE,
+	type Column,
 	formatChance,
 	formatRange,
-	getChanceOfAtLeast,
+	getColumns,
 	getQuartiles,
 } from "@/battle/outcome";
 import { useTitledTooltip, useTooltip } from "@/components/ui/tooltip";
@@ -15,8 +15,6 @@ import { MAX_DOTS, Path } from "./line-chart";
 import { NumberTable } from "./number-table";
 import { ChartOrTable } from "./table-toggle";
 
-/** More results than this are put together in ranges. */
-const MAX_COLUMNS = 100;
 /** The line stands apart from the columns, and from the colours of the weapons. */
 const AT_LEAST_COLOR = "var(--foreground)";
 
@@ -102,53 +100,6 @@ export function DistributionChart({
 			}
 		/>
 	);
-}
-
-interface Column {
-	first: number;
-	last: number;
-	/** Such as "3", or "120–129" for a range. */
-	label: string;
-	/** The chance of a result from first to last. */
-	chance: number;
-	/** The chance of at least first. */
-	atLeast: number;
-}
-
-/**
- * The results worth showing, put together in ranges if there are too many of them. Unlikely results at
- * either end only make the chart wider.
- */
-function getColumns(chances: number[]): Column[] {
-	let lowest = 0;
-	let below = chances[0] ?? 0;
-	while (lowest < chances.length - 1 && below < NEGLIGIBLE_CHANCE) {
-		lowest++;
-		below += chances[lowest] ?? 0;
-	}
-	let highest = chances.length - 1;
-	while (
-		highest > lowest &&
-		getChanceOfAtLeast(chances, highest) < NEGLIGIBLE_CHANCE
-	) {
-		highest--;
-	}
-
-	const size = Math.ceil((highest - lowest + 1) / MAX_COLUMNS);
-	const columns: Column[] = [];
-	for (let first = lowest; first <= highest; first += size) {
-		const last = Math.min(first + size - 1, highest);
-		columns.push({
-			first,
-			last,
-			label: formatRange(first, last),
-			chance: chances
-				.slice(first, last + 1)
-				.reduce((sum, chance) => sum + chance, 0),
-			atLeast: getChanceOfAtLeast(chances, first),
-		});
-	}
-	return columns;
 }
 
 interface PlotProps {

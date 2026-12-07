@@ -1,4 +1,5 @@
 import type { BattleUnit, Side } from "@/battle/types";
+import { getUnitName } from "@/battle/unit";
 import { cn } from "@/lib/utils";
 import { PanelLeftOpen, PanelRightOpen } from "lucide-react";
 import { SideIcon } from "./unit-header";
@@ -48,7 +49,7 @@ export function FoldedPanel({
 					isNarrow && "lg:[writing-mode:vertical-rl]",
 				)}
 			>
-				{unit.parts.map(({ name }) => name).join(" + ")}
+				{getUnitName(unit)}
 			</span>
 		</button>
 	);

@@ -3,13 +3,13 @@ import "@/styles/globals.css";
 import type { Metadata } from "next";
 import { Mona_Sans } from "next/font/google";
 
-import { SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { BATTLE_KEY } from "@/lib/storage";
 import { TRPCReactProvider } from "@/trpc/react";
 
 export const metadata: Metadata = {
 	metadataBase: new URL(SITE_URL),
-	title: "Cogitator – Warhammer 40k Damage & Mathhammer Calculator",
+	title: SITE_TITLE,
 	description: SITE_DESCRIPTION,
 	// Each page names its own address as the original, so that copies, like the one on vercel.app, don't
 	// compete with it in search results.

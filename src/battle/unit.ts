@@ -310,6 +310,11 @@ export function sortModels(models: BattleModel[]): BattleModel[] {
 	];
 }
 
+/** Names the datasheets of a unit, such as "Squad + Leader" for a squad that a character leads. */
+export function getUnitName(unit: BattleUnit): string {
+	return unit.parts.map(({ name }) => name).join(" + ");
+}
+
 /** Returns the name of a weapon. It says whose weapon it is if someone else uses the same one. */
 export function getWeaponName(unit: BattleUnit, weapon: BattleWeapon): string {
 	const isShared =

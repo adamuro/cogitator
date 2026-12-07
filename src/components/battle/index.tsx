@@ -1,20 +1,15 @@
 "use client";
 
 import { type ColorSlots, assignColors } from "@/battle/colors";
-import { refreshUnit } from "@/battle/refresh";
+import { fitBattle } from "@/battle/refresh";
 import { openFight } from "@/battle/share";
 import {
 	NO_SITUATION,
 	getAttackType,
 	getAttackingWeapons,
 } from "@/battle/simulation";
-import {
-	NO_STRATAGEMS,
-	getUnitStratagems,
-	refreshStratagem,
-} from "@/battle/stratagems";
+import { NO_STRATAGEMS } from "@/battle/stratagems";
 import type { Battle, BattleStratagem, BattleUnit, Side } from "@/battle/types";
-import { fitModels } from "@/battle/unit";
 import type { Stratagem, Unit } from "@/catalogue/types";
 import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
@@ -23,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
 import { useCatalogue, useDatasheets, useStratagems } from "@/hooks/catalogue";
 import { useStoredState } from "@/hooks/stored-state";
+import { SITE_TITLE } from "@/lib/site";
 import { BATTLE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
@@ -318,50 +314,6 @@ export function BattleSimulator({ shared }: { shared?: string }) {
 	);
 }
 
-/**
- * Saved fights have their own copies of the datasheets and stratagems, which get the latest rules once the
- * catalogue has loaded. Their models are then brought within the limits, which can be lower than before,
- * and a stratagem that its unit can no longer use is left out.
- */
-function fitBattle(
-	battle: Battle,
-	datasheets: ReadonlyMap<string, Unit>,
-	stratagems: ReadonlyMap<string, Stratagem>,
-): Battle {
-	const fit = (unit: BattleUnit | null) =>
-		unit && fitModels(refreshUnit(unit, datasheets));
-	const attacker = fit(battle.attacker);
-	const defender = fit(battle.defender);
-
-	const saved: Partial<Record<Side, unknown>> | undefined = battle.stratagems;
-	const fitStratagem = (side: Side, unit: BattleUnit | null) => {
-		const value = saved?.[side];
-		// Fights that were saved before each side could use one stratagem don't use any.
-		const used = isStratagem(value) ? value : null;
-		// Until the catalogue has loaded, it isn't known which ones the unit can use.
-		if (stratagems.size === 0) return used;
-
-		const usable = unit ? getUnitStratagems(unit, datasheets, stratagems) : [];
-		return refreshStratagem(used, usable);
-	};
-	const used = {
-		attacker: fitStratagem("attacker", attacker),
-		defender: fitStratagem("defender", defender),
-	};
-
-	return attacker === battle.attacker &&
-		defender === battle.defender &&
-		used.attacker === saved?.attacker &&
-		used.defender === saved?.defender
-		? battle
-		: { ...battle, attacker, defender, stratagems: used };
-}
-
-/** Whether a saved value is a stratagem, rather than nothing or a list of them. */
-function isStratagem(value: unknown): value is BattleStratagem {
-	return typeof value === "object" && value !== null && "versions" in value;
-}
-
 type Sharing = "opening" | "opened" | "failed";
 
 /**
@@ -389,7 +341,11 @@ function useSharedFight(
 				setSharing("opened");
 			})
 			.catch(() => setSharing("failed"))
-			.finally(() => window.history.replaceState(null, "", "/"));
+			.finally(() => {
+				window.history.replaceState(null, "", "/");
+				// The title named the shared fight, which the player can change from now on.
+				document.title = SITE_TITLE;
+			});
 	}, [code, open, datasheets, stratagems, isError]);
 
 	return [sharing, setSharing] as const;

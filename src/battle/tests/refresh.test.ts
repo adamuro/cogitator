@@ -1,7 +1,8 @@
-import type { Ability, Unit } from "@/catalogue/types";
+import type { Ability, Stratagem, Unit } from "@/catalogue/types";
 import { describe, expect, it } from "@jest/globals";
-import { refreshUnit } from "../refresh";
-import type { BattleUnit } from "../types";
+import { fitBattle, refreshUnit } from "../refresh";
+import { NO_SITUATION } from "../simulation";
+import type { Battle, BattleUnit } from "../types";
 import {
 	attachUnit,
 	createCustomUnit,
@@ -161,5 +162,67 @@ describe("saved units", () => {
 		const bigger = setModelCount(custom, model, 3);
 
 		expect(refreshUnit(bigger, getDatasheets(after))).toBe(bigger);
+	});
+});
+
+describe("saved fights", () => {
+	const fire: Stratagem = {
+		id: "fire",
+		name: "Storm of Fire",
+		turn: "own",
+		attacks: ["ranged", "melee"],
+		detachment: "gladius",
+		versions: [{ cp: 1, abilities: [] }],
+	};
+	const stratagems = new Map([[fire.id, fire]]);
+	const enemy = createSquad({ id: "enemy", name: "Enemy" });
+	const datasheets = getDatasheets({ ...after, stratagems: [fire.id] }, enemy);
+	const createBattle = (changes: Partial<Battle> = {}): Battle => ({
+		attacker: createUnit(before),
+		defender: createUnit(enemy),
+		attackType: "ranged",
+		situation: NO_SITUATION,
+		stratagems: { attacker: { ...fire, version: 0 }, defender: null },
+		...changes,
+	});
+
+	it("hold their models to the new limits", () => {
+		const unit = createUnit(before);
+		const [model] = unit.models;
+		if (!model) throw new Error("The squad has no models.");
+		const attacker = setModelCount(unit, model, 10);
+		const fitted = fitBattle(
+			createBattle({ attacker }),
+			datasheets,
+			stratagems,
+		);
+
+		expect(fitted.attacker?.models[0]?.count).toBe(8);
+	});
+
+	it("leave out a stratagem that its unit can no longer use", () => {
+		const battle = createBattle({
+			stratagems: { attacker: null, defender: { ...fire, version: 0 } },
+		});
+
+		expect(fitBattle(battle, datasheets, stratagems).stratagems).toEqual({
+			attacker: null,
+			defender: null,
+		});
+	});
+
+	it("keep their stratagems until the catalogue has loaded", () => {
+		const battle = createBattle({
+			stratagems: { attacker: null, defender: { ...fire, version: 0 } },
+		});
+
+		expect(fitBattle(battle, new Map(), new Map())).toBe(battle);
+	});
+
+	it("stay the same once they're up to date", () => {
+		const fitted = fitBattle(createBattle(), datasheets, stratagems);
+
+		expect(fitted.stratagems.attacker?.id).toBe("fire");
+		expect(fitBattle(fitted, datasheets, stratagems)).toBe(fitted);
 	});
 });

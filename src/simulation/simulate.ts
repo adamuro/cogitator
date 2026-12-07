@@ -10,7 +10,7 @@ export const SEED = 40_000;
 
 /** About this many attacks take half a second. Huge fights are played out fewer times. */
 const MAX_ATTACKS = 4_000_000;
-const MIN_RUNS = 500;
+export const MIN_RUNS = 500;
 
 /** Returns how often a fight can be played out, so that even absurd numbers of attacks don't take long. */
 export function getRuns(

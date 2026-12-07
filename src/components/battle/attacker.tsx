@@ -1,4 +1,5 @@
 import type { ColorSlots } from "@/battle/colors";
+import { ATTACK_TYPES } from "@/battle/describe";
 import { getAttackingWeapons, getRelevantSituation } from "@/battle/simulation";
 import { addStratagem } from "@/battle/stratagems";
 import type {
@@ -71,8 +72,8 @@ export function Attacker({
 				<Choice
 					label="Type of attack"
 					options={[
-						{ value: "ranged", label: "Shooting" },
-						{ value: "melee", label: "Fighting" },
+						{ value: "ranged", label: ATTACK_TYPES.ranged },
+						{ value: "melee", label: ATTACK_TYPES.melee },
 					]}
 					value={attackType}
 					onChange={onChangeType}
