@@ -1,0 +1,159 @@
+import type { Stratagem, Unit } from "@/catalogue/types";
+import { describe, expect, test } from "@jest/globals";
+import { describeFight, openFight, rebuildFight, shareFight } from "../share";
+import { NO_SITUATION } from "../simulation";
+import { NO_STRATAGEMS } from "../stratagems";
+import type { Battle } from "../types";
+import {
+	attachUnit,
+	createCustomUnit,
+	createWeapon as createCustomWeapon,
+	createUnit,
+	setModelCount,
+	setWeaponCount,
+	toggleModifier,
+} from "../unit";
+import { createLeader, createSquad, createWeapon, getWeapon } from "./fixtures";
+
+const squad = createSquad();
+const leader = createLeader();
+const enemy = createSquad({ id: "enemy", name: "Enemy" });
+const datasheets = byId([squad, leader, enemy]);
+
+const fire: Stratagem = {
+	id: "fire",
+	name: "Storm of Fire",
+	turn: "own",
+	attacks: ["ranged", "melee"],
+	detachment: "gladius",
+	versions: [
+		{ cp: 1, abilities: [] },
+		{ cp: 2, abilities: [] },
+	],
+};
+const stratagems = byId([fire]);
+
+function byId<T extends { id: string }>(items: T[]): ReadonlyMap<string, T> {
+	return new Map(items.map((item) => [item.id, item]));
+}
+
+function createBattle(battle: Partial<Battle> = {}): Battle {
+	return {
+		attacker: createUnit(squad, squad.faction),
+		defender: createUnit(enemy, enemy.faction),
+		attackType: "ranged",
+		situation: NO_SITUATION,
+		stratagems: NO_STRATAGEMS,
+		...battle,
+	};
+}
+
+/** The fight as a link would carry it, with nothing but JSON. */
+function share(battle: Battle) {
+	return JSON.parse(
+		JSON.stringify(describeFight(battle, datasheets, stratagems)),
+	);
+}
+
+/** A fight in which the player changed a bit of everything. */
+function createChangedBattle(): Battle {
+	let attacker = attachUnit(createUnit(squad, "Allies"), leader);
+	const [trooper] = attacker.models;
+	if (trooper) attacker = setModelCount(attacker, trooper, 8);
+	attacker = setWeaponCount(attacker, getWeapon(attacker, "Rifle"), 3);
+	attacker = toggleModifier(attacker, "attack", { type: "hitRoll", value: 1 });
+	attacker = {
+		...attacker,
+		weapons: [
+			{ ...createCustomWeapon(attacker, "melee"), extra: 2 },
+			...attacker.weapons,
+		],
+	};
+	return createBattle({
+		attacker,
+		defender: createCustomUnit("Gun line"),
+		attackType: "melee",
+		situation: { ...NO_SITUATION, cover: true },
+		stratagems: { attacker: { ...fire, version: 1 }, defender: null },
+	});
+}
+
+describe("A shared fight", () => {
+	test("is described by its datasheets alone when nothing else changed", () => {
+		expect(share(createBattle())).toEqual({
+			v: 1,
+			u: [["squad"], ["enemy"]],
+			g: [null, null],
+		});
+	});
+
+	test("keeps the army of a unit that was chosen as an ally", () => {
+		const attacker = createUnit(squad, "Allies");
+		expect(share(createBattle({ attacker })).x).toEqual({
+			attacker: { army: "Allies" },
+		});
+	});
+
+	test("opens as it was, with everything that the player changed", () => {
+		const battle = createChangedBattle();
+		expect(rebuildFight(share(battle), datasheets, stratagems)).toEqual(
+			JSON.parse(JSON.stringify(battle)),
+		);
+	});
+
+	test("opens with the latest rules, but keeps what the player chose", () => {
+		let attacker = createUnit(squad, squad.faction);
+		const [trooper] = attacker.models;
+		if (trooper) attacker = setModelCount(attacker, trooper, 8);
+		attacker = setWeaponCount(attacker, getWeapon(attacker, "Knife"), 2);
+		const shared = share(createBattle({ attacker }));
+
+		const updated = createSquad({
+			points: [{ models: 5, cost: 90 }],
+			models: [{ ...squad.models[0], maxCount: 20 } as Unit["models"][number]],
+			// A new weapon has taken the place of the knife, so the knives that were chosen don't fit it.
+			weapons: [createWeapon(), createWeapon({ name: "Axe", type: "melee" })],
+		});
+		const opened = rebuildFight(
+			shared,
+			byId([updated, enemy]),
+			stratagems,
+		).attacker;
+		expect(opened?.parts[0]?.points).toEqual([{ models: 5, cost: 90 }]);
+		expect(opened?.models[0]).toMatchObject({ count: 8, maxCount: 20 });
+		expect(opened && getWeapon(opened, "Axe").extra).toBe(0);
+	});
+
+	test("can't be opened without its datasheets", () => {
+		expect(() =>
+			rebuildFight(share(createBattle()), byId([enemy]), stratagems),
+		).toThrow();
+	});
+});
+
+describe("A link to a fight", () => {
+	test("opens the fight that it was made for", async () => {
+		const battle = createChangedBattle();
+		const code = await shareFight(battle, datasheets, stratagems);
+		expect(code).toMatch(/^[\w-]+$/);
+		expect(await openFight(code, datasheets, stratagems)).toEqual(
+			JSON.parse(JSON.stringify(battle)),
+		);
+	});
+
+	test("stays short when only a few things changed", async () => {
+		let attacker = createUnit(squad, squad.faction);
+		const [trooper] = attacker.models;
+		if (trooper) attacker = setModelCount(attacker, trooper, 10);
+		const code = await shareFight(
+			createBattle({ attacker }),
+			datasheets,
+			stratagems,
+		);
+		expect(code.length).toBeLessThan(150);
+	});
+
+	test("can't be opened if it's broken", async () => {
+		await expect(openFight("broken", datasheets, stratagems)).rejects.toThrow();
+	});
+});

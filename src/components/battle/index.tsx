@@ -2,6 +2,7 @@
 
 import { type ColorSlots, assignColors } from "@/battle/colors";
 import { refreshUnit } from "@/battle/refresh";
+import { openFight } from "@/battle/share";
 import {
 	NO_SITUATION,
 	getAttackType,
@@ -20,16 +21,23 @@ import { Logo } from "@/components/logo";
 import { Results } from "@/components/results";
 import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
-import { useDatasheets, useStratagems } from "@/hooks/catalogue";
+import { useCatalogue, useDatasheets, useStratagems } from "@/hooks/catalogue";
 import { useStoredState } from "@/hooks/stored-state";
 import { BATTLE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
-import { ArrowLeftRight } from "lucide-react";
-import { type CSSProperties, useMemo, useState } from "react";
+import { ArrowLeftRight, X } from "lucide-react";
+import {
+	type CSSProperties,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Attacker } from "./attacker";
 import { Defender } from "./defender";
 import { FoldedPanel } from "./folded-panel";
+import { ShareButton } from "./share-button";
 import { UnitBrowser } from "./unit-browser";
 import { UnitHeader } from "./unit-header";
 
@@ -55,10 +63,19 @@ const FOLDED_WIDTH = "3.5rem";
 const COLUMN = "wide:sticky wide:top-14 wide:h-[calc(100dvh-3.5rem)]";
 const PANEL = `${COLUMN} space-y-6 p-5 wide:overflow-y-auto`;
 
-export function BattleSimulator() {
+/** The app, which shows the fight that the player saved, or the one that a link was shared with. */
+export function BattleSimulator({ shared }: { shared?: string }) {
 	const [stored, setBattle] = useStoredState(BATTLE_KEY, EMPTY_BATTLE);
 	const datasheets = useDatasheets();
 	const stratagems = useStratagems();
+	// Once the saved fight has been read, so that it doesn't replace the shared one.
+	const [sharing, setSharing] = useSharedFight(
+		shared,
+		stored && setBattle,
+		datasheets,
+		stratagems,
+	);
+	const isOpening = sharing === "opening";
 	const battle = useMemo(
 		() => fitBattle(stored ?? EMPTY_BATTLE, datasheets, stratagems),
 		[stored, datasheets, stratagems],
@@ -111,28 +128,54 @@ export function BattleSimulator() {
 				<h1 className="col-start-2 flex">
 					<Logo />
 				</h1>
-				{attacker && defender && (
-					<Button
-						variant="ghost"
-						size="sm"
-						className="justify-self-end"
-						onClick={() =>
-							change({
-								attacker: defender,
-								defender: attacker,
-								attackType: getAttackType(defender, attackType),
-								situation: NO_SITUATION,
-								stratagems: NO_STRATAGEMS,
-							})
-						}
-					>
-						<ArrowLeftRight />
-						{/* Phones only have room for the icon next to the logo. */}
-						<span className="max-sm:sr-only">Swap sides</span>
-					</Button>
+				{!isOpening && attacker && defender && (
+					<div className="flex justify-self-end">
+						<Button
+							variant="ghost"
+							size="sm"
+							onClick={() =>
+								change({
+									attacker: defender,
+									defender: attacker,
+									attackType: getAttackType(defender, attackType),
+									situation: NO_SITUATION,
+									stratagems: NO_STRATAGEMS,
+								})
+							}
+						>
+							<ArrowLeftRight />
+							{/* Phones only have room for the icons next to the logo. */}
+							<span className="max-sm:sr-only">Swap sides</span>
+						</Button>
+						<ShareButton
+							battle={battle}
+							datasheets={datasheets}
+							stratagems={stratagems}
+						/>
+					</div>
 				)}
 			</header>
-			{attacker && defender ? (
+			{sharing === "failed" && (
+				<div
+					role="alert"
+					className="flex items-center justify-between gap-3 border-b py-1 pr-2 pl-5 text-muted-foreground text-sm"
+				>
+					The fight in this link couldn't be opened.
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						aria-label="Close"
+						onClick={() => setSharing("opened")}
+					>
+						<X />
+					</Button>
+				</div>
+			)}
+			{isOpening ? (
+				<main className="px-5 pt-10 text-muted-foreground">
+					Loading the fight…
+				</main>
+			) : attacker && defender ? (
 				<main
 					style={
 						{
@@ -317,6 +360,39 @@ function fitBattle(
 /** Whether a saved value is a stratagem, rather than nothing or a list of them. */
 function isStratagem(value: unknown): value is BattleStratagem {
 	return typeof value === "object" && value !== null && "versions" in value;
+}
+
+type Sharing = "opening" | "opened" | "failed";
+
+/**
+ * Opens the fight of a link once the catalogue has loaded, in place of the saved one. The address is then
+ * the app's own again, so that reloading the page keeps what the player has changed since.
+ */
+function useSharedFight(
+	code: string | undefined,
+	open: ((battle: Battle) => void) | null,
+	datasheets: ReadonlyMap<string, Unit>,
+	stratagems: ReadonlyMap<string, Stratagem>,
+) {
+	const { isError } = useCatalogue();
+	const [sharing, setSharing] = useState<Sharing>(code ? "opening" : "opened");
+	const isStarted = useRef(false);
+
+	useEffect(() => {
+		if (!code || !open || isStarted.current) return;
+		if (datasheets.size === 0 && !isError) return;
+
+		isStarted.current = true;
+		openFight(code, datasheets, stratagems)
+			.then((battle) => {
+				open(battle);
+				setSharing("opened");
+			})
+			.catch(() => setSharing("failed"))
+			.finally(() => window.history.replaceState(null, "", "/"));
+	}, [code, open, datasheets, stratagems, isError]);
+
+	return [sharing, setSharing] as const;
 }
 
 /** Gives each attacking weapon a colour that it keeps for as long as it's used. */
