@@ -6,6 +6,8 @@ import type { Ability } from "../types";
 interface Phrase<T> {
 	pattern: RegExp;
 	read: (match: string[]) => T;
+	/** The group of the match that says whose attacks are affected, which stays for the subjects. */
+	subject?: number;
 }
 
 /** Whose attacks are affected. */
@@ -43,6 +45,9 @@ const TARGET_KEYWORD =
 	"(?:monster|vehicle|infantry|character|titanic|towering|psyker|mounted|walker|beast|swarm|daemon|fortification|fly)s?";
 const TARGET_KEYWORDS = `(${TARGET_KEYWORD}(?:(?:, | and | or | of | ?/ ?)${TARGET_KEYWORD})*)`;
 
+/** Weapons of both types, which aren't limited to one. */
+const BOTH_WEAPONS = "(?:ranged and melee|melee and ranged) ";
+
 const OWN_UNIT =
 	"(?:this unit|this model|the bearer(?:'s unit)?|its unit|models in (?:this|the bearer's) unit|a model in (?:this|the bearer's) unit)(?!'s)";
 
@@ -74,11 +79,12 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 	{
 		// "improve the armour penetration characteristic of that attack by 1"
 		pattern: new RegExp(
-			`(improve|worsen) the ${CHARACTERISTIC_LIST} characteristics? of (?:that attack|such an attack|those attacks|those weapons|[a-z' ]*?weapons equipped by [a-z' ]+?) by (\\d)`,
+			`(improve|worsen) the ${CHARACTERISTIC_LIST} characteristics? of (?:that attack|such an attack|those attacks|those weapons|([a-z' ]*?weapons equipped by [a-z' ]+?)) by (\\d)`,
 			"g",
 		),
-		read: ([, verb = "", names = "", value = ""]) =>
+		read: ([, verb = "", names = "", , value = ""]) =>
 			readCharacteristics(names, Number(value) * (verb === "improve" ? 1 : -1)),
+		subject: 3,
 	},
 	{
 		pattern: /halve the damage characteristic/g,
@@ -185,6 +191,10 @@ export const CONDITIONS: Phrase<Condition>[] = [
 		pattern: /with an? (ranged|melee) weapon/g,
 		read: ([, attack]) => ({ attack: attack as Condition["attack"] }),
 	},
+	{
+		pattern: /\bpsychic (?=weapons equipped by)/g,
+		read: () => ({ psychic: true }),
+	},
 	{ pattern: /in your shooting phase/g, read: () => ({ attack: "ranged" }) },
 	{ pattern: /in the fight phase/g, read: () => ({ attack: "melee" }) },
 ];
@@ -218,10 +228,26 @@ export const SUBJECTS: Phrase<Subject>[] = [
 	},
 	{
 		pattern: new RegExp(
-			`(melee |ranged )?weapons equipped by ${OWN_UNIT}`,
+			`(?:(melee |ranged )|${BOTH_WEAPONS})?weapons equipped by ${OWN_UNIT}`,
 			"g",
 		),
 		read: ([text, attack]) => readSubject("attack", text, attack),
+	},
+	{
+		// "add 1 to the attacks characteristic of the bearer's melee weapons"
+		pattern: new RegExp(
+			`(?:of )?(?:this unit|this model|the bearer)'s (?:(melee |ranged )|${BOTH_WEAPONS})?weapons`,
+			"g",
+		),
+		read: ([text = "", attack]) => ({
+			...readSubject("attack", text, attack),
+			single: !text.includes("this unit"),
+		}),
+	},
+	{
+		// "add 1 to the toughness characteristic of models in this unit"
+		pattern: new RegExp(`(?<=[|] )of ${OWN_UNIT}`, "g"),
+		read: ([text]) => readSubject("attack", text),
 	},
 	{
 		pattern: new RegExp(
@@ -236,9 +262,12 @@ export const SUBJECTS: Phrase<Subject>[] = [
 export function readPhrases<T>(text: string, phrases: Phrase<T>[]) {
 	const found: T[] = [];
 	let rest = text;
-	for (const { pattern, read } of phrases) {
+	for (const { pattern, read, subject } of phrases) {
 		for (const match of rest.matchAll(pattern)) found.push(read(match));
-		rest = rest.replace(pattern, "|");
+		rest = rest.replace(pattern, (...match: string[]) => {
+			const kept = subject ? match[subject] : undefined;
+			return kept ? `| ${kept} |` : "|";
+		});
 	}
 	return { found, rest };
 }
@@ -273,10 +302,13 @@ function readCritical(roll: string, value: string): Effect[] {
 }
 
 function readCharacteristics(names: string, value: number): Effect[] {
-	return names.split(/, | and /).flatMap((name) => {
-		const type = CHARACTERISTICS[name.trim() as keyof typeof CHARACTERISTICS];
-		return type ? [{ type, value }] : [];
-	});
+	const types = names
+		.split(/, | and /)
+		.map(
+			(name) => CHARACTERISTICS[name.trim() as keyof typeof CHARACTERISTICS],
+		);
+	// Ballistic Skill and Weapon Skill are the same characteristic for a weapon.
+	return [...new Set(types)].flatMap((type) => (type ? [{ type, value }] : []));
 }
 
 function readFeelNoPain(

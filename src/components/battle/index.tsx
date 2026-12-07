@@ -7,15 +7,20 @@ import {
 	getAttackType,
 	getAttackingWeapons,
 } from "@/battle/simulation";
-import type { Battle, BattleUnit } from "@/battle/types";
+import {
+	NO_STRATAGEMS,
+	getUnitStratagems,
+	refreshStratagem,
+} from "@/battle/stratagems";
+import type { Battle, BattleStratagem, BattleUnit, Side } from "@/battle/types";
 import { fitModels } from "@/battle/unit";
-import type { Unit } from "@/catalogue/types";
+import type { Stratagem, Unit } from "@/catalogue/types";
 import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
 import { Results } from "@/components/results";
 import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
-import { useDatasheets } from "@/hooks/catalogue";
+import { useDatasheets, useStratagems } from "@/hooks/catalogue";
 import { STORAGE_PREFIX, useStoredState } from "@/hooks/stored-state";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
@@ -35,6 +40,7 @@ const EMPTY_BATTLE: Battle = {
 	defender: null,
 	attackType: "ranged",
 	situation: NO_SITUATION,
+	stratagems: NO_STRATAGEMS,
 };
 
 /** Which panels the player has folded away. */
@@ -52,9 +58,10 @@ const PANEL = `${COLUMN} space-y-6 p-5 wide:overflow-y-auto`;
 export function BattleSimulator() {
 	const [stored, setBattle] = useStoredState(STORAGE_KEY, EMPTY_BATTLE);
 	const datasheets = useDatasheets();
+	const stratagems = useStratagems();
 	const battle = useMemo(
-		() => fitBattle(stored ?? EMPTY_BATTLE, datasheets),
-		[stored, datasheets],
+		() => fitBattle(stored ?? EMPTY_BATTLE, datasheets, stratagems),
+		[stored, datasheets, stratagems],
 	);
 	const { attacker, defender, attackType, situation } = battle;
 	const { analysis, isFailed } = useAnalysis(battle);
@@ -67,13 +74,28 @@ export function BattleSimulator() {
 
 	const change = (changes: Partial<Battle>) =>
 		setBattle({ ...battle, ...changes });
+	/** A new unit starts without a stratagem. */
+	const changeUnit = (
+		side: Side,
+		unit: BattleUnit,
+		changes: Partial<Battle> = {},
+	) => {
+		const isNew = unit.parts[0]?.id !== battle[side]?.parts[0]?.id;
+		change({
+			[side]: unit,
+			...(isNew && { stratagems: { ...battle.stratagems, [side]: null } }),
+			...changes,
+		});
+	};
 	const changeAttacker = (unit: BattleUnit) => {
 		const isSameUnit = unit.parts[0]?.id === attacker?.parts[0]?.id;
-		change({
-			attacker: unit,
+		changeUnit("attacker", unit, {
 			attackType: isSameUnit ? attackType : getAttackType(unit),
 		});
 	};
+	const changeDefender = (unit: BattleUnit) => changeUnit("defender", unit);
+	const changeStratagem = (side: Side, used: BattleStratagem | null) =>
+		change({ stratagems: { ...battle.stratagems, [side]: used } });
 
 	return (
 		<div
@@ -94,6 +116,7 @@ export function BattleSimulator() {
 								defender: attacker,
 								attackType: getAttackType(defender, attackType),
 								situation: NO_SITUATION,
+								stratagems: NO_STRATAGEMS,
 							})
 						}
 					>
@@ -134,13 +157,19 @@ export function BattleSimulator() {
 									<UnitHeader
 										side="attacker"
 										unit={attacker}
+										attackType={attackType}
+										stratagem={battle.stratagems.attacker}
 										onChange={changeAttacker}
+										onChangeStratagem={(used) =>
+											changeStratagem("attacker", used)
+										}
 										onFold={() => fold("attacker", true)}
 									/>
 									<Attacker
 										unit={attacker}
 										attackType={attackType}
 										situation={situation}
+										stratagem={battle.stratagems.attacker}
 										colors={colors}
 										onChange={changeAttacker}
 										onChangeType={(type) => change({ attackType: type })}
@@ -170,14 +199,19 @@ export function BattleSimulator() {
 									<UnitHeader
 										side="defender"
 										unit={defender}
-										onChange={(unit) => change({ defender: unit })}
+										attackType={attackType}
+										stratagem={battle.stratagems.defender}
+										onChange={changeDefender}
+										onChangeStratagem={(used) =>
+											changeStratagem("defender", used)
+										}
 										onFold={() => fold("defender", true)}
 									/>
 									<Defender
 										unit={defender}
 										attackType={attackType}
 										situation={situation}
-										onChange={(unit) => change({ defender: unit })}
+										onChange={changeDefender}
 										onChangeSituation={(changed) =>
 											change({ situation: changed })
 										}
@@ -217,9 +251,7 @@ export function BattleSimulator() {
 					</h2>
 					<UnitBrowser
 						key={attacker ? "defender" : "attacker"}
-						onSelect={
-							attacker ? (unit) => change({ defender: unit }) : changeAttacker
-						}
+						onSelect={attacker ? changeDefender : changeAttacker}
 						className="rounded-xl bg-card"
 					/>
 					<Footer className="mt-auto border-t-0 pt-16" />
@@ -230,20 +262,47 @@ export function BattleSimulator() {
 }
 
 /**
- * Saved fights have their own copies of the datasheets, which get the latest rules once the catalogue has
- * loaded. Their models are then brought within the limits, which can be lower than before.
+ * Saved fights have their own copies of the datasheets and stratagems, which get the latest rules once the
+ * catalogue has loaded. Their models are then brought within the limits, which can be lower than before,
+ * and a stratagem that its unit can no longer use is left out.
  */
 function fitBattle(
 	battle: Battle,
 	datasheets: ReadonlyMap<string, Unit>,
+	stratagems: ReadonlyMap<string, Stratagem>,
 ): Battle {
 	const fit = (unit: BattleUnit | null) =>
 		unit && fitModels(refreshUnit(unit, datasheets));
 	const attacker = fit(battle.attacker);
 	const defender = fit(battle.defender);
-	return attacker === battle.attacker && defender === battle.defender
+
+	const saved: Partial<Record<Side, unknown>> | undefined = battle.stratagems;
+	const fitStratagem = (side: Side, unit: BattleUnit | null) => {
+		const value = saved?.[side];
+		// Fights that were saved before each side could use one stratagem don't use any.
+		const used = isStratagem(value) ? value : null;
+		// Until the catalogue has loaded, it isn't known which ones the unit can use.
+		if (stratagems.size === 0) return used;
+
+		const usable = unit ? getUnitStratagems(unit, datasheets, stratagems) : [];
+		return refreshStratagem(used, usable);
+	};
+	const used = {
+		attacker: fitStratagem("attacker", attacker),
+		defender: fitStratagem("defender", defender),
+	};
+
+	return attacker === battle.attacker &&
+		defender === battle.defender &&
+		used.attacker === saved?.attacker &&
+		used.defender === saved?.defender
 		? battle
-		: { ...battle, attacker, defender };
+		: { ...battle, attacker, defender, stratagems: used };
+}
+
+/** Whether a saved value is a stratagem, rather than nothing or a list of them. */
+function isStratagem(value: unknown): value is BattleStratagem {
+	return typeof value === "object" && value !== null && "versions" in value;
 }
 
 /** Gives each attacking weapon a colour that it keeps for as long as it's used. */

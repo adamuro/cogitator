@@ -1,7 +1,7 @@
-import type { BattleUnit } from "@/battle/types";
+import type { BattleUnit, Side } from "@/battle/types";
 import { cn } from "@/lib/utils";
 import { PanelLeftOpen, PanelRightOpen } from "lucide-react";
-import { type Side, SideIcon } from "./unit-header";
+import { SideIcon } from "./unit-header";
 
 interface FoldedPanelProps {
 	side: Side;

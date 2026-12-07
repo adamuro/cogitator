@@ -125,6 +125,67 @@ describe("optional abilities", () => {
 	});
 });
 
+describe("characteristics", () => {
+	test("of the weapons that a unit is equipped with", () => {
+		expect(
+			read(
+				"Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "ap", value: 1, when: { attack: "melee" } }],
+			},
+		]);
+	});
+
+	test("of the weapons of one model", () => {
+		expect(
+			read(
+				"Add 1 to the Attacks and Strength characteristics of the bearer's melee weapons.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "attacks", value: 1, when: { attack: "melee" } },
+					{ type: "strength", value: 1, when: { attack: "melee" } },
+				],
+				single: true,
+			},
+		]);
+	});
+
+	test("of psychic weapons", () => {
+		expect(
+			read(
+				"Improve the Strength characteristic of Psychic weapons equipped by models in this unit by 2.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "strength", value: 2, when: { psychic: true } }],
+			},
+		]);
+	});
+
+	test("count Ballistic Skill and Weapon Skill once", () => {
+		expect(
+			read(
+				"Improve the Ballistic Skill and Weapon Skill characteristics of ranged and melee weapons equipped by models in this unit by 1.",
+			),
+		).toEqual([{ side: "attack", effects: [{ type: "skill", value: 1 }] }]);
+	});
+
+	test("of the models in a unit", () => {
+		expect(
+			read("Add 1 to the Toughness characteristic of models in this unit."),
+		).toEqual([
+			{ side: "defence", effects: [{ type: "toughness", value: 1 }] },
+		]);
+	});
+});
+
 test.each([
 	"This unit can re-roll charge rolls.",
 	"While a friendly unit is within 6\" of this model, that unit's attacks have +1 to hit rolls.",

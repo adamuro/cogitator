@@ -113,9 +113,20 @@ function readCoreAbility(name: string): Ability[] {
 	return [];
 }
 
+/** An ability, and the sentence whose circumstances it depends on, or 0 if it always applies. */
+export interface Choice {
+	choice: number;
+	ability: Ability;
+}
+
 /** Returns one ability for every set of effects that applies under the same circumstances. */
 export function readAbility(name: string, description: string): Ability[] {
-	const abilities = new Map<string, Ability>();
+	return readChoices(name, description).map(({ ability }) => ability);
+}
+
+/** Reads an ability like readAbility, in the order in which its sentences mention the effects. */
+export function readChoices(name: string, description: string): Choice[] {
+	const abilities = new Map<string, Choice>();
 	let previous: Sentence | undefined;
 
 	for (const [index, text] of description.split(SENTENCE_START).entries()) {
@@ -129,17 +140,20 @@ export function readAbility(name: string, description: string): Ability[] {
 				? "defence"
 				: sentence.side;
 			const key = [side, single, leading, choice, weapon].join();
-			const ability = abilities.get(key) ?? {
-				name,
-				side,
-				effects: [],
-				...(single && { single }),
-				...(leading && { leading }),
-				...(choice > 0 && { optional: true }),
-				...(weapon && { weapon }),
+			const found = abilities.get(key) ?? {
+				choice,
+				ability: {
+					name,
+					side,
+					effects: [],
+					...(single && { single }),
+					...(leading && { leading }),
+					...(choice > 0 && { optional: true }),
+					...(weapon && { weapon }),
+				},
 			};
-			ability.effects.push(effect);
-			abilities.set(key, ability);
+			found.ability.effects.push(effect);
+			abilities.set(key, found);
 		}
 	}
 	return [...abilities.values()];

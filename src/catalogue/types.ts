@@ -95,10 +95,43 @@ export interface Unit {
 	abilities: Ability[];
 	/** The ids of the units that this unit can lead or support. */
 	leads: string[];
+	/** The ids of the stratagems that can be used on it, out of those in the catalogue. */
+	stratagems: string[];
+}
+
+/** A way of organising an army, which comes with its own stratagems. */
+export interface Detachment {
+	id: string;
+	name: string;
+	/** The army that can use it, such as "Space Marines". */
+	army: string;
+}
+
+/** A stratagem that changes how a unit attacks, or how it's attacked. */
+export interface Stratagem {
+	id: string;
+	name: string;
+	/** Whose turn it's used in, by the player who uses it. */
+	turn: "own" | "opponent" | "either";
+	/** The attacks that it can be used for, by the phase that it's used in. */
+	attacks: AttackType[];
+	/** The id of the detachment that it belongs to. */
+	detachment: string;
+	/** The ways that it can be used, such as one effect or another, or a stronger one for some units. */
+	versions: StratagemVersion[];
+}
+
+export interface StratagemVersion {
+	/** What it costs in command points. */
+	cp: number;
+	/** What it does to the attacks of the unit, and to those that target it. */
+	abilities: Ability[];
 }
 
 export interface Catalogue {
 	/** When the data was last changed, as an ISO date. */
 	updated: string;
 	units: Unit[];
+	detachments: Detachment[];
+	stratagems: Stratagem[];
 }

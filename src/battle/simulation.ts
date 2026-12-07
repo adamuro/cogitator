@@ -14,6 +14,7 @@ import type {
 	Target,
 	TargetGroup,
 } from "@/simulation/types";
+import { addStratagem } from "./stratagems";
 import type {
 	Battle,
 	BattleAbility,
@@ -65,11 +66,17 @@ export function getFight({
 	defender,
 	attackType,
 	situation,
+	stratagems,
 }: Battle): Fight | null {
 	if (!attacker || !defender) return null;
 
-	const weapons = getAttackingWeapons(attacker, attackType);
-	const target = getTarget(defender);
+	const weapons = getAttackingWeapons(
+		addStratagem(attacker, stratagems.attacker, "attacker", attackType),
+		attackType,
+	);
+	const target = getTarget(
+		addStratagem(defender, stratagems.defender, "defender", attackType),
+	);
 	return weapons.length > 0 && target.groups.length > 0
 		? { attack: { weapons, situation }, target }
 		: null;

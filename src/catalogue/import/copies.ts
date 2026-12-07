@@ -19,6 +19,10 @@ export function mergeCopies(units: Unit[]): Unit[] {
 						...original,
 						allyOf: [...(original.allyOf ?? []), ...(unit.allyOf ?? [])],
 						leads: [...original.leads, ...unit.leads],
+						// The copies can also use the stratagems of the armies that take them as allies.
+						stratagems: [
+							...new Set([...original.stratagems, ...unit.stratagems]),
+						],
 					}
 				: unit,
 		);

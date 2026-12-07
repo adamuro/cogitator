@@ -1,4 +1,10 @@
-import type { Ability, ModelProfile, Unit, Weapon } from "@/catalogue/types";
+import type {
+	Ability,
+	ModelProfile,
+	Stratagem,
+	Unit,
+	Weapon,
+} from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
 import type { AttackType, Situation } from "@/simulation/types";
 
@@ -58,9 +64,19 @@ export interface BattleUnit {
 	abilities: BattleAbility[];
 }
 
+/** A stratagem that's used in the fight. */
+export interface BattleStratagem extends Stratagem {
+	/** The index of the version that's used. */
+	version: number;
+}
+
+export type Side = "attacker" | "defender";
+
 export interface Battle {
 	attacker: BattleUnit | null;
 	defender: BattleUnit | null;
 	attackType: AttackType;
 	situation: Situation;
+	/** What each side uses in this fight, which ends with it. A unit can only be targeted with one. */
+	stratagems: Record<Side, BattleStratagem | null>;
 }

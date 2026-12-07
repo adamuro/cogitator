@@ -3,7 +3,12 @@
 import { formatKeyword } from "@/battle/describe";
 import { UNIT_KEYWORDS } from "@/battle/modifiers";
 import { getPoints } from "@/battle/points";
-import type { BattlePart, BattleUnit } from "@/battle/types";
+import type {
+	BattlePart,
+	BattleStratagem,
+	BattleUnit,
+	Side,
+} from "@/battle/types";
 import { attachUnit, createUnit, detachUnit } from "@/battle/unit";
 import { AddButton } from "@/components/ui/add-button";
 import { Button } from "@/components/ui/button";
@@ -11,6 +16,7 @@ import { OptionMenu } from "@/components/ui/option-menu";
 import { NameInput } from "@/components/ui/value-input";
 import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
+import type { AttackType } from "@/simulation/types";
 import {
 	ChevronsUpDown,
 	PanelLeftClose,
@@ -20,20 +26,31 @@ import {
 	Tag,
 	X,
 } from "lucide-react";
+import { StratagemMenu } from "./stratagems";
 import { UnitPicker } from "./unit-picker";
-
-export type Side = "attacker" | "defender";
 
 interface UnitHeaderProps {
 	side: Side;
 	unit: BattleUnit;
+	attackType: AttackType;
+	/** The stratagem that the unit is targeted with. */
+	stratagem: BattleStratagem | null;
 	onChange: (unit: BattleUnit) => void;
+	onChangeStratagem: (stratagem: BattleStratagem | null) => void;
 	/** Hides the panel of the unit on larger screens. */
 	onFold: () => void;
 }
 
-/** Shows which unit was chosen, together with its characters. */
-export function UnitHeader({ side, unit, onChange, onFold }: UnitHeaderProps) {
+/** Shows which unit was chosen, together with its characters and its stratagem. */
+export function UnitHeader({
+	side,
+	unit,
+	attackType,
+	stratagem,
+	onChange,
+	onChangeStratagem,
+	onFold,
+}: UnitHeaderProps) {
 	const [main, ...attached] = unit.parts;
 	if (!main) return null;
 
@@ -115,6 +132,13 @@ export function UnitHeader({ side, unit, onChange, onFold }: UnitHeaderProps) {
 			) : (
 				<AttachMenu unit={unit} onChange={onChange} />
 			)}
+			<StratagemMenu
+				side={side}
+				unit={unit}
+				attackType={attackType}
+				used={stratagem}
+				onChange={onChangeStratagem}
+			/>
 		</header>
 	);
 }

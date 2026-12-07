@@ -56,6 +56,9 @@ function createTables(tables: Partial<Tables> = {}): Tables {
 		Datasheets_abilities: [],
 		Datasheets_keywords: [{ datasheet_id: "1", keyword: "Infantry" }],
 		Datasheets_leader: [],
+		Detachments: [],
+		Stratagems: [],
+		Datasheets_stratagems: [],
 		...tables,
 	};
 }
@@ -205,4 +208,44 @@ describe("weapons", () => {
 			keywords: ["HEAVY", "RAPID FIRE 1"],
 		});
 	});
+});
+
+test("units can use the stratagems that change their attacks", () => {
+	const stratagem = {
+		faction_id: "SM",
+		turn: "Your turn",
+		phase: "Shooting phase",
+		cp_cost: "1",
+		detachment_id: "gladius",
+	};
+	const catalogue = buildCatalogue(
+		createTables({
+			Detachments: [{ id: "gladius", faction_id: "SM", name: "Gladius" }],
+			Stratagems: [
+				{
+					...stratagem,
+					id: "fire",
+					name: "STORM OF FIRE",
+					description:
+						"<b>EFFECT:</b> Your unit's attacks have [IGNORES COVER].",
+				},
+				{
+					...stratagem,
+					id: "move",
+					name: "ADVANCE",
+					description: "<b>EFFECT:</b> Your unit can advance and shoot.",
+				},
+			],
+			Datasheets_stratagems: [
+				{ datasheet_id: "1", stratagem_id: "fire" },
+				{ datasheet_id: "1", stratagem_id: "move" },
+			],
+		}),
+	);
+
+	expect(catalogue.detachments).toEqual([
+		{ id: "gladius", name: "Gladius", army: "Space Marines" },
+	]);
+	expect(catalogue.stratagems.map(({ id }) => id)).toEqual(["fire"]);
+	expect(catalogue.units[0]?.stratagems).toEqual(["fire"]);
 });

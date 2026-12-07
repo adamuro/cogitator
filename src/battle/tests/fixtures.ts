@@ -46,6 +46,7 @@ export function createSquad(unit: Partial<Unit> = {}): Unit {
 		weapons: [createWeapon(), createWeapon({ name: "Knife", type: "melee" })],
 		abilities: [],
 		leads: [],
+		stratagems: [],
 		...unit,
 	};
 }

@@ -36,7 +36,10 @@ const CONDITIONS: Record<NonNullable<Condition["situation"]>, string> = {
 
 /** Describes a modifier in a few words, such as "+1 to hit in melee". */
 export function describeEffect(effect: Effect): string {
-	return [getDescription(effect), ...describeCondition(effect.when)].join(" ");
+	return [
+		getDescription(effect),
+		...describeCondition(effect.when, effect.type === "feelNoPain"),
+	].join(" ");
 }
 
 function getDescription(effect: Effect): string {
@@ -92,12 +95,14 @@ function describeReroll(roll: string, reroll: Reroll): string {
 	return `Re-roll ${roll} rolls`;
 }
 
-function describeCondition(when: Condition = {}): string[] {
+/** @param isDefence Whether the condition is about the attacks that target the unit. */
+function describeCondition(when: Condition = {}, isDefence = false): string[] {
 	const target = when.target?.replace(/^NON-/, "");
 	return [
 		when.attack === "melee" ? "in melee" : "",
 		when.attack === "ranged" ? "when shooting" : "",
-		when.psychic ? "against psychic attacks" : "",
+		when.psychic && isDefence ? "against psychic attacks" : "",
+		when.psychic && !isDefence ? "with psychic weapons" : "",
 		when.situation ? CONDITIONS[when.situation] : "",
 		when.stronger ? "if Strength is higher than Toughness" : "",
 		target

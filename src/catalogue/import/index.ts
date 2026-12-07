@@ -4,11 +4,12 @@ import { getArmies, shareWithChapters } from "./armies";
 import { mergeCopies } from "./copies";
 import { importModels } from "./models";
 import { importPoints } from "./points";
+import { importDetachments, importStratagems } from "./stratagems";
 import { type Row, type Tables, groupBy } from "./tables";
 import { toPlainText } from "./text";
 import { importWeapons } from "./weapons";
 
-/** Combines the tables of a Wahapedia export into a list of units. */
+/** Combines the tables of a Wahapedia export into a list of units and the stratagems they can use. */
 export function buildCatalogue(tables: Tables): Catalogue {
 	const factions = new Map(
 		tables.Factions.map((row) => [row.id ?? "", toPlainText(row.name ?? "")]),
@@ -17,6 +18,9 @@ export function buildCatalogue(tables: Tables): Catalogue {
 	const abilityNames = new Map(
 		tables.Abilities.map((row) => [row.id ?? "", row.name ?? ""]),
 	);
+	const detachments = importDetachments(tables.Detachments, factions);
+	const stratagems = importStratagems(tables.Stratagems, detachments);
+	const stratagemIds = new Set(stratagems.map(({ id }) => id));
 
 	const models = groupBy(tables.Datasheets_models, "datasheet_id");
 	const composition = groupBy(
@@ -29,6 +33,7 @@ export function buildCatalogue(tables: Tables): Catalogue {
 	const keywords = groupBy(tables.Datasheets_keywords, "datasheet_id");
 	const points = groupBy(tables.Datasheets_models_cost, "datasheet_id");
 	const leads = groupBy(tables.Datasheets_leader, "leader_id");
+	const links = groupBy(tables.Datasheets_stratagems, "datasheet_id");
 
 	const units = tables.Datasheets.flatMap((row): Unit | [] => {
 		const id = row.id ?? "";
@@ -81,6 +86,9 @@ export function buildCatalogue(tables: Tables): Catalogue {
 				...readAbility("Damaged", toPlainText(row.damaged_description ?? "")),
 			],
 			leads: (leads.get(id) ?? []).flatMap((lead) => lead.attached_id ?? []),
+			stratagems: (links.get(id) ?? []).flatMap(({ stratagem_id = "" }) =>
+				stratagemIds.has(stratagem_id) ? stratagem_id : [],
+			),
 		};
 	});
 
@@ -95,6 +103,8 @@ export function buildCatalogue(tables: Tables): Catalogue {
 		units: shareWithChapters(mergeCopies(units), getFactionKeywords).sort(
 			(a, b) => a.name.localeCompare(b.name),
 		),
+		detachments: detachments.sort((a, b) => a.name.localeCompare(b.name)),
+		stratagems,
 	};
 }
 

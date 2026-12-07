@@ -2,6 +2,7 @@ import { simulate } from "@/simulation/simulate";
 import { expect, test } from "@jest/globals";
 import { getPoints, getPointsLost } from "../points";
 import { NO_SITUATION, getFight } from "../simulation";
+import { NO_STRATAGEMS } from "../stratagems";
 import {
 	attachUnit,
 	createCustomUnit,
@@ -39,6 +40,7 @@ test("wounded models are worth less", () => {
 		defender: squad,
 		attackType: "ranged",
 		situation: NO_SITUATION,
+		stratagems: NO_STRATAGEMS,
 	});
 	if (!fight) throw new Error("The fight can't start.");
 

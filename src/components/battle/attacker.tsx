@@ -1,8 +1,10 @@
 import type { ColorSlots } from "@/battle/colors";
 import { getAttackingWeapons, getRelevantSituation } from "@/battle/simulation";
+import { addStratagem } from "@/battle/stratagems";
 import type {
 	BattleAbility,
 	BattlePart,
+	BattleStratagem,
 	BattleUnit,
 	BattleWeapon,
 } from "@/battle/types";
@@ -20,6 +22,8 @@ interface AttackerProps {
 	unit: BattleUnit;
 	attackType: AttackType;
 	situation: Situation;
+	/** The stratagem that the unit is targeted with. */
+	stratagem: BattleStratagem | null;
 	colors: ColorSlots;
 	onChange: (unit: BattleUnit) => void;
 	onChangeType: (type: AttackType) => void;
@@ -30,12 +34,17 @@ export function Attacker({
 	unit,
 	attackType,
 	situation,
+	stratagem,
 	colors,
 	onChange,
 	onChangeType,
 	onChangeSituation,
 }: AttackerProps) {
-	const weapons = getAttackingWeapons(unit, attackType);
+	// A stratagem can depend on the situation too, such as being within half range.
+	const weapons = getAttackingWeapons(
+		addStratagem(unit, stratagem, "attacker", attackType),
+		attackType,
+	);
 	const options = getRelevantSituation(weapons, situation);
 	const abilities = getDatasheetAbilities(unit, "attack", attackType);
 	const weaponGroups = groupByPart(unit.parts, unit.weapons);

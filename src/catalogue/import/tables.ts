@@ -12,6 +12,9 @@ export const TABLES = [
 	"Datasheets_keywords",
 	"Datasheets_leader",
 	"Abilities",
+	"Detachments",
+	"Stratagems",
+	"Datasheets_stratagems",
 ] as const;
 
 type TableName = (typeof TABLES)[number];
