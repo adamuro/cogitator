@@ -9,6 +9,7 @@ import {
 import type { Battle, BattleUnit } from "@/battle/types";
 import { fitModels } from "@/battle/unit";
 import { Footer } from "@/components/footer";
+import { Logo } from "@/components/logo";
 import { Results } from "@/components/results";
 import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
@@ -16,7 +17,6 @@ import { STORAGE_PREFIX, useStoredState } from "@/hooks/stored-state";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
 import { ArrowLeftRight } from "lucide-react";
-import Image from "next/image";
 import { type CSSProperties, useMemo, useState } from "react";
 import { Attacker } from "./attacker";
 import { Defender } from "./defender";
@@ -72,22 +72,15 @@ export function BattleSimulator() {
 		<div
 			className={cn("transition-opacity duration-300", !stored && "opacity-0")}
 		>
-			<header className="top-0 z-20 flex h-14 items-center justify-between border-b bg-background px-5 lg:sticky">
-				<h1>
-					<Image
-						src="/logo.png"
-						alt="Cogitator"
-						width={1080}
-						height={720}
-						sizes="10rem"
-						priority
-						className="h-10 w-30 object-cover"
-					/>
+			<header className="top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b bg-background px-5 lg:sticky">
+				<h1 className="col-start-2 flex">
+					<Logo />
 				</h1>
 				{attacker && defender && (
 					<Button
 						variant="ghost"
 						size="sm"
+						className="justify-self-end"
 						onClick={() =>
 							change({
 								attacker: defender,
@@ -98,7 +91,8 @@ export function BattleSimulator() {
 						}
 					>
 						<ArrowLeftRight />
-						Swap sides
+						{/* Phones only have room for the icon next to the logo. */}
+						<span className="max-sm:sr-only">Swap sides</span>
 					</Button>
 				)}
 			</header>

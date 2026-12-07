@@ -8,7 +8,6 @@ import { TRPCReactProvider } from "@/trpc/react";
 export const metadata: Metadata = {
 	title: "Cogitator",
 	description: "See how your Warhammer 40,000 fights will usually end.",
-	icons: [{ rel: "icon", url: "/favicon.ico" }],
 };
 
 const mona = Mona_Sans({
