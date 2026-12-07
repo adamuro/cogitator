@@ -74,13 +74,14 @@ export function BattleSimulator() {
 
 	const change = (changes: Partial<Battle>) =>
 		setBattle({ ...battle, ...changes });
-	/** A new unit starts without a stratagem. */
+	/** A new unit starts without a stratagem, but one that a character joins is still the same unit. */
 	const changeUnit = (
 		side: Side,
 		unit: BattleUnit,
 		changes: Partial<Battle> = {},
 	) => {
-		const isNew = unit.parts[0]?.id !== battle[side]?.parts[0]?.id;
+		const main = battle[side]?.parts[0]?.id;
+		const isNew = !unit.parts.some(({ id }) => id === main);
 		change({
 			[side]: unit,
 			...(isNew && { stratagems: { ...battle.stratagems, [side]: null } }),

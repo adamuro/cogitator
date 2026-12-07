@@ -9,7 +9,7 @@ import type {
 	BattleUnit,
 	Side,
 } from "@/battle/types";
-import { attachUnit, createUnit, detachUnit } from "@/battle/unit";
+import { attachUnit, detachUnit, joinUnit } from "@/battle/unit";
 import { AddButton } from "@/components/ui/add-button";
 import { Button } from "@/components/ui/button";
 import { OptionMenu } from "@/components/ui/option-menu";
@@ -230,8 +230,7 @@ function AttachMenu({ unit, onChange }: AttachMenuProps) {
 				{
 					options: followers.map((follower) => ({
 						label: follower.name,
-						onSelect: () =>
-							onChange(attachUnit(createUnit(follower, unit.army), datasheet)),
+						onSelect: () => onChange(joinUnit(unit, follower)),
 					})),
 				},
 			]}

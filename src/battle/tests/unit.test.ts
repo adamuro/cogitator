@@ -15,6 +15,7 @@ import {
 	getWeaponModifiers,
 	getWeaponName,
 	groupByPart,
+	joinUnit,
 	reorderItems,
 	replaceItem,
 	setModelCount,
@@ -423,6 +424,17 @@ describe("attached characters", () => {
 		const squad = createUnit(createSquad());
 
 		expect(detachUnit(attachUnit(squad, leader), leader.id)).toEqual(squad);
+	});
+
+	it("keep the weapons that were chosen for them when they join a unit", () => {
+		const alone = createUnit(leader);
+		const character = setWeaponCount(alone, getWeapon(alone, "Relic blade"), 0);
+		const unit = joinUnit(character, createSquad());
+
+		expect(unit.parts.map(({ name }) => name)).toEqual(["Squad", "Leader"]);
+		expect(unit.models.map(({ name }) => name)).toEqual(["Trooper", "Leader"]);
+		expect(count(unit, "Relic blade")).toBe(0);
+		expect(detachUnit(unit, "squad").weapons).toEqual(character.weapons);
 	});
 });
 

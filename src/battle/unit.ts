@@ -75,6 +75,21 @@ function getModelId(partId: string, index: number): string {
 	return `${partId}-model-${index}`;
 }
 
+/**
+ * Lets a character join a unit of another datasheet, such as one that it can lead. Everything that the
+ * player chose for the character comes along, such as its weapons.
+ */
+export function joinUnit(character: BattleUnit, datasheet: Unit): BattleUnit {
+	const unit = createUnit(datasheet, character.army);
+	return {
+		...unit,
+		parts: [...unit.parts, ...character.parts],
+		models: sortModels([...unit.models, ...character.models]),
+		weapons: [...unit.weapons, ...character.weapons],
+		abilities: [...unit.abilities, ...character.abilities],
+	};
+}
+
 export function detachUnit(unit: BattleUnit, partId: string): BattleUnit {
 	const isLeft = (item: { partId: string }) => item.partId !== partId;
 	return {
