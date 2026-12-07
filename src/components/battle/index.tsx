@@ -1,6 +1,7 @@
 "use client";
 
 import { type ColorSlots, assignColors } from "@/battle/colors";
+import { refreshUnit } from "@/battle/refresh";
 import {
 	NO_SITUATION,
 	getAttackType,
@@ -8,11 +9,13 @@ import {
 } from "@/battle/simulation";
 import type { Battle, BattleUnit } from "@/battle/types";
 import { fitModels } from "@/battle/unit";
+import type { Unit } from "@/catalogue/types";
 import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
 import { Results } from "@/components/results";
 import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
+import { useDatasheets } from "@/hooks/catalogue";
 import { STORAGE_PREFIX, useStoredState } from "@/hooks/stored-state";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
@@ -48,7 +51,11 @@ const PANEL = `${COLUMN} space-y-6 p-5 wide:overflow-y-auto`;
 
 export function BattleSimulator() {
 	const [stored, setBattle] = useStoredState(STORAGE_KEY, EMPTY_BATTLE);
-	const battle = useMemo(() => fitBattle(stored ?? EMPTY_BATTLE), [stored]);
+	const datasheets = useDatasheets();
+	const battle = useMemo(
+		() => fitBattle(stored ?? EMPTY_BATTLE, datasheets),
+		[stored, datasheets],
+	);
 	const { attacker, defender, attackType, situation } = battle;
 	const { analysis, isFailed } = useAnalysis(battle);
 	const colors = useColors(attacker, attackType);
@@ -222,10 +229,18 @@ export function BattleSimulator() {
 	);
 }
 
-/** Fights saved before there were limits can have more models than their datasheets allow. */
-function fitBattle(battle: Battle): Battle {
-	const attacker = battle.attacker && fitModels(battle.attacker);
-	const defender = battle.defender && fitModels(battle.defender);
+/**
+ * Saved fights have their own copies of the datasheets, which get the latest rules once the catalogue has
+ * loaded. Their models are then brought within the limits, which can be lower than before.
+ */
+function fitBattle(
+	battle: Battle,
+	datasheets: ReadonlyMap<string, Unit>,
+): Battle {
+	const fit = (unit: BattleUnit | null) =>
+		unit && fitModels(refreshUnit(unit, datasheets));
+	const attacker = fit(battle.attacker);
+	const defender = fit(battle.defender);
 	return attacker === battle.attacker && defender === battle.defender
 		? battle
 		: { ...battle, attacker, defender };

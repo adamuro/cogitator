@@ -1,5 +1,6 @@
-import type { Catalogue } from "@/catalogue/types";
+import type { Catalogue, Unit } from "@/catalogue/types";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 /** Loads the units created by `npm run update-units`. */
 export function useCatalogue() {
@@ -14,4 +15,13 @@ export function useCatalogue() {
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: 1,
 	});
+}
+
+/** The units of the catalogue by their ids. Empty until the catalogue has loaded. */
+export function useDatasheets(): ReadonlyMap<string, Unit> {
+	const { data } = useCatalogue();
+	return useMemo(
+		() => new Map(data?.units.map((unit) => [unit.id, unit])),
+		[data],
+	);
 }

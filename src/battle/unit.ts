@@ -271,7 +271,7 @@ export function getMaxModelCount(model: BattleModel): number {
 	return model.custom ? Number.POSITIVE_INFINITY : model.maxCount;
 }
 
-/** Brings every model within its limit, for units that were saved before there were limits. */
+/** Brings every model within its limit, which can be lower than when the unit was saved. */
 export function fitModels(unit: BattleUnit): BattleUnit {
 	const isOver = unit.models.some(
 		(model) => model.count > getMaxModelCount(model),
