@@ -1,5 +1,6 @@
 "use client";
 
+import { NOTHING_ASIDE, goBack, openLink } from "@/battle/aside";
 import { type ColorSlots, assignColors } from "@/battle/colors";
 import { fitBattle } from "@/battle/refresh";
 import { openFight } from "@/battle/share";
@@ -10,6 +11,7 @@ import {
 } from "@/battle/simulation";
 import { NO_STRATAGEMS } from "@/battle/stratagems";
 import type { Battle, BattleStratagem, BattleUnit, Side } from "@/battle/types";
+import { getUnitName } from "@/battle/unit";
 import type { Stratagem, Unit } from "@/catalogue/types";
 import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
@@ -19,10 +21,10 @@ import { useAnalysis } from "@/hooks/analysis";
 import { useCatalogue, useDatasheets, useStratagems } from "@/hooks/catalogue";
 import { useStoredState } from "@/hooks/stored-state";
 import { SITE_TITLE } from "@/lib/site";
-import { BATTLE_KEY, STORAGE_PREFIX } from "@/lib/storage";
+import { ASIDE_KEY, BATTLE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
-import { ArrowLeftRight, X } from "lucide-react";
+import { ArrowLeftRight, Undo2, X } from "lucide-react";
 import {
 	type CSSProperties,
 	useEffect,
@@ -59,18 +61,33 @@ const FOLDED_WIDTH = "3.5rem";
 const COLUMN = "wide:sticky wide:top-14 wide:h-[calc(100dvh-3.5rem)]";
 const PANEL = `${COLUMN} space-y-6 p-5 wide:overflow-y-auto`;
 
-/** The app, which shows the fight that the player saved, or the one that a link was shared with. */
+/**
+ * The app, which shows the fight that the player saved, or the one that a link was shared with. The player's own
+ * fight is then put aside, so that they can go back to it.
+ */
 export function BattleSimulator({ shared }: { shared?: string }) {
 	const [stored, setBattle] = useStoredState(BATTLE_KEY, EMPTY_BATTLE);
+	const [aside, setAside] = useStoredState(ASIDE_KEY, NOTHING_ASIDE);
 	const datasheets = useDatasheets();
 	const stratagems = useStratagems();
-	// Once the saved fight has been read, so that it doesn't replace the shared one.
+	// Once the saved fights have been read, so that they don't replace the shared one.
 	const [sharing, setSharing] = useSharedFight(
 		shared,
-		stored && setBattle,
+		stored &&
+			aside &&
+			((opened: Battle) => {
+				setAside(openLink(stored, aside, opened));
+				setBattle(opened);
+			}),
 		datasheets,
 		stratagems,
 	);
+	const goBackToAside = () => {
+		const swapped = stored && aside && goBack(stored, aside);
+		if (!swapped) return;
+		setBattle(swapped[0]);
+		setAside(swapped[1]);
+	};
 	const isOpening = sharing === "opening";
 	const battle = useMemo(
 		() => fitBattle(stored ?? EMPTY_BATTLE, datasheets, stratagems),
@@ -121,11 +138,26 @@ export function BattleSimulator({ shared }: { shared?: string }) {
 			)}
 		>
 			<header className="top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b bg-background px-5 lg:sticky">
-				<h1 className="col-start-2 flex">
+				{!isOpening && aside?.battle && (
+					<Button
+						variant="ghost"
+						size="sm"
+						title={getFightName(aside.battle)}
+						onClick={goBackToAside}
+						className="col-start-1 row-start-1 min-w-0 shrink justify-self-start"
+					>
+						<Undo2 />
+						{/* Phones only have room for the icons next to the logo. */}
+						<span className="truncate max-sm:sr-only">
+							{aside.isShared ? "Back to shared fight" : "Back to your fight"}
+						</span>
+					</Button>
+				)}
+				<h1 className="col-start-2 row-start-1 flex">
 					<Logo />
 				</h1>
 				{!isOpening && attacker && defender && (
-					<div className="flex justify-self-end">
+					<div className="col-start-3 row-start-1 flex justify-self-end">
 						<Button
 							variant="ghost"
 							size="sm"
@@ -349,6 +381,13 @@ function useSharedFight(
 	}, [code, open, datasheets, stratagems, isError]);
 
 	return [sharing, setSharing] as const;
+}
+
+/** Returns names such as "Intercessor Squad vs Boyz", or just the attacker if there's no defender yet. */
+function getFightName({ attacker, defender }: Battle): string {
+	return [attacker, defender]
+		.flatMap((unit) => (unit ? getUnitName(unit) : []))
+		.join(" vs ");
 }
 
 /** Gives each attacking weapon a colour that it keeps for as long as it's used. */
