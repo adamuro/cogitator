@@ -31,7 +31,7 @@ import { useEffect, useRef, useState } from "react";
 /** Why the fight wasn't saved or opened. */
 type Notice = "full" | "failed" | "broken";
 
-interface SavedFightsMenuProps {
+interface SavedFightsProps {
 	/** Who fights whom, or null if there's no fight to save. */
 	name: string | null;
 	/** The fight on show, the way that it's saved. Null until it can be described, once the catalogue has loaded. */
@@ -43,20 +43,56 @@ interface SavedFightsMenuProps {
 	providers: Provider[];
 	/** Shows a saved fight. Returns false if it can't be opened anymore. */
 	onOpen: (fight: SavedFight) => boolean;
+	/** Called once a saved fight is on show, to close what the list is in. */
+	onOpened?: () => void;
+	className?: string;
+}
+
+/** The saved fights in a menu next to the logo, on screens that have room for it. */
+export function SavedFightsMenu(props: SavedFightsProps) {
+	const [isOpen, setOpen] = useState(false);
+
+	return (
+		<Popover open={isOpen} onOpenChange={setOpen}>
+			<PopoverTrigger asChild>
+				<Button variant="ghost" size="sm">
+					<Bookmark className={cn(props.shown && "fill-current")} />
+					Saved fights
+				</Button>
+			</PopoverTrigger>
+			{/* The list scrolls below the button that saves, and all of it scrolls on screens too short for both. */}
+			<PopoverContent
+				align="start"
+				onEscapeKeyDown={keepOpenWhileRenaming}
+				className="flex max-h-[min(36rem,var(--radix-popover-content-available-height))] w-80 flex-col overflow-y-auto p-0"
+			>
+				<SavedFights {...props} onOpened={() => setOpen(false)} />
+			</PopoverContent>
+		</Popover>
+	);
+}
+
+/** Escape in a name that the player is typing stops renaming, instead of closing what the saved fights are in. */
+export function keepOpenWhileRenaming(event: KeyboardEvent) {
+	const target = event.target;
+	if (target instanceof Element && target.closest("[data-renaming]")) {
+		event.preventDefault();
+	}
 }
 
 /** Saves the fight on show, and lists the saved ones to open, rename or delete. */
-export function SavedFightsMenu({
+export function SavedFights({
 	name,
 	fight,
 	shown,
 	canOpen,
 	providers,
 	onOpen,
-}: SavedFightsMenuProps) {
+	onOpened,
+	className,
+}: SavedFightsProps) {
 	const { place, max, fights, isFailed, save, rename, remove } =
 		useSavedFights();
-	const [isOpen, setOpen] = useState(false);
 	const [notice, setNotice] = useState<Notice | null>(null);
 	const [isSaving, setSaving] = useState(false);
 	/** The fight whose delete button asks to be pressed again. */
@@ -74,13 +110,6 @@ export function SavedFightsMenu({
 		renameButtons.current.get(focusing)?.focus();
 		setFocusing(undefined);
 	}, [focusing]);
-
-	const toggle = (isOpened: boolean) => {
-		if (!isOpened) stopRenaming({ isKept: true, isKeyboard: false });
-		setOpen(isOpened);
-		setNotice(null);
-		setDeleting(null);
-	};
 
 	function startRenaming({ id, name }: SavedFight) {
 		isRenaming.current = true;
@@ -117,7 +146,7 @@ export function SavedFightsMenu({
 	}
 
 	function open(saved: SavedFight) {
-		if (onOpen(saved)) toggle(false);
+		if (onOpen(saved)) onOpened?.();
 		else setNotice("broken");
 	}
 
@@ -132,187 +161,171 @@ export function SavedFightsMenu({
 	}
 
 	return (
-		<Popover open={isOpen} onOpenChange={toggle}>
-			<PopoverTrigger asChild>
-				<Button variant="ghost" size="sm">
-					<Bookmark className={cn(shown && "fill-current")} />
-					{/* Phones only have room for the icons next to the logo. */}
-					<span className="max-sm:sr-only">Saved fights</span>
-				</Button>
-			</PopoverTrigger>
-			<PopoverContent
-				align="start"
-				// Escape stops renaming before it closes the list.
-				onEscapeKeyDown={(event) => {
-					if (!renaming) return;
-					event.preventDefault();
-					stopRenaming({ isKept: false, isKeyboard: true });
-				}}
-				className="flex max-h-[min(36rem,var(--radix-popover-content-available-height))] w-80 flex-col p-0"
-			>
-				{(name || notice) && (
-					<div className="space-y-3 border-b p-3">
-						{name && (
-							<Button
-								variant="outline"
-								className="w-full"
-								disabled={!fight || !place || isSaving || Boolean(shown)}
-								onClick={saveShown}
-							>
-								{shown ? (
-									<BookmarkCheck />
-								) : isSaving ? (
-									<LoaderCircle className="animate-spin" />
-								) : (
-									<BookmarkPlus />
-								)}
-								{shown ? "Saved" : "Save this fight"}
-							</Button>
-						)}
-						{notice === "full" &&
-						place === "browser" &&
-						providers.length > 0 ? (
-							<div className="space-y-3">
-								<div role="alert" className="space-y-1 text-sm">
-									<p className="font-medium">Save more with a free account</p>
-									<p className="text-pretty text-muted-foreground">
-										To go easy on your browser, we keep only{" "}
-										{MAX_BROWSER_FIGHTS} fights in it. Once you sign in, we'll
-										save this one and move the rest from your browser to our
-										database, where there's room for {MAX_SAVED_FIGHTS}.
-									</p>
-								</div>
-								<SignInButtons
-									providers={providers}
-									onStart={() => name && fight && saveAfterSignIn(name, fight)}
-								/>
-							</div>
-						) : (
-							notice && (
-								<p role="alert" className="text-muted-foreground text-sm">
-									{getNotice(notice, place)}
+		<div className={cn("flex min-h-0 flex-1 flex-col", className)}>
+			{(name || notice) && (
+				<div className="space-y-3 border-b p-3">
+					{name && (
+						<Button
+							variant="outline"
+							className="w-full"
+							disabled={!fight || !place || isSaving || Boolean(shown)}
+							onClick={saveShown}
+						>
+							{shown ? (
+								<BookmarkCheck />
+							) : isSaving ? (
+								<LoaderCircle className="animate-spin" />
+							) : (
+								<BookmarkPlus />
+							)}
+							{shown ? "Saved" : "Save this fight"}
+						</Button>
+					)}
+					{notice === "full" && place === "browser" && providers.length > 0 ? (
+						<div className="space-y-3">
+							<div role="alert" className="space-y-1 text-sm">
+								<p className="font-medium">Save more with a free account</p>
+								<p className="text-pretty text-muted-foreground">
+									To go easy on your browser, we keep only {MAX_BROWSER_FIGHTS}{" "}
+									fights in it. Once you sign in, we'll save this one and move
+									the rest from your browser to our database, where there's room
+									for {MAX_SAVED_FIGHTS}.
 								</p>
-							)
-						)}
-					</div>
-				)}
-				{place && (
-					<div className="flex items-baseline justify-between px-3 pt-3 pb-1 text-muted-foreground text-xs">
-						<span>
-							{place === "account" ? "In your account" : "In this browser"}
+							</div>
+							<SignInButtons
+								providers={providers}
+								onStart={() => name && fight && saveAfterSignIn(name, fight)}
+							/>
+						</div>
+					) : (
+						notice && (
+							<p role="alert" className="text-muted-foreground text-sm">
+								{getNotice(notice, place)}
+							</p>
+						)
+					)}
+				</div>
+			)}
+			{place && (
+				<div className="flex items-baseline justify-between px-3 pt-3 pb-1 text-muted-foreground text-xs">
+					<span>
+						{place === "account" ? "In your account" : "In this browser"}
+					</span>
+					{fights && (
+						<span className="tabular-nums">
+							{fights.length} of {max}
 						</span>
-						{fights && (
-							<span className="tabular-nums">
-								{fights.length} of {max}
-							</span>
-						)}
-					</div>
-				)}
-				{fights === undefined ? (
-					<p className="p-3 text-muted-foreground text-sm">
-						{isFailed ? (
-							"Your fights couldn't be loaded."
-						) : (
-							<LoaderCircle className="size-4 animate-spin" />
-						)}
-					</p>
-				) : fights.length === 0 ? (
-					<p className="px-3 pb-3 text-muted-foreground text-sm">
-						Fights you save show up here.
-					</p>
-				) : (
-					<ul className="min-h-0 overflow-y-auto px-1 pb-1">
-						{fights.map((saved) => {
-							const isShown = saved.id === shown?.id;
-							return (
-								<li
-									key={saved.id}
-									className={cn(
-										"flex items-center gap-1 rounded-md pr-1",
-										isShown && "bg-accent",
-									)}
-								>
-									{renaming?.id === saved.id ? (
-										<form
-											onSubmit={(event) => {
-												event.preventDefault();
-												stopRenaming({ isKept: true, isKeyboard: true });
-											}}
-											className="flex min-w-0 flex-1 items-center gap-1 py-2 pl-1"
+					)}
+				</div>
+			)}
+			{fights === undefined ? (
+				<p className="p-3 text-muted-foreground text-sm">
+					{isFailed ? (
+						"Your fights couldn't be loaded."
+					) : (
+						<LoaderCircle className="size-4 animate-spin" />
+					)}
+				</p>
+			) : fights.length === 0 ? (
+				<p className="px-3 pb-3 text-muted-foreground text-sm">
+					Fights you save show up here.
+				</p>
+			) : (
+				// At least one fight shows, however little room the rest leaves.
+				<ul className="min-h-12 overflow-y-auto px-1 pb-1">
+					{fights.map((saved) => {
+						const isShown = saved.id === shown?.id;
+						return (
+							<li
+								key={saved.id}
+								className={cn(
+									"flex items-center gap-1 rounded-md pr-1",
+									isShown && "bg-accent",
+								)}
+							>
+								{renaming?.id === saved.id ? (
+									<form
+										data-renaming
+										onSubmit={(event) => {
+											event.preventDefault();
+											stopRenaming({ isKept: true, isKeyboard: true });
+										}}
+										className="flex min-w-0 flex-1 items-center gap-1 py-2 pl-1"
+									>
+										<NameField
+											value={renaming.name}
+											onChange={(name) => setRenaming({ id: saved.id, name })}
+											onBlur={() =>
+												stopRenaming({ isKept: true, isKeyboard: false })
+											}
+											onCancel={() =>
+												stopRenaming({ isKept: false, isKeyboard: true })
+											}
+										/>
+										<Button
+											type="submit"
+											variant="ghost"
+											size="icon-sm"
+											aria-label="Keep this name"
+											// The name keeps the focus, since losing it would end renaming before the click.
+											onMouseDown={(event) => event.preventDefault()}
 										>
-											<NameField
-												value={renaming.name}
-												onChange={(name) => setRenaming({ id: saved.id, name })}
-												onBlur={() =>
-													stopRenaming({ isKept: true, isKeyboard: false })
-												}
-											/>
-											<Button
-												type="submit"
-												variant="ghost"
-												size="icon-sm"
-												aria-label="Keep this name"
-												// The name keeps the focus, since losing it would end renaming before the click.
-												onMouseDown={(event) => event.preventDefault()}
-											>
-												<Check />
-											</Button>
-										</form>
-									) : (
-										<>
-											<button
-												type="button"
-												disabled={!canOpen}
-												aria-current={isShown || undefined}
-												title={saved.name}
-												onClick={() => open(saved)}
-												className="min-w-0 flex-1 cursor-pointer rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
-											>
-												<span className="block truncate text-sm">
-													{saved.name}
-												</span>
-												<span className="block text-muted-foreground text-xs">
-													{formatDate(saved.createdAt)}
-												</span>
-											</button>
-											<Button
-												ref={(button) => {
-													if (button)
-														renameButtons.current.set(saved.id, button);
-													else renameButtons.current.delete(saved.id);
-												}}
-												variant="ghost"
-												size="icon-sm"
-												aria-label={`Rename ${saved.name}`}
-												onClick={() => startRenaming(saved)}
-												className="text-muted-foreground"
-											>
-												<Pencil />
-											</Button>
-											<Button
-												variant="ghost"
-												size={deleting === saved.id ? "sm" : "icon-sm"}
-												aria-label={
-													deleting === saved.id
-														? undefined
-														: `Delete ${saved.name}`
-												}
-												onClick={() => deleteFight(saved.id)}
-												onBlur={() => setDeleting(null)}
-												className="text-muted-foreground"
-											>
-												<Trash2 />
-												{deleting === saved.id && "Delete"}
-											</Button>
-										</>
-									)}
-								</li>
-							);
-						})}
-					</ul>
-				)}
-			</PopoverContent>
-		</Popover>
+											<Check />
+										</Button>
+									</form>
+								) : (
+									<>
+										<button
+											type="button"
+											disabled={!canOpen}
+											aria-current={isShown || undefined}
+											title={saved.name}
+											onClick={() => open(saved)}
+											className="min-w-0 flex-1 cursor-pointer rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+										>
+											<span className="block truncate text-sm">
+												{saved.name}
+											</span>
+											<span className="block text-muted-foreground text-xs">
+												{formatDate(saved.createdAt)}
+											</span>
+										</button>
+										<Button
+											ref={(button) => {
+												if (button) renameButtons.current.set(saved.id, button);
+												else renameButtons.current.delete(saved.id);
+											}}
+											variant="ghost"
+											size="icon-sm"
+											aria-label={`Rename ${saved.name}`}
+											onClick={() => startRenaming(saved)}
+											className="text-muted-foreground"
+										>
+											<Pencil />
+										</Button>
+										<Button
+											variant="ghost"
+											size={deleting === saved.id ? "sm" : "icon-sm"}
+											aria-label={
+												deleting === saved.id
+													? undefined
+													: `Delete ${saved.name}`
+											}
+											onClick={() => deleteFight(saved.id)}
+											onBlur={() => setDeleting(null)}
+											className="text-muted-foreground"
+										>
+											<Trash2 />
+											{deleting === saved.id && "Delete"}
+										</Button>
+									</>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			)}
+		</div>
 	);
 }
 
@@ -320,10 +333,12 @@ interface NameFieldProps {
 	value: string;
 	onChange: (name: string) => void;
 	onBlur: () => void;
+	/** Called when the player presses Escape, to keep the old name. */
+	onCancel: () => void;
 }
 
 /** The name of a saved fight while the player types a new one, over the old one. */
-function NameField({ value, onChange, onBlur }: NameFieldProps) {
+function NameField({ value, onChange, onBlur, onCancel }: NameFieldProps) {
 	const input = useRef<HTMLInputElement>(null);
 
 	useEffect(() => {
@@ -341,7 +356,11 @@ function NameField({ value, onChange, onBlur }: NameFieldProps) {
 			onChange={(event) => onChange(event.target.value)}
 			onFocus={(event) => event.target.select()}
 			onBlur={onBlur}
-			className="h-8 min-w-0 flex-1 rounded-md bg-accent px-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+			onKeyDown={(event) => {
+				if (event.key === "Escape") onCancel();
+			}}
+			// Phones zoom in on text smaller than this when it gets the focus.
+			className="h-8 min-w-0 flex-1 rounded-md bg-accent px-2 text-base outline-none focus:ring-2 focus:ring-ring md:text-sm"
 		/>
 	);
 }

@@ -8,22 +8,33 @@ export interface LegendItem {
 	mark?: "dot" | "line" | "band" | "tick";
 }
 
-/** Explains the colours of a chart. */
+/**
+ * Explains the colours of a chart, in a row, or on phones in two columns in the middle, which line up when it takes
+ * more lines.
+ */
 export function Legend({ items }: { items: LegendItem[] }) {
 	return (
-		<ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-sm">
+		<ul
+			className={cn(
+				"mt-4 grid justify-center gap-x-6 gap-y-1 text-muted-foreground text-sm sm:flex sm:flex-wrap sm:justify-start sm:gap-x-4",
+				// The gap to an empty second column would push one name alone off the middle.
+				items.length > 1 && "grid-cols-[repeat(2,auto)]",
+			)}
+		>
 			{items.map(({ id, name, color, mark = "dot" }) => (
 				<li key={id} className="flex items-center gap-2">
-					<span
-						className={cn(
-							"shrink-0",
-							mark === "dot" && "size-2.5 rounded-full",
-							mark === "line" && "h-0.5 w-4 rounded-full",
-							mark === "band" && "h-2.5 w-4 rounded-xs opacity-40",
-							mark === "tick" && "h-3 w-0.5 rounded-full",
-						)}
-						style={{ backgroundColor: color }}
-					/>
+					{/* On phones every mark takes as much room as the widest, so that the names line up. */}
+					<span className="flex shrink-0 justify-center max-sm:w-4">
+						<span
+							className={cn(
+								mark === "dot" && "size-2.5 rounded-full",
+								mark === "line" && "h-0.5 w-4 rounded-full",
+								mark === "band" && "h-2.5 w-4 rounded-xs opacity-40",
+								mark === "tick" && "h-3 w-0.5 rounded-full",
+							)}
+							style={{ backgroundColor: color }}
+						/>
+					</span>
 					<span className="inline-block first-letter:uppercase">{name}</span>
 				</li>
 			))}

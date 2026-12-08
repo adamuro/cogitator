@@ -1,0 +1,67 @@
+"use client";
+
+import * as SheetPrimitive from "@radix-ui/react-dialog";
+import type * as React from "react";
+
+import { cn } from "@/lib/utils";
+
+/** A panel that slides in from the left edge, over the page, such as a menu on phones. */
+function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
+	return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+}
+
+function SheetTrigger(
+	props: React.ComponentProps<typeof SheetPrimitive.Trigger>,
+) {
+	return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
+}
+
+function SheetClose(props: React.ComponentProps<typeof SheetPrimitive.Close>) {
+	return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
+}
+
+function SheetContent({
+	className,
+	children,
+	...props
+}: React.ComponentProps<typeof SheetPrimitive.Content>) {
+	return (
+		<SheetPrimitive.Portal>
+			<SheetPrimitive.Overlay
+				data-slot="sheet-overlay"
+				className="data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/60 data-[state=closed]:animate-out data-[state=open]:animate-in"
+			/>
+			<SheetPrimitive.Content
+				data-slot="sheet-content"
+				className={cn(
+					"data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(20rem,85vw)] flex-col border-r bg-background shadow-lg outline-none duration-200 data-[state=closed]:animate-out data-[state=open]:animate-in",
+					className,
+				)}
+				{...props}
+			>
+				{children}
+			</SheetPrimitive.Content>
+		</SheetPrimitive.Portal>
+	);
+}
+
+function SheetTitle(props: React.ComponentProps<typeof SheetPrimitive.Title>) {
+	return <SheetPrimitive.Title data-slot="sheet-title" {...props} />;
+}
+
+function SheetDescription(
+	props: React.ComponentProps<typeof SheetPrimitive.Description>,
+) {
+	return (
+		<SheetPrimitive.Description data-slot="sheet-description" {...props} />
+	);
+}
+
+export {
+	Sheet,
+	SheetClose,
+	SheetContent,
+	SheetDescription,
+	SheetTitle,
+	SheetTrigger,
+};

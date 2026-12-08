@@ -11,6 +11,7 @@ interface ShareButtonProps {
 	battle: Battle;
 	datasheets: ReadonlyMap<string, Unit>;
 	stratagems: ReadonlyMap<string, Stratagem>;
+	className?: string;
 }
 
 /** Copies a link to the fight, or opens the share sheet on phones, which reaches the apps players chat in. */
@@ -18,6 +19,7 @@ export function ShareButton({
 	battle,
 	datasheets,
 	stratagems,
+	className,
 }: ShareButtonProps) {
 	const [isCopied, setCopied] = useState(false);
 
@@ -53,12 +55,10 @@ export function ShareButton({
 			size="sm"
 			disabled={datasheets.size === 0}
 			onClick={share}
+			className={className}
 		>
 			{isCopied ? <Check /> : <Share2 />}
-			{/* Phones only have room for the icons next to the logo. */}
-			<span className="max-sm:sr-only" aria-live="polite">
-				{isCopied ? "Link copied" : "Share"}
-			</span>
+			<span aria-live="polite">{isCopied ? "Link copied" : "Share"}</span>
 		</Button>
 	);
 }

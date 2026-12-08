@@ -52,6 +52,7 @@ export function StepCard({ result, weapons }: StepCardProps) {
 		figures.push({
 			label: "target already destroyed",
 			value: formatChance(weapon.idle),
+			isWide: true,
 		});
 	}
 

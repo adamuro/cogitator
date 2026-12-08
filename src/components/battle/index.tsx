@@ -45,6 +45,7 @@ import {
 import { Attacker } from "./attacker";
 import { Defender } from "./defender";
 import { FoldedPanel } from "./folded-panel";
+import { MobileMenu } from "./mobile-menu";
 import { SavedFightsMenu } from "./saved-fights";
 import { ShareButton } from "./share-button";
 import { UnitBrowser } from "./unit-browser";
@@ -63,6 +64,15 @@ const EMPTY_BATTLE: Battle = {
 /** Which panels the player has folded away. */
 type Folded = Record<"attacker" | "defender", boolean>;
 const NOT_FOLDED: Folded = { attacker: false, defender: false };
+const ALL_FOLDED: Folded = { attacker: true, defender: true };
+
+/**
+ * Smaller screens show the panels above the result, which would be far down the page. Until the player unfolds them,
+ * they're lines with the names of the units, so that the result shows first.
+ */
+function getFirstFolded(): Folded {
+	return matchMedia("(min-width: 64rem)").matches ? NOT_FOLDED : ALL_FOLDED;
+}
 
 /** The widths of the columns. The units share a column on smaller screens. */
 const PANEL_WIDTH = "clamp(18rem,22vw,28rem)";
@@ -149,7 +159,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const isOpening = sharing === "opening";
 	const { analysis, isFailed } = useAnalysis(battle);
 	const colors = useColors(attacker, attackType);
-	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, NOT_FOLDED);
+	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, getFirstFolded);
 	const folded = storedFolded ?? NOT_FOLDED;
 	const isAllFolded = folded.attacker && folded.defender;
 	const fold = (side: keyof Folded, isFolded: boolean) =>
@@ -180,6 +190,29 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const changeDefender = (unit: BattleUnit) => changeUnit("defender", unit);
 	const changeStratagem = (side: Side, used: BattleStratagem | null) =>
 		change({ stratagems: { ...battle.stratagems, [side]: used } });
+	const swapSides = () => {
+		if (!attacker || !defender) return;
+		change({
+			attacker: defender,
+			defender: attacker,
+			attackType: getAttackType(defender, attackType),
+			situation: NO_SITUATION,
+			stratagems: NO_STRATAGEMS,
+		});
+	};
+
+	const backLabel = aside.isShared
+		? "Back to shared fight"
+		: "Back to your fight";
+	const shareProps = { battle, datasheets, stratagems };
+	const savedFightsProps = {
+		name: isComplete ? getFightName(battle) : null,
+		fight: description,
+		shown: savedFight,
+		canOpen: datasheets.size > 0,
+		providers,
+		onOpen: openSavedFight,
+	};
 
 	return (
 		// The script in the layout marks a remembered fight before the page is shown. The page then waits for the fight
@@ -190,66 +223,53 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 				!stored && "in-data-saved:opacity-0",
 			)}
 		>
-			{/* Phones need the narrower edges to fit three buttons beside the logo. */}
-			<header className="top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b bg-background px-3 sm:px-5 lg:sticky">
+			{/* Smaller screens only have room for the account next to the logo, so the rest is in a menu. */}
+			<header className="top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b bg-background px-2 md:px-5 lg:sticky">
 				{!isOpening && (
-					<div className="col-start-1 row-start-1 flex min-w-0 max-w-full justify-self-start">
-						<SavedFightsMenu
-							name={isComplete ? getFightName(battle) : null}
-							fight={description}
-							shown={savedFight}
-							canOpen={datasheets.size > 0}
-							providers={providers}
-							onOpen={openSavedFight}
-						/>
-						{aside.battle && (
-							<Button
-								variant="ghost"
-								size="sm"
-								title={getFightName(aside.battle)}
-								onClick={goBackToAside}
-								className="min-w-0 shrink"
-							>
-								<Undo2 />
-								{/* Phones only have room for the icons next to the logo. */}
-								<span className="truncate max-sm:sr-only">
-									{aside.isShared
-										? "Back to shared fight"
-										: "Back to your fight"}
-								</span>
-							</Button>
-						)}
-					</div>
+					<>
+						<div className="col-start-1 row-start-1 justify-self-start md:hidden">
+							<MobileMenu
+								back={
+									aside.battle && {
+										label: backLabel,
+										title: getFightName(aside.battle),
+										onBack: goBackToAside,
+									}
+								}
+								onSwap={isComplete ? swapSides : null}
+								share={isComplete ? shareProps : null}
+								savedFights={savedFightsProps}
+							/>
+						</div>
+						<div className="col-start-1 row-start-1 hidden min-w-0 max-w-full justify-self-start md:flex">
+							<SavedFightsMenu {...savedFightsProps} />
+							{aside.battle && (
+								<Button
+									variant="ghost"
+									size="sm"
+									title={getFightName(aside.battle)}
+									onClick={goBackToAside}
+									className="min-w-0 shrink"
+								>
+									<Undo2 />
+									<span className="truncate">{backLabel}</span>
+								</Button>
+							)}
+						</div>
+					</>
 				)}
 				<h1 className="col-start-2 row-start-1 flex">
 					<Logo />
 				</h1>
 				<div className="col-start-3 row-start-1 flex justify-self-end">
-					{!isOpening && attacker && defender && (
-						<>
-							<Button
-								variant="ghost"
-								size="sm"
-								onClick={() =>
-									change({
-										attacker: defender,
-										defender: attacker,
-										attackType: getAttackType(defender, attackType),
-										situation: NO_SITUATION,
-										stratagems: NO_STRATAGEMS,
-									})
-								}
-							>
+					{!isOpening && isComplete && (
+						<div className="hidden md:flex">
+							<Button variant="ghost" size="sm" onClick={swapSides}>
 								<ArrowLeftRight />
-								{/* Phones only have room for the icons next to the logo. */}
-								<span className="max-sm:sr-only">Swap sides</span>
+								Swap sides
 							</Button>
-							<ShareButton
-								battle={battle}
-								datasheets={datasheets}
-								stratagems={stratagems}
-							/>
-						</>
+							<ShareButton {...shareProps} />
+						</div>
 					)}
 					<AccountMenu providers={providers} />
 				</div>

@@ -1,7 +1,7 @@
 import type { BattleUnit, Side } from "@/battle/types";
 import { getUnitName } from "@/battle/unit";
 import { cn } from "@/lib/utils";
-import { PanelLeftOpen, PanelRightOpen } from "lucide-react";
+import { ChevronDown, PanelLeftOpen, PanelRightOpen } from "lucide-react";
 import { SideIcon } from "./unit-header";
 
 interface FoldedPanelProps {
@@ -33,11 +33,12 @@ export function FoldedPanel({
 				isNarrow && "lg:flex-col lg:px-0 lg:py-5",
 			)}
 		>
+			{/* Larger screens open the panel from the side, and smaller ones down from the line. */}
 			{isAttacker ? (
-				<PanelLeftOpen className="size-4 shrink-0" />
+				<PanelLeftOpen className="hidden size-4 shrink-0 lg:block" />
 			) : (
 				<>
-					<PanelLeftOpen className="wide:hidden size-4 shrink-0" />
+					<PanelLeftOpen className="hidden wide:hidden size-4 shrink-0 lg:block" />
 					<PanelRightOpen className="wide:block hidden size-4 shrink-0" />
 				</>
 			)}
@@ -51,6 +52,7 @@ export function FoldedPanel({
 			>
 				{getUnitName(unit)}
 			</span>
+			<ChevronDown className="ml-auto size-4 shrink-0 lg:hidden" />
 		</button>
 	);
 }

@@ -135,7 +135,8 @@ function Choices({ query, army, onOpenArmy, onSelect }: ChoicesProps) {
 						className="mb-2 break-inside-avoid justify-between gap-4 rounded-lg bg-muted px-4 py-4 font-medium text-base"
 					>
 						{name}
-						<span className="font-normal text-muted-foreground text-sm">
+						{/* The name wraps on phones, but not the count. */}
+						<span className="shrink-0 font-normal text-muted-foreground text-sm">
 							{size} units
 						</span>
 					</CommandItem>

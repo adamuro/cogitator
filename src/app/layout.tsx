@@ -1,6 +1,6 @@
 import "@/styles/globals.css";
 
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Mona_Sans } from "next/font/google";
 
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
@@ -16,6 +16,12 @@ export const metadata: Metadata = {
 	alternates: { canonical: "./" },
 	openGraph: { type: "website", siteName: "Cogitator", url: "./" },
 	twitter: { card: "summary_large_image" },
+};
+
+/** Phones colour their address bars like the page, which is always dark. */
+export const viewport: Viewport = {
+	themeColor: "#0b0c0e",
+	colorScheme: "dark",
 };
 
 /** Marks the page before it's shown when the app remembers a fight, which the page then waits for. */

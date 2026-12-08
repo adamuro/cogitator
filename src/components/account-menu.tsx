@@ -72,6 +72,8 @@ function Account({ providers }: AccountMenuProps) {
 						size="icon-sm"
 						aria-label="Account"
 						title={name || email}
+						// Alone next to the logo on phones, with room to be easier to tap.
+						className="max-md:size-10"
 					>
 						<Avatar key={image} name={name || email} image={image} />
 					</Button>
@@ -98,10 +100,10 @@ function Account({ providers }: AccountMenuProps) {
 	return (
 		<Popover open={isOpen} onOpenChange={toggle}>
 			<PopoverTrigger asChild>
-				<Button variant="ghost" size="sm">
+				{/* Alone next to the logo on phones, with room to be easier to tap. */}
+				<Button variant="ghost" size="sm" className="max-md:h-10">
 					<LogIn />
-					{/* Phones only have room for the icons next to the logo. */}
-					<span className="max-sm:sr-only">Sign in</span>
+					Sign in
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent align="end" className="w-64 space-y-3">

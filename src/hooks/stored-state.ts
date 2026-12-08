@@ -3,13 +3,15 @@ import { useEffect, useState } from "react";
 
 /**
  * Works like useState, but remembers the value after the page is closed. It's null until the remembered
- * value has been read.
+ * value has been read. Until there's one, the value is the initial one, or what a function returns, for
+ * example to suit the screen.
  */
-export function useStoredState<T>(key: string, initial: T) {
+export function useStoredState<T>(key: string, initial: T | (() => T)) {
 	const [state, setState] = useState<T | null>(null);
 
 	useEffect(() => {
-		setState((read(key) as T | null) ?? initial);
+		const stored = read(key) as T | null;
+		setState(stored ?? (isFunction(initial) ? initial() : initial));
 	}, [key, initial]);
 
 	function setStoredState(value: T) {
@@ -52,4 +54,8 @@ function read(key: string): unknown {
 	} catch {
 		return null;
 	}
+}
+
+function isFunction<T>(initial: T | (() => T)): initial is () => T {
+	return typeof initial === "function";
 }

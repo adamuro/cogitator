@@ -18,6 +18,7 @@ import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
 import {
+	ChevronUp,
 	ChevronsUpDown,
 	PanelLeftClose,
 	PanelRightClose,
@@ -38,7 +39,7 @@ interface UnitHeaderProps {
 	stratagem: BattleStratagem | null;
 	onChange: (unit: BattleUnit) => void;
 	onChangeStratagem: (stratagem: BattleStratagem | null) => void;
-	/** Hides the panel of the unit on larger screens. */
+	/** Hides the panel of the unit. */
 	onFold: () => void;
 }
 
@@ -74,13 +75,15 @@ export function UnitHeader({
 						aria-label={`Hide the ${side}`}
 						title={`Hide the ${side}`}
 						onClick={onFold}
-						className="-my-1.5 -mr-2 hidden lg:inline-flex"
+						// Bigger where the panels fold up into lines, since phones fold them most.
+						className="-my-1.5 -mr-2 max-lg:-my-2.5 max-lg:-mr-3 max-lg:size-10"
 					>
+						<ChevronUp className="lg:hidden" />
 						{side === "attacker" ? (
-							<PanelLeftClose />
+							<PanelLeftClose className="max-lg:hidden" />
 						) : (
 							<>
-								<PanelLeftClose className="wide:hidden" />
+								<PanelLeftClose className="wide:hidden max-lg:hidden" />
 								<PanelRightClose className="wide:block hidden" />
 							</>
 						)}
