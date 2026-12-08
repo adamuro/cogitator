@@ -13,6 +13,7 @@ import { NO_STRATAGEMS } from "@/battle/stratagems";
 import type { Battle, BattleStratagem, BattleUnit, Side } from "@/battle/types";
 import { getUnitName } from "@/battle/unit";
 import type { Stratagem, Unit } from "@/catalogue/types";
+import { AccountMenu } from "@/components/account-menu";
 import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
 import { Results } from "@/components/results";
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
 import { useCatalogue, useDatasheets, useStratagems } from "@/hooks/catalogue";
 import { useStoredState } from "@/hooks/stored-state";
+import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
 import { ASIDE_KEY, BATTLE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
@@ -61,11 +63,18 @@ const FOLDED_WIDTH = "3.5rem";
 const COLUMN = "wide:sticky wide:top-14 wide:h-[calc(100dvh-3.5rem)]";
 const PANEL = `${COLUMN} space-y-6 p-5 wide:overflow-y-auto`;
 
+interface BattleSimulatorProps {
+	/** The code of the fight in the link that the player opened. */
+	shared?: string;
+	/** The services that players can sign in with. */
+	providers: Provider[];
+}
+
 /**
  * The app, which shows the fight that the player saved, or the one that a link was shared with. The player's own
  * fight is then put aside, so that they can go back to it.
  */
-export function BattleSimulator({ shared }: { shared?: string }) {
+export function BattleSimulator({ shared, providers }: BattleSimulatorProps) {
 	const [stored, setBattle] = useStoredState(BATTLE_KEY, EMPTY_BATTLE);
 	const [aside, setAside] = useStoredState(ASIDE_KEY, NOTHING_ASIDE);
 	const datasheets = useDatasheets();
@@ -137,7 +146,8 @@ export function BattleSimulator({ shared }: { shared?: string }) {
 				!stored && "in-data-saved:opacity-0",
 			)}
 		>
-			<header className="top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b bg-background px-5 lg:sticky">
+			{/* Phones need the narrower edges to fit three buttons beside the logo. */}
+			<header className="top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b bg-background px-3 sm:px-5 lg:sticky">
 				{!isOpening && aside?.battle && (
 					<Button
 						variant="ghost"
@@ -156,32 +166,35 @@ export function BattleSimulator({ shared }: { shared?: string }) {
 				<h1 className="col-start-2 row-start-1 flex">
 					<Logo />
 				</h1>
-				{!isOpening && attacker && defender && (
-					<div className="col-start-3 row-start-1 flex justify-self-end">
-						<Button
-							variant="ghost"
-							size="sm"
-							onClick={() =>
-								change({
-									attacker: defender,
-									defender: attacker,
-									attackType: getAttackType(defender, attackType),
-									situation: NO_SITUATION,
-									stratagems: NO_STRATAGEMS,
-								})
-							}
-						>
-							<ArrowLeftRight />
-							{/* Phones only have room for the icons next to the logo. */}
-							<span className="max-sm:sr-only">Swap sides</span>
-						</Button>
-						<ShareButton
-							battle={battle}
-							datasheets={datasheets}
-							stratagems={stratagems}
-						/>
-					</div>
-				)}
+				<div className="col-start-3 row-start-1 flex justify-self-end">
+					{!isOpening && attacker && defender && (
+						<>
+							<Button
+								variant="ghost"
+								size="sm"
+								onClick={() =>
+									change({
+										attacker: defender,
+										defender: attacker,
+										attackType: getAttackType(defender, attackType),
+										situation: NO_SITUATION,
+										stratagems: NO_STRATAGEMS,
+									})
+								}
+							>
+								<ArrowLeftRight />
+								{/* Phones only have room for the icons next to the logo. */}
+								<span className="max-sm:sr-only">Swap sides</span>
+							</Button>
+							<ShareButton
+								battle={battle}
+								datasheets={datasheets}
+								stratagems={stratagems}
+							/>
+						</>
+					)}
+					<AccountMenu providers={providers} />
+				</div>
 			</header>
 			{sharing === "failed" && (
 				<div

@@ -1,6 +1,7 @@
 import { describeResult, getMatchup } from "@/battle/preview";
 import { BattleSimulator } from "@/components/battle";
 import { getFightPreview } from "@/server/fight-preview";
+import { getProviders } from "@/server/sign-in";
 import type { Metadata } from "next";
 
 interface SharedFightProps {
@@ -28,5 +29,5 @@ export async function generateMetadata({
 /** Opens a fight that someone shared a link to. */
 export default async function SharedFight({ params }: SharedFightProps) {
 	const { code } = await params;
-	return <BattleSimulator shared={code} />;
+	return <BattleSimulator shared={code} providers={getProviders()} />;
 }

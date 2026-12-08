@@ -1,27 +1,95 @@
-// Example model schema from the Drizzle docs
-// https://orm.drizzle.team/docs/sql-schema-declaration
-
-import { sql } from "drizzle-orm";
 import { index, pgTableCreator } from "drizzle-orm/pg-core";
 
 /**
- * This is an example of how to use the multi-project schema feature of Drizzle ORM. Use the same
- * database instance for multiple projects.
+ * Every table starts with "cogitator_", so that the database can be shared with other projects.
  *
  * @see https://orm.drizzle.team/docs/goodies#multi-project-schema
  */
 export const createTable = pgTableCreator((name) => `cogitator_${name}`);
 
-export const posts = createTable(
-	"post",
+/*
+ * The tables of players who signed in, with the fields that Better Auth expects.
+ * @see https://www.better-auth.com/docs/concepts/database#core-schema
+ */
+
+export const users = createTable("user", (d) => ({
+	id: d.text().primaryKey(),
+	name: d.text().notNull(),
+	email: d.text().notNull().unique(),
+	emailVerified: d.boolean().notNull().default(false),
+	image: d.text(),
+	createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
+	updatedAt: d
+		.timestamp({ withTimezone: true })
+		.notNull()
+		.defaultNow()
+		.$onUpdate(() => new Date()),
+}));
+
+export const sessions = createTable(
+	"session",
 	(d) => ({
-		id: d.integer().primaryKey().generatedByDefaultAsIdentity(),
-		name: d.varchar({ length: 256 }),
-		createdAt: d
+		id: d.text().primaryKey(),
+		expiresAt: d.timestamp({ withTimezone: true }).notNull(),
+		token: d.text().notNull().unique(),
+		createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
+		updatedAt: d
 			.timestamp({ withTimezone: true })
-			.default(sql`CURRENT_TIMESTAMP`)
-			.notNull(),
-		updatedAt: d.timestamp({ withTimezone: true }).$onUpdate(() => new Date()),
+			.notNull()
+			.defaultNow()
+			.$onUpdate(() => new Date()),
+		ipAddress: d.text(),
+		userAgent: d.text(),
+		userId: d
+			.text()
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
 	}),
-	(t) => [index("name_idx").on(t.name)],
+	(t) => [index("cogitator_session_user_idx").on(t.userId)],
+);
+
+/** How a player signs in: one row for each service, which links them to the same player. */
+export const accounts = createTable(
+	"account",
+	(d) => ({
+		id: d.text().primaryKey(),
+		accountId: d.text().notNull(),
+		providerId: d.text().notNull(),
+		userId: d
+			.text()
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		accessToken: d.text(),
+		refreshToken: d.text(),
+		idToken: d.text(),
+		accessTokenExpiresAt: d.timestamp({ withTimezone: true }),
+		refreshTokenExpiresAt: d.timestamp({ withTimezone: true }),
+		scope: d.text(),
+		password: d.text(),
+		createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
+		updatedAt: d
+			.timestamp({ withTimezone: true })
+			.notNull()
+			.defaultNow()
+			.$onUpdate(() => new Date()),
+	}),
+	(t) => [index("cogitator_account_user_idx").on(t.userId)],
+);
+
+/** Short-lived values, such as the state of a sign-in that's on its way back from a service. */
+export const verifications = createTable(
+	"verification",
+	(d) => ({
+		id: d.text().primaryKey(),
+		identifier: d.text().notNull(),
+		value: d.text().notNull(),
+		expiresAt: d.timestamp({ withTimezone: true }).notNull(),
+		createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
+		updatedAt: d
+			.timestamp({ withTimezone: true })
+			.notNull()
+			.defaultNow()
+			.$onUpdate(() => new Date()),
+	}),
+	(t) => [index("cogitator_verification_identifier_idx").on(t.identifier)],
 );

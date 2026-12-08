@@ -1,5 +1,6 @@
 import { BattleSimulator } from "@/components/battle";
 import { SITE_DESCRIPTION, SITE_URL } from "@/lib/site";
+import { getProviders } from "@/server/sign-in";
 
 /** Tells search engines that the site is called Cogitator, and that it's a free app. */
 const STRUCTURED_DATA = {
@@ -28,7 +29,7 @@ export default function Home() {
 					__html: JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c"),
 				}}
 			/>
-			<BattleSimulator />
+			<BattleSimulator providers={getProviders()} />
 		</>
 	);
 }

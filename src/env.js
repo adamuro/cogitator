@@ -11,6 +11,16 @@ export const env = createEnv({
 		NODE_ENV: z
 			.enum(["development", "test", "production"])
 			.default("development"),
+		// Signs the cookies of players who signed in. Production only offers signing in once it's set, and
+		// development uses one of Better Auth's own.
+		BETTER_AUTH_SECRET: z.string().min(32).optional(),
+		// The address that the services send players back to, if it isn't www.cogitator.pro or localhost:3000.
+		BETTER_AUTH_URL: z.string().url().optional(),
+		// Each service that players sign in with is offered once both of its values are set.
+		GOOGLE_CLIENT_ID: z.string().optional(),
+		GOOGLE_CLIENT_SECRET: z.string().optional(),
+		DISCORD_CLIENT_ID: z.string().optional(),
+		DISCORD_CLIENT_SECRET: z.string().optional(),
 	},
 
 	/**
@@ -29,6 +39,12 @@ export const env = createEnv({
 	runtimeEnv: {
 		DATABASE_URL: process.env.DATABASE_URL,
 		NODE_ENV: process.env.NODE_ENV,
+		BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
+		BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+		GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+		GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+		DISCORD_CLIENT_ID: process.env.DISCORD_CLIENT_ID,
+		DISCORD_CLIENT_SECRET: process.env.DISCORD_CLIENT_SECRET,
 		// NEXT_PUBLIC_CLIENTVAR: process.env.NEXT_PUBLIC_CLIENTVAR,
 	},
 	/**
