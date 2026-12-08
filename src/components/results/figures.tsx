@@ -44,7 +44,7 @@ export function Figures({ figures, main }: FiguresProps) {
 		<dl className="flex flex-wrap items-end gap-x-8 gap-y-4">
 			{main && (
 				<Item figure={main} className="mr-2">
-					<span className="font-bold text-5xl leading-[0.8] [font-stretch:115%]">
+					<span className="font-bold font-stretch-115% text-5xl leading-[0.8]">
 						{main.value}
 					</span>
 				</Item>
