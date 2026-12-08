@@ -26,6 +26,7 @@ import {
 	Tag,
 	X,
 } from "lucide-react";
+import { DiceMenu } from "./dice-menu";
 import { StratagemMenu } from "./stratagems";
 import { UnitPicker } from "./unit-picker";
 
@@ -41,7 +42,7 @@ interface UnitHeaderProps {
 	onFold: () => void;
 }
 
-/** Shows which unit was chosen, together with its characters and its stratagem. */
+/** Shows which unit was chosen, together with its characters, its stratagem and its dice. */
 export function UnitHeader({
 	side,
 	unit,
@@ -138,6 +139,12 @@ export function UnitHeader({
 				attackType={attackType}
 				used={stratagem}
 				onChange={onChangeStratagem}
+			/>
+			<DiceMenu
+				side={side}
+				unit={unit}
+				attackType={attackType}
+				onChange={onChange}
 			/>
 		</header>
 	);

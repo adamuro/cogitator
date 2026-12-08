@@ -37,7 +37,35 @@ type EffectValue =
 			value: number;
 	  }
 	| { type: "halfDamage" }
-	| { type: "cover" };
+	| { type: "cover" }
+	/**
+	 * One roll of the activation is an unmodified roll of this value instead, like with a Miracle dice. Each
+	 * side uses it where it makes the biggest difference, and the defender decides before rolling the save.
+	 */
+	| { type: SubstituteType; value: number }
+	/**
+	 * The defender changes the Damage of this many attacks to 0 once their saves fail, choosing the most
+	 * damaging ones. It decides after rolling the saves and before rolling the damage.
+	 */
+	| { type: "zeroUnsavedDamage"; value: number }
+	/** The Damage of the first attacks whose saves fail changes to 0, this many of them, without a choice. */
+	| { type: "zeroFirstUnsavedDamage"; value: number };
+
+/** The rolls that a die can replace, by the effect that replaces them. */
+export const SUBSTITUTES = {
+	substituteHit: "hit",
+	substituteWound: "wound",
+	substituteDamage: "damage",
+	substituteSave: "save",
+} as const;
+
+export type SubstituteType = keyof typeof SUBSTITUTES;
+export type SubstitutedRoll = (typeof SUBSTITUTES)[SubstituteType];
+export type SubstituteEffect = Extract<Effect, { type: SubstituteType }>;
+
+export function isSubstitute(effect: Effect): effect is SubstituteEffect {
+	return effect.type in SUBSTITUTES;
+}
 
 /** A modifier from an ability, stratagem or anything else that changes an attack. */
 export type Effect = EffectValue & { when?: Condition };

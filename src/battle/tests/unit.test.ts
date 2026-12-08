@@ -9,8 +9,10 @@ import {
 	createUnit,
 	detachUnit,
 	fitModels,
+	getDice,
 	getMaxWeaponCount,
 	getModifiers,
+	getSubstitute,
 	getWeaponCount,
 	getWeaponModifiers,
 	getWeaponName,
@@ -19,6 +21,7 @@ import {
 	reorderItems,
 	replaceItem,
 	setModelCount,
+	setSubstitute,
 	setWeaponCount,
 	toggleModifier,
 	toggleWeaponModifier,
@@ -365,6 +368,46 @@ describe("modifiers", () => {
 			"ONE SHOT",
 			"C'TAN POWER",
 		]);
+	});
+});
+
+describe("dice that replace a roll", () => {
+	const squad = createUnit(createSquad());
+	const plusOne: Effect = { type: "hitRoll", value: 1 };
+
+	it("replace each other, so a unit only uses one", () => {
+		const withModifier = toggleModifier(squad, "attack", plusOne);
+		const hit = setSubstitute(withModifier, "attack", {
+			type: "substituteHit",
+			value: 6,
+		});
+		const wound = setSubstitute(hit, "attack", {
+			type: "substituteWound",
+			value: 4,
+		});
+
+		expect(getSubstitute(wound, "attack")).toEqual({
+			type: "substituteWound",
+			value: 4,
+		});
+		expect(getModifiers(wound, "attack")).toEqual([
+			plusOne,
+			{ type: "substituteWound", value: 4 },
+		]);
+		expect(
+			getModifiers(setSubstitute(wound, "attack", null), "attack"),
+		).toEqual([plusOne]);
+	});
+
+	it("come from the army of a unit's datasheets", () => {
+		const sisters = createSquad({ id: "sisters", dice: "Miracle dice" });
+		const datasheets = new Map([
+			[sisters.id, sisters],
+			[squad.parts[0]?.id ?? "", createSquad()],
+		]);
+
+		expect(getDice(createUnit(sisters), datasheets)).toBe("Miracle dice");
+		expect(getDice(squad, datasheets)).toBeUndefined();
 	});
 });
 

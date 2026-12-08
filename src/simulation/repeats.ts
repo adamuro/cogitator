@@ -1,3 +1,4 @@
+import { Activation } from "./activation";
 import { attackWith } from "./attack";
 import { createRandom } from "./dice";
 import { countWounds } from "./groups";
@@ -38,7 +39,7 @@ export function simulateRepeats(
 	if (needed > MAX_REPEATS) return null;
 
 	const random = createRandom(SEED);
-	const getWeapons = createResolver(fight);
+	const getActivation = createResolver(fight);
 	const repeats = Math.min(
 		MAX_REPEATS,
 		Math.max(MIN_REPEATS, Math.ceil(needed * 1.5)),
@@ -50,14 +51,16 @@ export function simulateRepeats(
 
 	for (let run = 0; run < runs; run++) {
 		const unit = new DefendingUnit(fight.target.groups);
-		for (let activation = 0; activation < repeats; activation++) {
-			for (const weapon of getWeapons(unit.modelsLeft)) {
-				if (!unit.isDestroyed) attackWith(weapon, unit, random);
+		for (let repeat = 0; repeat < repeats; repeat++) {
+			const { weapons, activation } = getActivation(unit.modelsLeft);
+			activation.reset();
+			for (const weapon of weapons) {
+				if (!unit.isDestroyed) attackWith(weapon, unit, activation, random);
 			}
-			slain[activation]?.add(unit.modelsLost);
-			damage[activation]?.add(unit.woundsLost);
+			slain[repeat]?.add(unit.modelsLost);
+			damage[repeat]?.add(unit.woundsLost);
 			if (unit.isDestroyed) {
-				destroyed[activation] = (destroyed[activation] ?? 0) + 1;
+				destroyed[repeat] = (destroyed[repeat] ?? 0) + 1;
 			}
 		}
 	}
@@ -75,23 +78,31 @@ export function simulateRepeats(
 	};
 }
 
-/** Blast weapons get worse when there are fewer models left, so this resolves the weapons again. */
+/**
+ * Blast weapons get worse when there are fewer models left, so this resolves the weapons again. Each activation
+ * gets what can only be used a few times in it again.
+ */
 function createResolver({ attack, target }: Fight) {
-	const known = new Map<number, ResolvedWeapon[]>();
+	const known = new Map<
+		number,
+		{ weapons: ResolvedWeapon[]; activation: Activation }
+	>();
 
-	return (models: number): ResolvedWeapon[] => {
-		const weapons =
-			known.get(models) ??
-			attack.weapons.map((weapon) =>
-				resolveWeapon(weapon, attack.situation, {
-					...target,
-					groups: target.groups.map((group, index) => ({
-						...group,
-						models: index === 0 ? models : 0,
-					})),
-				}),
-			);
-		known.set(models, weapons);
-		return weapons;
+	return (models: number) => {
+		const found = known.get(models);
+		if (found) return found;
+
+		const weapons = attack.weapons.map((weapon) =>
+			resolveWeapon(weapon, attack.situation, {
+				...target,
+				groups: target.groups.map((group, index) => ({
+					...group,
+					models: index === 0 ? models : 0,
+				})),
+			}),
+		);
+		const resolved = { weapons, activation: new Activation(weapons) };
+		known.set(models, resolved);
+		return resolved;
 	};
 }

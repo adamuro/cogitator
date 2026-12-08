@@ -1,6 +1,12 @@
 import { describe, expect, it } from "@jest/globals";
+import { parseDice } from "../dice";
 import type { Effect } from "../effects";
-import { getChances, getWoundRoll, resolveWeapon } from "../resolve";
+import {
+	getChances,
+	getDamageChances,
+	getWoundRoll,
+	resolveWeapon,
+} from "../resolve";
 import type { Situation } from "../types";
 import { SITUATION, createTarget, createWeapon } from "./fixtures";
 
@@ -196,5 +202,25 @@ describe("saves", () => {
 		expect(
 			resolve({ ap: 3 }, {}, createTarget([{ save: 5 }])).defence.save.minimum,
 		).toBe(7);
+	});
+});
+
+describe("damage roll", () => {
+	it("is re-rolled up to a result", () => {
+		const chances = getDamageChances({
+			damage: parseDice("D6"),
+			rerollDamageUpTo: 3,
+		});
+
+		expect(chances.get(1)).toBeCloseTo(1 / 12);
+		expect(chances.get(6)).toBeCloseTo(1 / 6 + 1 / 12);
+	});
+
+	it("never does less than 1 damage", () => {
+		const damage = { ...parseDice("1"), bonus: -1 };
+
+		expect(getDamageChances({ damage, rerollDamageUpTo: 0 })).toEqual(
+			new Map([[1, 1]]),
+		);
 	});
 });

@@ -91,6 +91,22 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		read: () => [{ type: "halfDamage" }],
 	},
 	{
+		// "twice per battle, after an attack has been allocated to this model, you can change the damage
+		// characteristic of that attack to 0", or after a saving throw is failed, which can be the first one. Players
+		// choose such an attack once they've rolled its save.
+		pattern:
+			/(?:\b(once|twice) per (?:battle|turn|phase), )?(?:((?:after|when|the first time)\b.*?),? )?(?:you (?:can )?)?change the damage characteristic(?: of that attack)? to 0/g,
+		read: ([, times, when = ""]) => [
+			{
+				type: /the first time/.test(when)
+					? "zeroFirstUnsavedDamage"
+					: "zeroUnsavedDamage",
+				value: times === "twice" ? 2 : 1,
+			},
+		],
+		subject: 2,
+	},
+	{
 		pattern:
 			/(?:the )?feel no pain (\d)\+(?: ability)?(?: against (mortal wounds|psychic attacks)(?: and (?:against )?(mortal wounds|psychic attacks))?)?/g,
 		read: ([, roll = "", ...against]) => readFeelNoPain(Number(roll), against),
@@ -202,10 +218,17 @@ export const CONDITIONS: Phrase<Condition>[] = [
 export const SUBJECTS: Phrase<Subject>[] = [
 	{
 		pattern: new RegExp(
-			`(?:each time |when )?an? (melee |ranged )?attack (?:targets|is allocated to) ${OWN_UNIT}`,
+			`(?:each time |when |after )?an? (melee |ranged )?attack (?:targets|is allocated to|has been allocated to) ${OWN_UNIT}`,
 			"g",
 		),
 		read: ([text, attack]) => readSubject("defence", text, attack),
+	},
+	{
+		pattern: new RegExp(
+			`(?:the first time |each time |when |after )?a saving throw is failed for ${OWN_UNIT}`,
+			"g",
+		),
+		read: ([text]) => readSubject("defence", text),
 	},
 	{
 		pattern: new RegExp(

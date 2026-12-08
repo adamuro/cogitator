@@ -121,6 +121,14 @@ describe("effects", () => {
 	});
 });
 
+test("can change the Damage of an attack whose saving throw failed to 0", () => {
+	expect(
+		readVersions(
+			"Change the Damage characteristic of that attack to 0. If you are using fast dice rolling, select one of those attacks you failed a saving throw for.",
+		),
+	).toEqual([[1, [["defence", [{ type: "zeroUnsavedDamage", value: 1 }]]]]]);
+});
+
 describe("versions", () => {
 	test("are the alternatives that the player chooses from", () => {
 		const [lethal, sustained, both] = readVersions(

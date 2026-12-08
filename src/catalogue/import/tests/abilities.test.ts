@@ -125,6 +125,56 @@ describe("optional abilities", () => {
 	});
 });
 
+describe("Damage 0", () => {
+	test("is chosen for an allocated attack once its saving throw fails", () => {
+		expect(
+			read(
+				"Twice per battle, after an attack has been allocated to this model, you can change the Damage characteristic of that attack to 0.",
+			),
+		).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "zeroUnsavedDamage", value: 2 }],
+				single: true,
+			},
+		]);
+		expect(
+			read(
+				"Once per battle, when an attack is allocated to the bearer, you can change the Damage characteristic to 0.",
+			),
+		).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "zeroUnsavedDamage", value: 1 }],
+				single: true,
+			},
+		]);
+	});
+
+	test("can be chosen once a saving throw fails", () => {
+		expect(
+			read(
+				"Once per battle, after a saving throw is failed for this unit, you can change the Damage characteristic of that attack to 0.",
+			),
+		).toEqual([
+			{ side: "defence", effects: [{ type: "zeroUnsavedDamage", value: 1 }] },
+		]);
+	});
+
+	test("can be for the first attack whose saving throw fails", () => {
+		expect(
+			read(
+				"Once per turn, the first time a saving throw is failed for a model in the bearer's unit, change the Damage characteristic of that attack to 0.",
+			),
+		).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "zeroFirstUnsavedDamage", value: 1 }],
+			},
+		]);
+	});
+});
+
 describe("characteristics", () => {
 	test("of the weapons that a unit is equipped with", () => {
 		expect(

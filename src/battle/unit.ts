@@ -1,5 +1,9 @@
 import type { Amount, Unit } from "@/catalogue/types";
-import type { Effect } from "@/simulation/effects";
+import {
+	type Effect,
+	type SubstituteEffect,
+	isSubstitute,
+} from "@/simulation/effects";
 import { isSimulated, parseKeyword } from "@/simulation/keywords";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
 import { describeEffect } from "./describe";
@@ -194,7 +198,52 @@ export function toggleModifier(
 	side: BattleAbility["side"],
 	effect: Effect,
 ): BattleUnit {
-	const modifiers = toggleEffect(getModifiers(unit, side), effect);
+	return setModifiers(
+		unit,
+		side,
+		toggleEffect(getModifiers(unit, side), effect),
+	);
+}
+
+/** The die that replaces one roll of the unit, or one against it, like a Miracle dice. */
+export function getSubstitute(
+	unit: BattleUnit,
+	side: BattleAbility["side"],
+): SubstituteEffect | undefined {
+	return getModifiers(unit, side).find(isSubstitute);
+}
+
+/** Uses a die for one roll instead of any that the unit used before, or for none. */
+export function setSubstitute(
+	unit: BattleUnit,
+	side: BattleAbility["side"],
+	substitute: SubstituteEffect | null,
+): BattleUnit {
+	const others = getModifiers(unit, side).filter(
+		(effect) => !isSubstitute(effect),
+	);
+	return setModifiers(
+		unit,
+		side,
+		substitute ? [...others, substitute] : others,
+	);
+}
+
+/** The dice that the army of a unit keeps to use instead of rolling, such as "Miracle dice", if any. */
+export function getDice(
+	{ parts }: BattleUnit,
+	datasheets: ReadonlyMap<string, Unit>,
+): string | undefined {
+	return parts
+		.map(({ id, custom }) => (custom ? undefined : datasheets.get(id)?.dice))
+		.find(Boolean);
+}
+
+function setModifiers(
+	unit: BattleUnit,
+	side: BattleAbility["side"],
+	modifiers: Effect[],
+): BattleUnit {
 	return {
 		...unit,
 		abilities: [

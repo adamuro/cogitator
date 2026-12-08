@@ -56,6 +56,7 @@ export const ATTACK_MODIFIERS: ModifierGroup[] = [
 			{ type: "skill", value: 1 },
 			{ type: "ignoreHitModifiers" },
 			{ type: "ignoreSkillModifiers" },
+			{ type: "substituteHit", value: 6 },
 		],
 	},
 	{
@@ -75,6 +76,7 @@ export const ATTACK_MODIFIERS: ModifierGroup[] = [
 			{ type: "keyword", value: "ANTI-MONSTER 4+" },
 			{ type: "strength", value: 1 },
 			{ type: "strength", value: 2 },
+			{ type: "substituteWound", value: 6 },
 		],
 	},
 	{
@@ -84,6 +86,7 @@ export const ATTACK_MODIFIERS: ModifierGroup[] = [
 			{ type: "ap", value: 2 },
 			{ type: "damage", value: 1 },
 			{ type: "rerollDamage", value: "failed" },
+			{ type: "substituteDamage", value: 6 },
 			{ type: "keyword", value: "MELTA 2" },
 			{ type: "keyword", value: "PRECISION" },
 		],
@@ -132,6 +135,7 @@ export const DEFENCE_MODIFIERS: ModifierGroup[] = [
 			{ type: "invulnerable", value: 6 },
 			{ type: "invulnerable", value: 5 },
 			{ type: "invulnerable", value: 4 },
+			{ type: "substituteSave", value: 6 },
 		],
 	},
 	{
@@ -144,6 +148,9 @@ export const DEFENCE_MODIFIERS: ModifierGroup[] = [
 			{ type: "feelNoPain", value: 4 },
 			{ type: "mortalFeelNoPain", value: 5 },
 			{ type: "mortalFeelNoPain", value: 4 },
+			{ type: "zeroUnsavedDamage", value: 1 },
+			{ type: "zeroUnsavedDamage", value: 2 },
+			{ type: "zeroFirstUnsavedDamage", value: 1 },
 		],
 	},
 ];

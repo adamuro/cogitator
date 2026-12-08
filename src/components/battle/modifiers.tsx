@@ -5,10 +5,16 @@ import {
 	DEFENCE_MODIFIERS,
 } from "@/battle/modifiers";
 import type { BattleAbility, BattleUnit } from "@/battle/types";
-import { getModifiers, hasEffect, toggleModifier } from "@/battle/unit";
+import {
+	getDice,
+	getModifiers,
+	hasEffect,
+	toggleModifier,
+} from "@/battle/unit";
 import { AddButton } from "@/components/ui/add-button";
 import { Toggle } from "@/components/ui/toggle";
-import type { Effect } from "@/simulation/effects";
+import { useDatasheets } from "@/hooks/catalogue";
+import { type Effect, isSubstitute } from "@/simulation/effects";
 import { ModifierMenu } from "./modifier-menu";
 
 interface ModifiersProps {
@@ -17,10 +23,19 @@ interface ModifiersProps {
 	onChange: (unit: BattleUnit) => void;
 }
 
-/** Changes all weapons of the attacker, or every attack against the defender. */
+/**
+ * Changes all weapons of the attacker, or every attack against the defender. Units whose army keeps dice to
+ * use instead of rolling choose them with their own menu, so they're left out here.
+ */
 export function Modifiers({ unit, side, onChange }: ModifiersProps) {
-	const active = getModifiers(unit, side);
+	const isShown = getDice(unit, useDatasheets())
+		? (effect: Effect) => !isSubstitute(effect)
+		: () => true;
+	const active = getModifiers(unit, side).filter(isShown);
 	const common = COMMON_MODIFIERS[side];
+	const groups = (side === "attack" ? ATTACK_MODIFIERS : DEFENCE_MODIFIERS).map(
+		(group) => ({ ...group, effects: group.effects.filter(isShown) }),
+	);
 	const toggle = (effect: Effect) =>
 		onChange(toggleModifier(unit, side, effect));
 
@@ -39,7 +54,7 @@ export function Modifiers({ unit, side, onChange }: ModifiersProps) {
 				</Toggle>
 			))}
 			<ModifierMenu
-				groups={side === "attack" ? ATTACK_MODIFIERS : DEFENCE_MODIFIERS}
+				groups={groups}
 				active={active}
 				onToggle={toggle}
 				withAbilities={side === "attack"}

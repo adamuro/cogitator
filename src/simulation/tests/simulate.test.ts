@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
+import type { Effect } from "../effects";
 import { getRuns, simulate } from "../simulate";
 import { SITUATION, createTarget, createWeapon, fight } from "./fixtures";
 
@@ -208,6 +209,227 @@ describe("allocation", () => {
 		const { weapon } = fight({}, target);
 
 		expect(weapon.wounds.mean).toBeCloseTo(4 * (3 / 6), 1);
+	});
+});
+
+describe("dice that replace a roll", () => {
+	// Every attack wounds on a 2+ and isn't saved, unless told otherwise.
+	const sure = { attacks: "1", strength: 8, keywords: ["TORRENT"] };
+	const big = createTarget([{ models: 1, wounds: 10 }]);
+
+	it("makes one hit roll a success", () => {
+		const effects: Effect[] = [{ type: "substituteHit", value: 6 }];
+		const { weapon } = fight({ attacks: "2", skill: 4, effects });
+
+		expect(weapon.hits.mean).toBeCloseTo(1 + 3 / 6, 1);
+	});
+
+	it("counts as an unmodified roll, which can be a critical", () => {
+		const effects: Effect[] = [{ type: "substituteHit", value: 6 }];
+		const keywords = ["LETHAL HITS"];
+		const target = createTarget([{ toughness: 12 }]);
+		const { weapon } = fight({ attacks: "1", keywords, effects }, target);
+
+		expect(weapon.wounds.mean).toBe(1);
+	});
+
+	it("isn't used when it would fail", () => {
+		const effects: Effect[] = [{ type: "substituteHit", value: 2 }];
+		const weapon = { attacks: "2", skill: 4 };
+
+		expect(fight({ ...weapon, effects }).weapon.hits.mean).toBe(
+			fight(weapon).weapon.hits.mean,
+		);
+	});
+
+	it("is used for the weapon that gains most from it", () => {
+		const effects: Effect[] = [{ type: "substituteHit", value: 6 }];
+		const { weapons } = fight(
+			[
+				{ id: "bolter", attacks: "2", effects },
+				{ id: "melta", attacks: "1", skill: 4, damage: "D6", effects },
+			],
+			createTarget([{ wounds: 10 }]),
+		);
+
+		expect(weapons[0]?.hits.mean).toBeCloseTo(2 * (4 / 6), 1);
+		expect(weapons[1]?.hits.mean).toBe(1);
+	});
+
+	it("makes one wound roll a success", () => {
+		const effects: Effect[] = [{ type: "substituteWound", value: 6 }];
+		const keywords = ["TORRENT"];
+		const target = createTarget([{ toughness: 12 }]);
+		const { weapon } = fight({ attacks: "2", keywords, effects }, target);
+
+		expect(weapon.wounds.mean).toBeCloseTo(1 + 1 / 6, 1);
+	});
+
+	it("replaces one die of a damage roll", () => {
+		const getDamage = (damage: string) =>
+			fight(
+				{ ...sure, damage, effects: [{ type: "substituteDamage", value: 6 }] },
+				big,
+			).weapon.damage.mean;
+
+		expect(getDamage("D6")).toBeCloseTo((5 / 6) * 6, 1);
+		expect(getDamage("D3+1")).toBeCloseTo((5 / 6) * 4, 1);
+		// A 6 and a D6 are 9 on average, because the model only has 10 wounds.
+		expect(getDamage("2D6")).toBeCloseTo((5 / 6) * 9, 1);
+	});
+
+	it("makes one saving throw a success", () => {
+		const target = createTarget([{ save: 6 }], {
+			effects: [{ type: "substituteSave", value: 6 }],
+		});
+		const { weapon } = fight({ ...sure, attacks: "2" }, target);
+
+		// The die is used for one of the saves if both attacks wound.
+		expect(weapon.unsaved.mean).toBeCloseTo((25 / 36) * (5 / 6), 1);
+	});
+
+	it("isn't used for a saving throw that it can't pass", () => {
+		const target = createTarget([{ save: 7 }], {
+			effects: [{ type: "substituteSave", value: 6 }],
+		});
+
+		expect(fight(sure, target).weapon.unsaved.mean).toBeCloseTo(5 / 6, 1);
+	});
+
+	it("is kept for the save of the weapon that does the most damage", () => {
+		// A Miracle dice of 6 passes a 6+ invulnerable save, even against the lascannon that attacks last.
+		const target = createTarget([{ wounds: 3 }], {
+			effects: [
+				{ type: "invulnerable", value: 6 },
+				{ type: "substituteSave", value: 6 },
+			],
+		});
+		const { weapons } = fight(
+			[
+				{ ...sure, id: "bolter" },
+				{ ...sure, id: "lascannon", ap: 3, damage: "D6+1" },
+			],
+			target,
+		);
+
+		expect(weapons[0]?.unsaved.mean).toBeCloseTo((5 / 6) * (5 / 6), 1);
+		expect(weapons[1]?.unsaved.mean).toBe(0);
+	});
+
+	describe("for a save of the last model", () => {
+		const bolter = { ...sure, id: "bolter" };
+		const createModel = (save: number) =>
+			createTarget([{ models: 1, wounds: 1, save }], {
+				effects: [{ type: "substituteSave", value: 6 }],
+			});
+
+		it("is kept when the save will likely succeed anyway and a later one needs it more", () => {
+			const lascannon = { ...sure, id: "lascannon", ap: 4, damage: "D6+1" };
+			const { weapons, slain } = fight([bolter, lascannon], createModel(2));
+
+			// Only a failed save against the bolter kills the model, because the die saves it from the lascannon.
+			expect(slain.mean).toBeCloseTo((5 / 6) * (1 / 6), 2);
+			expect(weapons[1]?.unsaved.mean).toBe(0);
+		});
+
+		it("is used against a weaker weapon when the later one will likely miss", () => {
+			// The lascannon only wounds on a 6, which makes the bolter more likely to kill the model.
+			const lascannon = { ...sure, id: "lascannon", strength: 2, ap: 1 };
+			const { weapons, slain } = fight([bolter, lascannon], createModel(4));
+
+			expect(weapons[0]?.unsaved.mean).toBe(0);
+			expect(slain.mean).toBeCloseTo((5 / 6) * (1 / 6) * (2 / 3), 2);
+		});
+	});
+});
+
+describe("Damage 0", () => {
+	const sure = { attacks: "1", strength: 8, keywords: ["TORRENT"] };
+	const bolter = { ...sure, id: "bolter", attacks: "3" };
+	const lascannon = { ...sure, id: "lascannon", damage: "D6+1" };
+	const once: Effect = { type: "zeroUnsavedDamage", value: 1 };
+	const createGhostkeel = (effect: Effect, wounds = 10) =>
+		createTarget([{ models: 1, wounds, save: 4 }], { effects: [effect] });
+
+	it("is chosen once a save fails, for the weapon that does the most damage", () => {
+		const { weapons } = fight([bolter, lascannon], createGhostkeel(once));
+
+		// One attack wounds and isn't saved with a chance of 5/12.
+		expect(weapons[0]?.damage.mean).toBeCloseTo(3 * (5 / 12), 1);
+		expect(weapons[1]?.unsaved.mean).toBeCloseTo(5 / 12, 1);
+		expect(weapons[1]?.damage.mean).toBe(0);
+	});
+
+	describe("is used on a weaker weapon", () => {
+		it("once a failed save would kill the last model", () => {
+			const { weapons, slain } = fight(
+				[bolter, lascannon],
+				createGhostkeel(once, 3),
+			);
+
+			// The lascannon only kills the model if all three saves against the bolter failed.
+			expect(weapons[0]?.slain.mean).toBe(0);
+			expect(slain.mean).toBeCloseTo((5 / 12) ** 4, 2);
+		});
+
+		it("only to save the last model", () => {
+			const target = createTarget([{ models: 2, wounds: 2, save: 4 }], {
+				effects: [once],
+			});
+			const { weapons } = fight(
+				[{ ...bolter, attacks: "4" }, lascannon],
+				target,
+			);
+
+			// Two failed saves kill the first model, but the second one never dies to the bolter.
+			const none = (7 / 12) ** 4;
+			const one = 4 * (5 / 12) * (7 / 12) ** 3;
+			expect(weapons[0]?.slain.mean).toBeCloseTo(1 - none - one, 2);
+			expect(weapons[0]?.slain.chances[2]).toBeUndefined();
+		});
+	});
+
+	it("is kept when that gives the last model a better chance, even if the attack likely kills it", () => {
+		// Damage 0 against a D3 saves the model 2 times in 3, but it's left with a 6+ save against the lascannon.
+		const gun = { ...sure, id: "gun", damage: "D3" };
+		const { weapons, slain } = fight(
+			[gun, { ...lascannon, ap: 2 }],
+			createGhostkeel(once, 2),
+		);
+
+		expect(weapons[0]?.slain.mean).toBeCloseTo((5 / 12) * (2 / 3), 2);
+		expect(weapons[1]?.slain.mean).toBe(0);
+		expect(slain.mean).toBeCloseTo((5 / 12) * (2 / 3), 2);
+	});
+
+	it("is used for the first save that fails with some rules", () => {
+		const target = createGhostkeel({
+			type: "zeroFirstUnsavedDamage",
+			value: 1,
+		});
+		const { weapons } = fight(
+			[
+				{ ...sure, id: "bolter" },
+				{ ...sure, id: "lascannon", damage: "D6+1" },
+			],
+			target,
+		);
+
+		// The lascannon only does damage if the bolter's save failed first, which is a chance of 5/12 for each.
+		expect(weapons[0]?.damage.mean).toBe(0);
+		expect(weapons[1]?.damage.mean).toBeCloseTo((5 / 12) ** 2 * 4.5, 1);
+	});
+
+	it("is available again in every activation", () => {
+		const fightOnce = simulate({
+			attack: {
+				weapons: [createWeapon({ ...sure, damage: "3" })],
+				situation: SITUATION,
+			},
+			target: createGhostkeel(once),
+		});
+
+		expect(fightOnce.damage.mean).toBe(0);
 	});
 });
 

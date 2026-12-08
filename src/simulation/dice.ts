@@ -36,6 +36,26 @@ export function averageDice(dice: Dice): number {
 	return (dice.count * (dice.sides + 1)) / 2 + dice.bonus;
 }
 
+/** The chance of each total of a roll, by the total. */
+export function getTotals({ count, sides, bonus }: Dice): Map<number, number> {
+	let totals = new Map([[bonus, 1]]);
+	for (let i = 0; i < count; i++) {
+		const next = new Map<number, number>();
+		for (const [total, chance] of totals) {
+			for (let face = 1; face <= sides; face++) {
+				next.set(total + face, (next.get(total + face) ?? 0) + chance / sides);
+			}
+		}
+		totals = next;
+	}
+	return totals;
+}
+
+/** What a die with this many sides shows when a D6 has this value. A D3 is a D6 halved, rounding up. */
+export function readD6(value: number, sides: number): number {
+	return sides === 3 ? Math.ceil(value / 2) : Math.min(value, sides);
+}
+
 export function rollDie(sides: number, random: Random): number {
 	return Math.floor(random() * sides) + 1;
 }

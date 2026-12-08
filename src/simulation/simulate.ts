@@ -1,3 +1,4 @@
+import { Activation } from "./activation";
 import { attackWith } from "./attack";
 import { averageDice, createRandom, isDice, parseDice } from "./dice";
 import { resolveWeapon } from "./resolve";
@@ -48,6 +49,7 @@ export function simulate(
 		slain: new Tally(),
 		idle: 0,
 	}));
+	const activation = new Activation(weapons.map(({ resolved }) => resolved));
 	const groups = target.groups.map((group) => ({
 		group,
 		slain: new Tally(),
@@ -67,12 +69,13 @@ export function simulate(
 	for (let run = 0; run < runs; run++) {
 		const unit = new DefendingUnit(target.groups);
 		const total = { attacks: 0, hits: 0, wounds: 0, unsaved: 0 };
+		activation.reset();
 
 		for (const weapon of weapons) {
 			if (unit.isDestroyed) weapon.idle++;
 
 			const slainBefore = unit.modelsLost;
-			const result = attackWith(weapon.resolved, unit, random);
+			const result = attackWith(weapon.resolved, unit, activation, random);
 			weapon.attacks.add(result.attacks);
 			weapon.hits.add(result.hits);
 			weapon.wounds.add(result.wounds);

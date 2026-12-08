@@ -34,6 +34,11 @@ const REWORDING: [RegExp, string][] = [
 		/[^.]*\benemy (?:model|unit)(?:'s|s') (?:melee |ranged )?attacks\b[^.]*\.?/gi,
 		"",
 	],
+	// Damage 0 for an attack whose saving throw failed, which the player selects with fast dice rolling.
+	[
+		/^(change the damage characteristic of that attack to 0)(?=.*\bfailed a saving throw\b)/is,
+		"After a saving throw is failed for your unit, you can $1",
+	],
 	// What only applies to some attacks of the unit, which are left out.
 	[/\bon an? critical (?:hit|wound), [^.]*/gi, ""],
 	[

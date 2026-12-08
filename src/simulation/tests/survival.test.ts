@@ -1,0 +1,157 @@
+import { describe, expect, it } from "@jest/globals";
+import type { Effect } from "../effects";
+import { resolveWeapon } from "../resolve";
+import { simulate } from "../simulate";
+import { type Resources, Survival } from "../survival";
+import type { Target } from "../types";
+import { SITUATION, createTarget, createWeapon } from "./fixtures";
+
+/* The expected chances are worked out by hand, like in the simulation tests. */
+
+type WeaponOptions = Parameters<typeof createWeapon>[0];
+
+// Every attack wounds on a 2+, unless told otherwise.
+const sure = { attacks: "1", strength: 8, keywords: ["TORRENT"] };
+const bolter = { ...sure, id: "bolter" };
+const lascannon = { ...sure, id: "lascannon", damage: "D6+1" };
+
+const NONE: Resources = {
+	save: 0,
+	zeroUnsavedDamage: 0,
+	zeroFirstUnsavedDamage: 0,
+};
+const ONCE: Resources = { ...NONE, zeroUnsavedDamage: 1 };
+const DIE: Resources = { ...NONE, save: 1 };
+
+function createModel(wounds: number, save: number, effects: Effect[]) {
+	return createTarget([{ models: 1, wounds, save }], { effects });
+}
+
+function createSurvival(
+	weapons: WeaponOptions[],
+	target: Target,
+	limits: Resources,
+) {
+	const resolved = weapons.map((weapon) =>
+		resolveWeapon(createWeapon(weapon), SITUATION, target),
+	);
+	return new Survival(resolved, 0, target.groups[0]?.wounds ?? 0, limits);
+}
+
+describe("Damage 0 for a failed save", () => {
+	const target = createModel(3, 4, [{ type: "zeroUnsavedDamage", value: 1 }]);
+	const survival = createSurvival(
+		[{ ...bolter, attacks: "3" }, lascannon],
+		target,
+		ONCE,
+	);
+	const getGain = (wounds: number, failed: number, mortals = 0) =>
+		survival.getGain(0, "zeroUnsavedDamage", wounds, ONCE, {
+			saves: 0,
+			failed,
+			mortals,
+		});
+
+	it("is worth the chance that the lascannon doesn't kill the model, when the attack would", () => {
+		expect(getGain(1, 0)).toBeCloseTo(1 - (5 / 6) * (1 / 2));
+	});
+
+	it("is better kept against an attack that doesn't kill", () => {
+		// Kept, it saves the model from the lascannon, which kills it with 3 wounds left if it rolls at least 3.
+		expect(getGain(3, 0)).toBeCloseTo(-(5 / 12) * (5 / 6));
+	});
+
+	it("makes no difference when the model is left with 1 wound either way", () => {
+		expect(getGain(3, 2)).toBeCloseTo(0);
+	});
+
+	it("allows for the Devastating Wounds that are still to come", () => {
+		const target = createModel(2, 4, [{ type: "zeroUnsavedDamage", value: 1 }]);
+		const survival = createSurvival(
+			[
+				{ ...bolter, keywords: [...sure.keywords, "DEVASTATING WOUNDS"] },
+				lascannon,
+			],
+			target,
+			ONCE,
+		);
+		const getGain = (mortals: number) =>
+			survival.getGain(0, "zeroUnsavedDamage", 2, ONCE, {
+				saves: 0,
+				failed: 0,
+				mortals,
+			});
+
+		expect(getGain(0)).toBeCloseTo(-(5 / 12));
+		expect(getGain(1)).toBeCloseTo(7 / 12);
+	});
+});
+
+describe("a die for a save", () => {
+	it("is better kept when the save will likely succeed and the lascannon is next", () => {
+		const target = createModel(1, 2, [{ type: "substituteSave", value: 6 }]);
+		const survival = createSurvival(
+			[bolter, { ...lascannon, ap: 4 }],
+			target,
+			DIE,
+		);
+		const gain = survival.getGain(0, "save", 1, DIE, {
+			saves: 0,
+			failed: 0,
+			mortals: 0,
+		});
+
+		// Used, the model survives the lascannon 11 times in 36. Kept, it only dies to a failed save of 2+.
+		expect(gain).toBeCloseTo(11 / 36 - 5 / 6);
+	});
+});
+
+describe("the chance to survive", () => {
+	it("is the one that playing out the fight gives", () => {
+		const target = createTarget(
+			[{ models: 1, toughness: 6, wounds: 8, save: 3 }],
+			{
+				effects: [
+					{ type: "feelNoPain", value: 6 },
+					{ type: "zeroUnsavedDamage", value: 1 },
+				],
+			},
+		);
+		const weapons: WeaponOptions[] = [
+			{
+				id: "bolt rifle",
+				count: 10,
+				attacks: "2",
+				ap: 1,
+				keywords: ["SUSTAINED HITS 1"],
+			},
+			{
+				id: "heavy gun",
+				count: 2,
+				attacks: "D3",
+				skill: 4,
+				strength: 8,
+				ap: 2,
+				damage: "D3",
+				keywords: ["LETHAL HITS"],
+			},
+			{
+				id: "plasma",
+				strength: 7,
+				attacks: "2",
+				damage: "2",
+				keywords: ["DEVASTATING WOUNDS", "ANTI-INFANTRY 2+"],
+			},
+			{ ...lascannon, keywords: [], skill: 3, strength: 12, ap: 3 },
+		];
+		const survival = createSurvival(weapons, target, ONCE);
+		const { destroyed } = simulate({
+			attack: { weapons: weapons.map(createWeapon), situation: SITUATION },
+			target,
+		});
+
+		expect(
+			Math.abs(survival.getChance(8, ONCE) - (1 - destroyed)),
+		).toBeLessThan(0.015);
+	});
+});

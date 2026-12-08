@@ -18,6 +18,7 @@ export function buildCatalogue(tables: Tables): Catalogue {
 	const abilityNames = new Map(
 		tables.Abilities.map((row) => [row.id ?? "", row.name ?? ""]),
 	);
+	const dice = getDice(tables.Abilities, tables.Datasheets_abilities);
 	const detachments = importDetachments(tables.Detachments, factions);
 	const stratagems = importStratagems(tables.Stratagems, detachments);
 	const stratagemIds = new Set(stratagems.map(({ id }) => id));
@@ -89,6 +90,7 @@ export function buildCatalogue(tables: Tables): Catalogue {
 			stratagems: (links.get(id) ?? []).flatMap(({ stratagem_id = "" }) =>
 				stratagemIds.has(stratagem_id) ? stratagem_id : [],
 			),
+			...dice(unitAbilities, row.faction_id ?? ""),
 		};
 	});
 
@@ -113,6 +115,36 @@ function getFaction(faction: string, source?: Row): string {
 	const isCodex = ["App", "Faction Pack"].includes(source?.type ?? "");
 	const name = isCodex ? source?.name?.replace(/ \(.*\)$/, "") : faction;
 	return toPlainText(name || faction);
+}
+
+/**
+ * Finds the dice that an army keeps to use instead of rolling, like the Miracle dice of Acts of Faith. Units get
+ * them from such an ability, or from their army if no unit has the ability, like the Fate dice of the Aeldari.
+ */
+function getDice(abilities: Row[], links: Row[]) {
+	const pools = new Map<string, Row & { dice: string }>();
+	for (const row of abilities) {
+		const text = toPlainText(row.description ?? "");
+		const name = /substitute that dice roll/i.test(text)
+			? text.match(/your (\w+) dice pool/i)?.[1]
+			: undefined;
+		if (row.id && name) pools.set(row.id, { ...row, dice: `${name} dice` });
+	}
+
+	const linked = new Set(links.map(({ ability_id }) => ability_id));
+	const armies = new Map(
+		[...pools.values()]
+			.filter(({ id }) => !linked.has(id))
+			.map(({ faction_id, dice }) => [faction_id ?? "", dice]),
+	);
+
+	return (unitAbilities: Row[], faction: string): { dice?: string } => {
+		const dice =
+			unitAbilities
+				.map(({ ability_id }) => pools.get(ability_id ?? "")?.dice)
+				.find(Boolean) ?? armies.get(faction);
+		return dice ? { dice } : {};
+	};
 }
 
 /** Feel No Pain is a core ability, but belongs with the other characteristics. */

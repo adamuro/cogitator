@@ -38,6 +38,9 @@ const DEFENSIVE_EFFECTS: Effect["type"][] = [
 	"invulnerable",
 	"feelNoPain",
 	"mortalFeelNoPain",
+	"substituteSave",
+	"zeroUnsavedDamage",
+	"zeroFirstUnsavedDamage",
 ];
 const ADDITIVE_EFFECTS: Effect["type"][] = [
 	"hitRoll",
@@ -74,6 +77,7 @@ export function importAbilities(
 		// one of several models.
 		const optional =
 			/once per/i.test(name) ||
+			/\b(?:once|twice) per battle\b/i.test(description) ||
 			(row.type === "Wargear" &&
 				!loadout.toLowerCase().includes(name.toLowerCase())) ||
 			(models > 1 && /the bearer(?!'s unit)/i.test(description));

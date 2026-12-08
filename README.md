@@ -41,8 +41,11 @@ Without the file, players can still create custom units.
 
 ## How the rules are read
 
-- **Abilities of units** are read from their text. Those that depend on something only the player knows, such as an objective marker, start switched off. Stratagems, auras and army rules aren't included, but players can add their effects as modifiers.
-- **Devastating Wounds** cause as many mortal wounds as the weapon's Damage characteristic, so abilities that reduce the damage of an attack don't affect them.
+- **Abilities of units** are read from their text. Those that depend on something only the player knows, such as an objective marker, or that only work once or twice per battle, start switched off. Auras and army rules aren't included, apart from Miracle and Fate dice, but players can add their effects as modifiers.
+- **Devastating Wounds** cause as many mortal wounds as the weapon's Damage characteristic, so abilities that reduce the damage of an attack, or change it to 0, don't affect them.
+- **Damage 0**, like the Stealth Drones of a Ghostkeel, is chosen once the saves are rolled, for one of the failed ones, before its damage is rolled. It's kept for the weapon whose attacks do the most damage, even when that weapon attacks last. Rules for the first failed save, like Channeller Stones, use it on the first one.
+- **Miracle and Fate dice** replace one roll of the activation with an unmodified roll of their value. The attacker uses one on the weapon that gains most from it, and the defender on the most dangerous attack whose save it passes, even when its weapon attacks last. The defender decides before rolling the save, and such a roll isn't re-rolled.
+- **The last model** that Damage 0 or a die for its saves can protect gets whichever choice gives it the best chance to survive the activation, worked out from everything that the remaining attacks can do. So it doesn't die holding them back for a later weapon, and it keeps a die when the save would likely succeed anyway.
 - **Lethal Hits** are used unless the attack is better off with a chance of a critical wound.
 - **Damage re-rolls** are used for results below the average.
-- **Saving throws** are made from the lowest to the highest roll. Characters are attacked last, except by weapons with Precision.
+- **Saving throws** are made from the lowest to the highest roll. While the defender has a die that it can use for one of them, it rolls them one at a time instead. Characters are attacked last, except by weapons with Precision.

@@ -97,6 +97,8 @@ export interface Unit {
 	leads: string[];
 	/** The ids of the stratagems that can be used on it, out of those in the catalogue. */
 	stratagems: string[];
+	/** The dice that its army keeps to use instead of rolling, such as "Miracle dice". */
+	dice?: string;
 }
 
 /** A way of organising an army, which comes with its own stratagems. */

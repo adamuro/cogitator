@@ -117,6 +117,50 @@ test("the first unit is the cheapest", () => {
 	]);
 });
 
+test("abilities that can only be used a few times per battle start switched off", () => {
+	const ability = {
+		datasheet_id: "1",
+		name: "Stealth Drones",
+		type: "Datasheet",
+		description:
+			"Twice per battle, after an attack has been allocated to this model, you can change the Damage characteristic of that attack to 0.",
+	};
+	const { abilities } = importUnit({ Datasheets_abilities: [ability] });
+
+	expect(abilities).toContainEqual(
+		expect.objectContaining({ name: "Stealth Drones", optional: true }),
+	);
+});
+
+describe("dice that replace rolls", () => {
+	const rule =
+		"Keep your Miracle dice to one side - this is your Miracle dice pool. Before making a dice roll, select one of the dice from your Miracle dice pool to substitute that dice roll.";
+
+	test("come from an ability of the unit", () => {
+		const unit = importUnit({
+			Abilities: [{ id: "faith", name: "Acts of Faith", description: rule }],
+			Datasheets_abilities: [
+				{ datasheet_id: "1", ability_id: "faith", type: "Faction" },
+			],
+		});
+
+		expect(unit.dice).toBe("Miracle dice");
+	});
+
+	test("come from the army if no unit has that ability", () => {
+		const description = rule.replaceAll("Miracle", "Fate");
+		const unit = importUnit({
+			Abilities: [{ id: "fate", faction_id: "SM", description }],
+		});
+
+		expect(unit.dice).toBe("Fate dice");
+	});
+
+	test("are only for some armies", () => {
+		expect(importUnit().dice).toBeUndefined();
+	});
+});
+
 test("big models fight worse while they're damaged", () => {
 	const [datasheet] = createTables().Datasheets;
 	const damaged_description =

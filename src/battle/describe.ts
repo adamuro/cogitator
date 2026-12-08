@@ -91,6 +91,20 @@ function getDescription(effect: Effect): string {
 			return "Half damage";
 		case "cover":
 			return "Benefit of cover";
+		case "substituteHit":
+			return `One hit roll of ${effect.value}`;
+		case "substituteWound":
+			return `One wound roll of ${effect.value}`;
+		case "substituteDamage":
+			return `One damage roll of ${effect.value}`;
+		case "substituteSave":
+			return `One save roll of ${effect.value}`;
+		case "zeroUnsavedDamage":
+			return `Damage 0 for ${effect.value} failed ${effect.value === 1 ? "save" : "saves"}`;
+		case "zeroFirstUnsavedDamage":
+			return effect.value === 1
+				? "Damage 0 for the first failed save"
+				: `Damage 0 for the first ${effect.value} failed saves`;
 	}
 }
 

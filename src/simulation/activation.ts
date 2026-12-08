@@ -1,0 +1,240 @@
+import type { SubstitutedRoll } from "./effects";
+import type { ResolvedDefence, ResolvedWeapon } from "./resolve";
+import {
+	type Choice,
+	type Remaining,
+	Survival,
+	canReplaceSave,
+	protects,
+} from "./survival";
+import type { DefendingUnit } from "./unit";
+
+/** What a side can only use a few times in an activation. */
+type Limited = SubstitutedRoll | "zeroUnsavedDamage" | "zeroFirstUnsavedDamage";
+
+const NOTHING: Record<Limited, number> = {
+	hit: 0,
+	wound: 0,
+	damage: 0,
+	save: 0,
+	zeroUnsavedDamage: 0,
+	zeroFirstUnsavedDamage: 0,
+};
+
+/** A difference in the chance to survive that's this small comes from rounding. */
+const TIE = 1e-9;
+
+/**
+ * Keeps track of what each side can only use a few times in an activation, such as a Miracle dice or the Stealth
+ * Drones of a Ghostkeel. Each is used on the weapon that it's worth most against, out of the ones that haven't
+ * attacked yet, unless its rule says which attacks it's for. Once the defender is down to the last model that one
+ * of its rules protects, it uses the rule whenever that gives the model a better chance to survive the activation.
+ */
+export class Activation {
+	private readonly weapons: readonly ResolvedWeapon[];
+	private readonly limits: Record<Limited, number>;
+	/** What each weapon is the best one left for, by the group that its attacks are allocated to. */
+	private readonly plans = new Map<ResolvedWeapon, Set<Limited>[]>();
+	/** The chance that the last model of a group survives, by the group, worked out once it's needed. */
+	private readonly survival = new Map<number, Survival>();
+	private left: Record<Limited, number>;
+
+	constructor(weapons: readonly ResolvedWeapon[]) {
+		this.weapons = weapons;
+		const limits = { ...NOTHING };
+		for (const defence of weapons.flatMap(({ defences }) => defences)) {
+			for (const roll of Object.keys(defence.substitutes)) {
+				limits[roll as SubstitutedRoll] = 1;
+			}
+			for (const limited of [
+				"zeroUnsavedDamage",
+				"zeroFirstUnsavedDamage",
+			] as const) {
+				limits[limited] = Math.max(limits[limited], defence[limited]);
+			}
+		}
+		this.limits = limits;
+		this.left = { ...limits };
+
+		// The weapons are planned from the last one, so that the best of the later ones is known.
+		const best = new Map<string, number>();
+		for (const weapon of [...weapons].reverse()) {
+			const plan = weapon.defences.map((defence, group) => {
+				const uses = new Set<Limited>();
+				for (const [limited, gain] of getGains(defence)) {
+					const key = `${limited} ${group}`;
+					const later = best.get(key) ?? 0;
+					if (gain > 0 && gain >= later) uses.add(limited);
+					best.set(key, Math.max(later, gain));
+				}
+				return uses;
+			});
+			this.plans.set(weapon, plan);
+		}
+	}
+
+	/** Starts another activation, with everything available again. */
+	public reset(): void {
+		this.left = { ...this.limits };
+	}
+
+	/**
+	 * Returns the value of the die that replaces one of the attacker's rolls for the weapon, or 0 if it doesn't use
+	 * one on it.
+	 * @param group The group that the weapon's attacks are allocated to.
+	 */
+	public substitute(
+		weapon: ResolvedWeapon,
+		roll: Exclude<SubstitutedRoll, "save">,
+		group: number,
+	): number {
+		if (this.left[roll] === 0 || !this.isPlanned(weapon, roll, group)) {
+			return 0;
+		}
+		this.left[roll]--;
+		return weapon.defences[group]?.substitutes[roll]?.value ?? 0;
+	}
+
+	/** Whether the defender may still use a die that makes a save against this weapon succeed. */
+	public mayReplaceSave({ defences }: ResolvedWeapon): boolean {
+		return this.left.save > 0 && defences.some(canReplaceSave);
+	}
+
+	/**
+	 * Returns the value of the die that the defender uses for this save, or 0. It decides before the save is rolled.
+	 * @param group The group of the model that the attack is allocated to.
+	 */
+	public replaceSave(
+		weapon: ResolvedWeapon,
+		group: number,
+		unit: DefendingUnit,
+		remaining: Remaining,
+	): number {
+		const defence = weapon.defences[group];
+		if (
+			this.left.save === 0 ||
+			!defence ||
+			!canReplaceSave(defence) ||
+			!this.choose(weapon, "save", group, unit, remaining)
+		) {
+			return 0;
+		}
+		this.left.save--;
+		return defence.substitutes.save?.value ?? 0;
+	}
+
+	/** Whether anything is left that changes the damage of an attack after its saving throw. */
+	public mayChangeDamage(): boolean {
+		return (
+			this.left.damage > 0 ||
+			this.left.zeroUnsavedDamage > 0 ||
+			this.left.zeroFirstUnsavedDamage > 0
+		);
+	}
+
+	/**
+	 * Whether the defender changes the Damage of an attack whose saving throw failed to 0. It decides before the
+	 * damage is rolled.
+	 * @param group The group of the model that the attack is allocated to.
+	 */
+	public zeroUnsavedDamage(
+		weapon: ResolvedWeapon,
+		group: number,
+		unit: DefendingUnit,
+		remaining: Remaining,
+	): boolean {
+		const defence = weapon.defences[group];
+		if (!defence) return false;
+
+		// Some rules always change the first ones.
+		if (
+			this.left.zeroFirstUnsavedDamage > 0 &&
+			defence.zeroFirstUnsavedDamage > 0
+		) {
+			this.left.zeroFirstUnsavedDamage--;
+			return true;
+		}
+		if (
+			this.left.zeroUnsavedDamage === 0 ||
+			defence.zeroUnsavedDamage === 0 ||
+			!this.choose(weapon, "zeroUnsavedDamage", group, unit, remaining)
+		) {
+			return false;
+		}
+		this.left.zeroUnsavedDamage--;
+		return true;
+	}
+
+	/**
+	 * Whether the defender uses a rule now. For the last model that the rule protects, it does whenever that gives
+	 * the model a better chance to survive. Otherwise, or if that makes no difference, the rule is used on the weapon
+	 * that it's kept for.
+	 */
+	private choose(
+		weapon: ResolvedWeapon,
+		choice: Choice,
+		group: number,
+		unit: DefendingUnit,
+		remaining: Remaining,
+	): boolean {
+		if (countProtected(weapon, choice, unit) === 1) {
+			const gain = this.getSurvival(group, unit).getGain(
+				this.weapons.indexOf(weapon),
+				choice,
+				unit.getWoundsLeft(group),
+				this.left,
+				remaining,
+			);
+			if (Math.abs(gain) > TIE) return gain > 0;
+		}
+		return this.isPlanned(weapon, choice, group);
+	}
+
+	private getSurvival(group: number, unit: DefendingUnit): Survival {
+		let survival = this.survival.get(group);
+		if (!survival) {
+			survival = new Survival(
+				this.weapons,
+				group,
+				unit.getWounds(group),
+				this.limits,
+			);
+			this.survival.set(group, survival);
+		}
+		return survival;
+	}
+
+	private isPlanned(
+		weapon: ResolvedWeapon,
+		limited: Limited,
+		group: number,
+	): boolean {
+		return this.plans.get(weapon)?.[group]?.has(limited) ?? false;
+	}
+}
+
+/** How many models are left that the rule protects. */
+function countProtected(
+	{ defences }: ResolvedWeapon,
+	choice: Choice,
+	unit: DefendingUnit,
+): number {
+	let models = 0;
+	for (const [index, defence] of defences.entries()) {
+		if (protects(defence, choice)) models += unit.getModelsLeft(index);
+	}
+	return models;
+}
+
+/** What each use gains against a group, in the wounds that a model loses on average. */
+function getGains(defence: ResolvedDefence): [Limited, number][] {
+	return [
+		...Object.entries(defence.substitutes).map(
+			([roll, { gain }]): [Limited, number] => [roll as SubstitutedRoll, gain],
+		),
+		[
+			"zeroUnsavedDamage",
+			defence.zeroUnsavedDamage > 0 ? defence.unsavedDamage : 0,
+		],
+	];
+}

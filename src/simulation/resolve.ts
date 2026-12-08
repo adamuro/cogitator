@@ -1,5 +1,18 @@
-import { type Dice, averageDice, fixed, parseDice } from "./dice";
-import type { Effect, EffectType, Reroll } from "./effects";
+import {
+	type Dice,
+	averageDice,
+	fixed,
+	getTotals,
+	parseDice,
+	readD6,
+} from "./dice";
+import {
+	type Effect,
+	type EffectType,
+	type Reroll,
+	SUBSTITUTES,
+	type SubstitutedRoll,
+} from "./effects";
 import { countModels } from "./groups";
 import {
 	type Keyword,
@@ -30,6 +43,22 @@ export interface ResolvedDefence {
 	/** The roll needed to ignore a lost wound. 7 means it can't be ignored. */
 	feelNoPain: number;
 	mortalFeelNoPain: number;
+	/** The dice that can replace one roll of the activation, like a Miracle dice, by the roll. */
+	substitutes: Partial<Record<SubstitutedRoll, Substitute>>;
+	/** How many attacks of the activation the defender can change to Damage 0 once their saves fail. */
+	zeroUnsavedDamage: number;
+	/** How many of the first attacks of the activation whose saves fail get Damage 0. */
+	zeroFirstUnsavedDamage: number;
+	/** The wounds that a model loses on average to one attack whose save failed. */
+	unsavedDamage: number;
+}
+
+/** A die that replaces one roll, like a Miracle dice. */
+export interface Substitute {
+	/** The unmodified result that the roll counts as. */
+	value: number;
+	/** The wounds that it makes a difference of on average, which decides which weapon it's used for. */
+	gain: number;
 }
 
 export interface ResolvedWeapon {
@@ -75,14 +104,31 @@ export function resolveWeapon(
 	const { keywords, attackEffects, targetEffects } = context;
 	const { profile } = weapon;
 
-	const defences = target.groups.map((group) => resolveDefence(context, group));
-	const devastatingWounds = hasKeyword(keywords, "DEVASTATING WOUNDS");
 	const meltaDamage = situation.halfRange
 		? getKeywordValue(keywords, "MELTA").bonus
 		: 0;
 	const damage = addBonus(
 		parseDice(profile.damage),
 		sumValues(attackEffects, "damage") + meltaDamage,
+	);
+	const offence: Offence = {
+		hit:
+			profile.skill === undefined || hasKeyword(keywords, "TORRENT")
+				? null
+				: resolveHit(context, profile.skill),
+		sustainedHits: hasKeyword(keywords, "SUSTAINED HITS")
+			? getKeywordValue(keywords, "SUSTAINED HITS")
+			: null,
+		lethalHits: hasKeyword(keywords, "LETHAL HITS"),
+		devastatingWounds: hasKeyword(keywords, "DEVASTATING WOUNDS"),
+		damage,
+		rerollDamageUpTo: getDamageReroll(
+			damage,
+			getReroll(attackEffects, "rerollDamage"),
+		),
+	};
+	const defences = target.groups.map((group) =>
+		resolveDefence(context, group, offence),
 	);
 
 	return {
@@ -93,26 +139,25 @@ export function resolveWeapon(
 			sumValues([...attackEffects, ...targetEffects], "attacks"),
 		),
 		extraAttacks: getExtraAttacks(context),
-		hit:
-			profile.skill === undefined || hasKeyword(keywords, "TORRENT")
-				? null
-				: resolveHit(context, profile.skill),
-		sustainedHits: hasKeyword(keywords, "SUSTAINED HITS")
-			? getKeywordValue(keywords, "SUSTAINED HITS")
-			: null,
+		...offence,
 		lethalHits:
-			hasKeyword(keywords, "LETHAL HITS") &&
-			!(devastatingWounds && isWoundRollBetter(defences[0])),
-		devastatingWounds,
+			offence.lethalHits &&
+			!(offence.devastatingWounds && isWoundRollBetter(defences[0])),
 		precision: hasKeyword(keywords, "PRECISION"),
-		damage,
-		rerollDamageUpTo: getDamageReroll(
-			damage,
-			getReroll(attackEffects, "rerollDamage"),
-		),
 		defences,
 	};
 }
+
+/** What's known about a weapon's attacks before it's known which models they're allocated to. */
+type Offence = Pick<
+	ResolvedWeapon,
+	| "hit"
+	| "sustainedHits"
+	| "lethalHits"
+	| "devastatingWounds"
+	| "damage"
+	| "rerollDamageUpTo"
+>;
 
 function getContext(
 	weapon: AttackingWeapon,
@@ -251,7 +296,11 @@ function resolveWound(context: Context, toughness: number): Check {
 	});
 }
 
-function resolveDefence(context: Context, group: TargetGroup): ResolvedDefence {
+function resolveDefence(
+	context: Context,
+	group: TargetGroup,
+	offence: Offence,
+): ResolvedDefence {
 	const { weapon, situation, target, attackEffects } = context;
 	const own = getContext(weapon, situation, {
 		...target,
@@ -266,7 +315,7 @@ function resolveDefence(context: Context, group: TargetGroup): ResolvedDefence {
 	);
 	const feelNoPain = Math.min(NEVER, ...getValues(own, "feelNoPain"));
 
-	return {
+	const defence: Rolls = {
 		wound: resolveWound(context, toughness),
 		save: getCheck({
 			required: Math.min(save + ap, ...getValues(own, "invulnerable")),
@@ -282,6 +331,167 @@ function resolveDefence(context: Context, group: TargetGroup): ResolvedDefence {
 			...getValues(own, "mortalFeelNoPain"),
 		),
 	};
+	return {
+		...defence,
+		...weighAttack(offence, defence, group.wounds, {
+			hit: getBest(attackEffects, "substituteHit"),
+			wound: getBest(attackEffects, "substituteWound"),
+			damage: getBest(attackEffects, "substituteDamage"),
+			save: getBest(own, "substituteSave"),
+		}),
+		zeroUnsavedDamage: sumValues(own, "zeroUnsavedDamage"),
+		zeroFirstUnsavedDamage: sumValues(own, "zeroFirstUnsavedDamage"),
+	};
+}
+
+/** What one weapon rolls against one group of defending models. */
+type Rolls = Omit<
+	ResolvedDefence,
+	| "substitutes"
+	| "zeroUnsavedDamage"
+	| "zeroFirstUnsavedDamage"
+	| "unsavedDamage"
+>;
+
+/**
+ * Works out what an allocated attack is worth, and the dice that replace rolls, in the wounds that a model loses
+ * on average. That decides where each side uses them.
+ * @param values The value of the die that replaces each roll, or 0 if there's none.
+ */
+function weighAttack(
+	offence: Offence,
+	defence: Rolls,
+	wounds: number,
+	values: Record<SubstitutedRoll, number>,
+): Pick<ResolvedDefence, "substitutes" | "unsavedDamage"> {
+	const inflict = (damage: number) =>
+		Math.min(
+			wounds,
+			reduceDamage(damage, defence) * getSuffered(defence.feelNoPain),
+		);
+	const unsaved = averageDamage(offence, inflict);
+	const danger = (1 - getChances(defence.save).success) * unsaved;
+	const devastating = averageDamage(offence, (damage) =>
+		Math.min(wounds, damage * getSuffered(defence.mortalFeelNoPain)),
+	);
+	const criticalWound = offence.devastatingWounds ? devastating : danger;
+	const hit = getAverage(defence.wound, danger, criticalWound);
+	const criticalHit =
+		(offence.lethalHits ? danger : hit) +
+		(offence.sustainedHits ? averageDice(offence.sustainedHits) * hit : 0);
+
+	const { hit: hitCheck, damage } = offence;
+	const gains: Record<SubstitutedRoll, ((value: number) => number) | null> = {
+		hit: hitCheck && ((value) => getGain(hitCheck, value, hit, criticalHit)),
+		wound: (value) => getGain(defence.wound, value, danger, criticalWound),
+		// The die replaces one of the dice of the damage roll, which isn't re-rolled then.
+		damage:
+			damage.count > 0
+				? (value) =>
+						averageDamage(
+							{
+								damage: {
+									...damage,
+									count: damage.count - 1,
+									bonus: damage.bonus + readD6(value, damage.sides),
+								},
+								rerollDamageUpTo: 0,
+							},
+							inflict,
+						) - unsaved
+				: null,
+		save: (value) => getGain(defence.save, value, unsaved, unsaved),
+	};
+
+	const substitutes: ResolvedDefence["substitutes"] = {};
+	for (const roll of Object.values(SUBSTITUTES)) {
+		const value = values[roll];
+		const getGained = gains[roll];
+		if (value > 0 && getGained) {
+			substitutes[roll] = { value, gain: getGained(value) };
+		}
+	}
+	return { substitutes, unsavedDamage: unsaved };
+}
+
+/** The chance that a lost wound isn't ignored with Feel No Pain. */
+export function getSuffered(feelNoPain: number): number {
+	return feelNoPain > 6 ? 1 : (feelNoPain - 1) / 6;
+}
+
+/** The chance of each damage roll, after any re-roll. An attack never does less than 1 damage. */
+export function getDamageChances({
+	damage,
+	rerollDamageUpTo,
+}: Pick<Offence, "damage" | "rerollDamageUpTo">): Map<number, number> {
+	const totals = getTotals(damage);
+	const kept = new Map<number, number>();
+	for (const [total, chance] of totals)
+		addChance(kept, Math.max(1, total), chance);
+
+	const chances = new Map<number, number>();
+	for (const [total, chance] of totals) {
+		if (total > rerollDamageUpTo) {
+			addChance(chances, Math.max(1, total), chance);
+			continue;
+		}
+		for (const [again, chanceAgain] of kept) {
+			addChance(chances, again, chance * chanceAgain);
+		}
+	}
+	return chances;
+}
+
+function addChance(
+	chances: Map<number, number>,
+	value: number,
+	chance: number,
+) {
+	chances.set(value, (chances.get(value) ?? 0) + chance);
+}
+
+/** The average of something that depends on the damage roll, after any re-roll. */
+function averageDamage(
+	offence: Pick<Offence, "damage" | "rerollDamageUpTo">,
+	getValue: (damage: number) => number,
+): number {
+	let average = 0;
+	for (const [damage, chance] of getDamageChances(offence)) {
+		average += chance * getValue(damage);
+	}
+	return average;
+}
+
+/** The average worth of a roll, from what a success and a critical are worth. */
+function getAverage(check: Check, success: number, critical: number): number {
+	const chances = getChances(check);
+	return (
+		(chances.success - chances.critical) * success + chances.critical * critical
+	);
+}
+
+/** What replacing a roll with a die of this value gains on average. */
+function getGain(
+	check: Check,
+	value: number,
+	success: number,
+	critical: number,
+): number {
+	const replaced =
+		value >= check.critical ? critical : value >= check.minimum ? success : 0;
+	return replaced - getAverage(check, success, critical);
+}
+
+/** Damage after it's halved and reduced, which never takes it below 1. */
+export function reduceDamage(
+	damage: number,
+	{
+		halfDamage,
+		damageReduction,
+	}: Pick<Rolls, "halfDamage" | "damageReduction">,
+): number {
+	const halved = halfDamage ? damage / 2 : damage;
+	return Math.max(1, Math.ceil(halved - damageReduction));
 }
 
 export function getWoundRoll(strength: number, toughness: number): number {
@@ -363,6 +573,11 @@ function getValues(effects: Effect[], type: EffectType): number[] {
 			? effect.value
 			: [],
 	);
+}
+
+/** The highest value of an effect, or 0 if there's none. */
+function getBest(effects: Effect[], type: EffectType): number {
+	return Math.max(0, ...getValues(effects, type));
 }
 
 function sumValues(effects: Effect[], type: EffectType): number {

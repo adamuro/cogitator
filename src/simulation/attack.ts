@@ -1,5 +1,12 @@
-import { type Random, rollDice, rollDie } from "./dice";
-import type { Check, ResolvedDefence, ResolvedWeapon } from "./resolve";
+import type { Activation } from "./activation";
+import { type Random, readD6, rollDice, rollDie } from "./dice";
+import {
+	type Check,
+	type ResolvedDefence,
+	type ResolvedWeapon,
+	reduceDamage,
+} from "./resolve";
+import type { Remaining } from "./survival";
 import type { DefendingUnit } from "./unit";
 
 export interface AttackResult {
@@ -14,31 +21,58 @@ export interface AttackResult {
 	wasted: number;
 }
 
+/** What the attacks of one weapon did after they wounded. */
+type Damage = Pick<AttackResult, "unsaved" | "damage" | "wasted">;
+
 interface AttackTarget {
 	unit: DefendingUnit;
 	/** The group chosen by a weapon with Precision, or -1. */
 	pickedOut: number;
+	/** What either side can still use only a few times. */
+	activation: Activation;
 }
 
 /** Resolves every attack made with one weapon, in the order given by the core rules. */
 export function attackWith(
 	weapon: ResolvedWeapon,
 	unit: DefendingUnit,
+	activation: Activation,
 	random: Random,
 ): AttackResult {
+	const target = {
+		unit,
+		pickedOut: weapon.precision ? unit.getCharacter() : -1,
+		activation,
+	};
+	// The group that the attacks would go to decides whether the attacker uses its dice on this weapon.
+	const aimedAt = Math.max(0, unit.getNextGroup(target.pickedOut));
+
 	const attacks = rollAttacks(weapon, random);
-	const { hits, lethalHits } = rollHits(weapon, attacks, random);
+	const { hits, lethalHits } = rollHits(
+		weapon,
+		attacks,
+		weapon.hit ? activation.substitute(weapon, "hit", aimedAt) : 0,
+		random,
+	);
 
 	// Wounds are rolled even if the unit is already destroyed, so that the statistics of each weapon
 	// don't depend on the weapons before it.
 	const defence = weapon.defences[Math.max(0, unit.getToughestGroup())];
-	const { wounds, devastating } = rollWounds(weapon, hits, defence, random);
+	const { wounds, devastating } = rollWounds(
+		weapon,
+		hits,
+		defence,
+		hits > 0 ? activation.substitute(weapon, "wound", aimedAt) : 0,
+		random,
+	);
 
-	const target = {
-		unit,
-		pickedOut: weapon.precision ? unit.getCharacter() : -1,
-	};
-	const normal = inflictDamage(weapon, wounds + lethalHits, target, random);
+	const normal = inflictDamage(
+		weapon,
+		wounds + lethalHits,
+		devastating,
+		target,
+		random,
+	);
 	const mortal = inflictMortalWounds(weapon, devastating, target, random);
 
 	return {
@@ -60,13 +94,19 @@ function rollAttacks(weapon: ResolvedWeapon, random: Random): number {
 	return attacks;
 }
 
-function rollHits(weapon: ResolvedWeapon, attacks: number, random: Random) {
+/** @param substitute The value of a die that replaces the first roll, or 0. */
+function rollHits(
+	weapon: ResolvedWeapon,
+	attacks: number,
+	substitute: number,
+	random: Random,
+) {
 	if (!weapon.hit) return { hits: attacks, lethalHits: 0 };
 
 	let hits = 0;
 	let lethalHits = 0;
 	for (let i = 0; i < attacks; i++) {
-		const roll = rollCheck(weapon.hit, random);
+		const roll = (i === 0 && substitute) || rollCheck(weapon.hit, random);
 		if (roll < weapon.hit.minimum) continue;
 
 		const critical = roll >= weapon.hit.critical;
@@ -79,16 +119,18 @@ function rollHits(weapon: ResolvedWeapon, attacks: number, random: Random) {
 	return { hits, lethalHits };
 }
 
+/** @param substitute The value of a die that replaces the first roll, or 0. */
 function rollWounds(
 	weapon: ResolvedWeapon,
 	hits: number,
 	defence: ResolvedDefence | undefined,
+	substitute: number,
 	random: Random,
 ) {
 	let wounds = 0;
 	let devastating = 0;
 	for (let i = 0; i < hits && defence; i++) {
-		const roll = rollCheck(defence.wound, random);
+		const roll = (i === 0 && substitute) || rollCheck(defence.wound, random);
 		if (roll < defence.wound.minimum) continue;
 
 		if (weapon.devastatingWounds && roll >= defence.wound.critical) {
@@ -98,16 +140,41 @@ function rollWounds(
 	return { wounds, devastating };
 }
 
-/** The defender rolls all saves together and resolves them from the lowest to the highest. */
+/**
+ * The defender rolls all saves together, unless it has a die that it can use for one of them. It decides on that
+ * before each roll, so then it rolls them one at a time.
+ * @param mortals The Devastating Wounds that the weapon inflicts afterwards.
+ */
 function inflictDamage(
 	weapon: ResolvedWeapon,
 	wounds: number,
-	{ unit, pickedOut }: AttackTarget,
+	mortals: number,
+	target: AttackTarget,
 	random: Random,
-) {
+): Damage {
 	const result = { unsaved: 0, damage: 0, wasted: 0 };
+	if (wounds === 0) return result;
+
+	if (target.activation.mayReplaceSave(weapon)) {
+		saveInTurn(weapon, wounds, mortals, target, random, result);
+	} else {
+		saveTogether(weapon, wounds, mortals, target, random, result);
+	}
+	return result;
+}
+
+/** Rolls the saves at once and resolves them from the lowest to the highest. */
+function saveTogether(
+	weapon: ResolvedWeapon,
+	wounds: number,
+	mortals: number,
+	target: AttackTarget,
+	random: Random,
+	result: Damage,
+) {
+	const { unit, pickedOut, activation } = target;
 	const first = weapon.defences[unit.getNextGroup(pickedOut)];
-	if (!first) return result;
+	if (!first) return;
 
 	const saves = [0, 0, 0, 0, 0, 0, 0];
 	for (let i = 0; i < wounds; i++) {
@@ -115,29 +182,108 @@ function inflictDamage(
 		saves[roll] = (saves[roll] ?? 0) + 1;
 	}
 
+	const remaining = { saves: 0, failed: 0, mortals };
+	let resolved = 0;
 	for (let roll = 1; roll <= 6; roll++) {
 		for (let i = 0; i < (saves[roll] ?? 0); i++) {
 			const group = unit.getNextGroup(pickedOut);
 			const defence = weapon.defences[group];
 			// Once a save succeeds, so do the remaining ones, because they're at least as high.
-			if (!defence || roll >= defence.save.minimum) return result;
+			if (!defence || roll >= defence.save.minimum) return;
 
-			const damage = reduceDamage(rollDamage(weapon, random), defence);
-			const inflicted = rollFeelNoPain(damage, defence.feelNoPain, random);
-			const lost = unit.damage(group, inflicted);
-			result.unsaved++;
-			result.damage += lost;
-			result.wasted += inflicted - lost;
+			resolved++;
+			// The defender knows how many more saves failed when it decides what to do about this one.
+			if (activation.mayChangeDamage()) {
+				remaining.failed = Math.max(
+					0,
+					countBelow(saves, defence.save.minimum) - resolved,
+				);
+			}
+			sufferAttack(weapon, group, target, random, result, remaining);
 		}
 	}
-	return result;
+}
+
+/** How many of the rolls are below a number. */
+function countBelow(rolls: number[], value: number): number {
+	let count = 0;
+	for (let roll = 1; roll < value; roll++) count += rolls[roll] ?? 0;
+	return count;
+}
+
+/**
+ * Allocates each attack and rolls its save in turn, unless the defender uses a die for it. Once it can't, it rolls
+ * the remaining saves together.
+ */
+function saveInTurn(
+	weapon: ResolvedWeapon,
+	wounds: number,
+	mortals: number,
+	target: AttackTarget,
+	random: Random,
+	result: Damage,
+) {
+	const { unit, pickedOut, activation } = target;
+	const remaining = { saves: 0, failed: 0, mortals };
+	for (let i = 0; i < wounds; i++) {
+		if (!activation.mayReplaceSave(weapon)) {
+			saveTogether(weapon, wounds - i, mortals, target, random, result);
+			return;
+		}
+		const group = unit.getNextGroup(pickedOut);
+		const defence = weapon.defences[group];
+		if (!defence) return;
+
+		remaining.saves = wounds - i - 1;
+		const roll =
+			activation.replaceSave(weapon, group, unit, remaining) ||
+			rollCheck(defence.save, random);
+		if (roll < defence.save.minimum) {
+			sufferAttack(weapon, group, target, random, result, remaining);
+		}
+	}
+}
+
+/**
+ * Inflicts the damage of an attack whose save failed, unless the defender changes it to 0.
+ * @param remaining What is still to come of the weapon's attacks.
+ */
+function sufferAttack(
+	weapon: ResolvedWeapon,
+	group: number,
+	{ unit, activation }: AttackTarget,
+	random: Random,
+	result: Damage,
+	remaining: Remaining,
+) {
+	const defence = weapon.defences[group];
+	if (!defence) return;
+
+	result.unsaved++;
+	// Most fights have nothing that changes the damage of an attack once its save has failed.
+	const mayChangeDamage = activation.mayChangeDamage();
+	if (
+		mayChangeDamage &&
+		activation.zeroUnsavedDamage(weapon, group, unit, remaining)
+	) {
+		return;
+	}
+
+	const die = mayChangeDamage
+		? activation.substitute(weapon, "damage", group)
+		: 0;
+	const damage = reduceDamage(rollDamage(weapon, die, random), defence);
+	const inflicted = rollFeelNoPain(damage, defence.feelNoPain, random);
+	const lost = unit.damage(group, inflicted);
+	result.damage += lost;
+	result.wasted += inflicted - lost;
 }
 
 /** Each critical wound damages one model at most, and can't be saved or reduced. */
 function inflictMortalWounds(
 	weapon: ResolvedWeapon,
 	criticalWounds: number,
-	{ unit, pickedOut }: AttackTarget,
+	{ unit, pickedOut, activation }: AttackTarget,
 	random: Random,
 ) {
 	const result = { unsaved: 0, damage: 0, wasted: 0 };
@@ -146,7 +292,8 @@ function inflictMortalWounds(
 		const defence = weapon.defences[group];
 		if (!defence) return result;
 
-		const damage = rollDamage(weapon, random);
+		const die = activation.substitute(weapon, "damage", group);
+		const damage = rollDamage(weapon, die, random);
 		const inflicted = rollFeelNoPain(damage, defence.mortalFeelNoPain, random);
 		const lost = unit.damage(group, inflicted);
 		result.unsaved++;
@@ -162,15 +309,24 @@ function rollCheck(check: Check, random: Random): number {
 	return roll <= check.rerollUpTo ? rollDie(6, random) : roll;
 }
 
-function rollDamage(weapon: ResolvedWeapon, random: Random): number {
-	const roll = rollDice(weapon.damage, random);
-	const isRerolled = roll <= weapon.rerollDamageUpTo;
-	return Math.max(1, isRerolled ? rollDice(weapon.damage, random) : roll);
-}
+/** @param substitute The value of a die that replaces one of the dice, which isn't re-rolled then, or 0. */
+function rollDamage(
+	weapon: ResolvedWeapon,
+	substitute: number,
+	random: Random,
+): number {
+	const { damage } = weapon;
+	if (substitute) {
+		const rest = { ...damage, count: damage.count - 1 };
+		return Math.max(
+			1,
+			readD6(substitute, damage.sides) + rollDice(rest, random),
+		);
+	}
 
-function reduceDamage(damage: number, defence: ResolvedDefence): number {
-	const halved = defence.halfDamage ? damage / 2 : damage;
-	return Math.max(1, Math.ceil(halved - defence.damageReduction));
+	const roll = rollDice(damage, random);
+	const isRerolled = roll <= weapon.rerollDamageUpTo;
+	return Math.max(1, isRerolled ? rollDice(damage, random) : roll);
 }
 
 /** Returns the wounds that weren't ignored. */
