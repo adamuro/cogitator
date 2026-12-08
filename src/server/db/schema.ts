@@ -1,3 +1,4 @@
+import type { SharedFight } from "@/battle/share";
 import { index, pgTableCreator } from "drizzle-orm/pg-core";
 
 /**
@@ -92,4 +93,24 @@ export const verifications = createTable(
 			.$onUpdate(() => new Date()),
 	}),
 	(t) => [index("cogitator_verification_identifier_idx").on(t.identifier)],
+);
+
+/**
+ * The fights that players saved, described the way that links describe them, so that they get the latest rules when
+ * they're opened.
+ */
+export const fights = createTable(
+	"fight",
+	(d) => ({
+		id: d.uuid().primaryKey().defaultRandom(),
+		userId: d
+			.text()
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Who fights whom, such as "Intercessor Squad vs Boyz". */
+		name: d.text().notNull(),
+		fight: d.jsonb().$type<SharedFight>().notNull(),
+		createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
+	}),
+	(t) => [index("cogitator_fight_user_idx").on(t.userId, t.createdAt)],
 );

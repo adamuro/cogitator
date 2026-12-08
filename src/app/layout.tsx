@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 	twitter: { card: "summary_large_image" },
 };
 
-/** Marks the page before it's shown when a fight was saved, which the page then waits for. */
+/** Marks the page before it's shown when the app remembers a fight, which the page then waits for. */
 const SAVED_FIGHT_SCRIPT = `try{if(localStorage.getItem(${JSON.stringify(BATTLE_KEY)}))document.documentElement.dataset.saved=""}catch{}`;
 
 const mona = Mona_Sans({

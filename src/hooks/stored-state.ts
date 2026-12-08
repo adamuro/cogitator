@@ -1,4 +1,4 @@
-import { STORAGE_PREFIX } from "@/lib/storage";
+import { SAVED_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { useEffect, useState } from "react";
 
 /**
@@ -24,10 +24,24 @@ export function useStoredState<T>(key: string, initial: T) {
 	return [state, setStoredState] as const;
 }
 
-/** Forgets everything, for example after an old remembered fight crashed the app. */
+/**
+ * Forgets everything, for example after an old remembered fight crashed the app. The fights that the player saved are
+ * kept: they're only opened when the player chooses one, and the app checks them when it reads them.
+ */
 export function clearStoredState() {
 	for (const key of Object.keys(localStorage)) {
-		if (key.startsWith(STORAGE_PREFIX)) localStorage.removeItem(key);
+		if (key.startsWith(STORAGE_PREFIX) && key !== SAVED_KEY) {
+			localStorage.removeItem(key);
+		}
+	}
+}
+
+/** Forgets one value, such as one that the app no longer remembers. */
+export function forgetStoredState(key: string) {
+	try {
+		localStorage.removeItem(key);
+	} catch {
+		// Storage can be blocked, and then there's nothing to forget.
 	}
 }
 

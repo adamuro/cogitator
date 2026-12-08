@@ -124,7 +124,8 @@ function toJson(value: unknown): Json {
 	return JSON.parse(JSON.stringify(value));
 }
 
-function isSharedFight(value: unknown): value is SharedFight {
+/** Whether a value describes a fight, as far as the format goes: the datasheets in it may be gone. */
+export function isSharedFight(value: unknown): value is SharedFight {
 	const isPair = (pair: unknown, isValue: (item: unknown) => boolean) =>
 		Array.isArray(pair) &&
 		pair.length === 2 &&

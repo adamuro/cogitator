@@ -136,7 +136,8 @@ function isItemList(value: Json | undefined): value is Item[] {
 	);
 }
 
-function isEqual(a: Json | undefined, b: Json | undefined): boolean {
+/** Whether two values are the same as JSON, whatever the order of their keys. */
+export function isEqual(a: Json | undefined, b: Json | undefined): boolean {
 	if (a === b) return true;
 	if (Array.isArray(a) && Array.isArray(b)) {
 		return (

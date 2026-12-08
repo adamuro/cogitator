@@ -1,6 +1,6 @@
 "use client";
 
-import { ProviderIcon } from "@/components/provider-icon";
+import { SIGN_IN_FAILED, SignInButtons } from "@/components/sign-in-buttons";
 import { Button } from "@/components/ui/button";
 import {
 	Popover,
@@ -8,8 +8,8 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { authClient } from "@/lib/auth-client";
-import { PROVIDER_NAMES, type Provider } from "@/lib/sign-in";
-import { LoaderCircle, LogIn, LogOut } from "lucide-react";
+import type { Provider } from "@/lib/sign-in";
+import { LogIn, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 
 /** What went wrong, by the code that the app gets back when a service couldn't sign the player in. */
@@ -18,7 +18,6 @@ const PROBLEMS: Partial<Record<string, string>> = {
 		"This email already has an account. Sign in with the service you used before.",
 	email_not_found: "This account has no email address. Try another service.",
 };
-const FAILED = "Signing in didn't work. Try again.";
 /** The player chose not to sign in, so there's nothing to tell them. */
 const CANCELLED = "access_denied";
 
@@ -36,7 +35,6 @@ function Account({ providers }: AccountMenuProps) {
 	const { data: session, isPending } = authClient.useSession();
 	const [isOpen, setOpen] = useState(false);
 	const [problem, setProblem] = useState<string | null>(null);
-	const [signingIn, setSigningIn] = useState<Provider | null>(null);
 
 	// A service that couldn't sign the player in sends them back with what went wrong.
 	useEffect(() => {
@@ -47,36 +45,14 @@ function Account({ providers }: AccountMenuProps) {
 		url.searchParams.delete("error_description");
 		window.history.replaceState(null, "", url);
 		if (code === CANCELLED) return;
-		setProblem(PROBLEMS[code] ?? FAILED);
+		setProblem(PROBLEMS[code] ?? SIGN_IN_FAILED);
 		setOpen(true);
-	}, []);
-
-	// Going back from the service shows the page as it was left, while it was still signing in.
-	useEffect(() => {
-		const reset = (event: PageTransitionEvent) => {
-			if (event.persisted) setSigningIn(null);
-		};
-		window.addEventListener("pageshow", reset);
-		return () => window.removeEventListener("pageshow", reset);
 	}, []);
 
 	const toggle = (isOpened: boolean) => {
 		setOpen(isOpened);
 		if (!isOpened) setProblem(null);
 	};
-
-	async function signIn(provider: Provider) {
-		setSigningIn(provider);
-		setProblem(null);
-		const result = await authClient.signIn
-			.social({ provider, callbackURL: "/" })
-			.catch(() => null);
-		// Otherwise the browser is on its way to the service.
-		if (!result || result.error) {
-			setSigningIn(null);
-			setProblem(FAILED);
-		}
-	}
 
 	async function signOut() {
 		await authClient.signOut();
@@ -134,23 +110,7 @@ function Account({ providers }: AccountMenuProps) {
 						{problem}
 					</p>
 				)}
-				<div className="grid gap-2">
-					{providers.map((provider) => (
-						<Button
-							key={provider}
-							variant="outline"
-							disabled={signingIn !== null}
-							onClick={() => signIn(provider)}
-						>
-							{signingIn === provider ? (
-								<LoaderCircle className="animate-spin" />
-							) : (
-								<ProviderIcon provider={provider} />
-							)}
-							Continue with {PROVIDER_NAMES[provider]}
-						</Button>
-					))}
-				</div>
+				<SignInButtons providers={providers} onStart={() => setProblem(null)} />
 			</PopoverContent>
 		</Popover>
 	);

@@ -1,9 +1,16 @@
 "use client";
 
-import { NOTHING_ASIDE, goBack, openLink } from "@/battle/aside";
+import {
+	type Aside,
+	NOTHING_ASIDE,
+	goBack,
+	openLink,
+	openSaved,
+} from "@/battle/aside";
 import { type ColorSlots, assignColors } from "@/battle/colors";
 import { fitBattle } from "@/battle/refresh";
-import { openFight } from "@/battle/share";
+import { type SavedFight, findSavedFight } from "@/battle/saved";
+import { describeFight, openFight, rebuildFight } from "@/battle/share";
 import {
 	NO_SITUATION,
 	getAttackType,
@@ -20,10 +27,11 @@ import { Results } from "@/components/results";
 import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
 import { useCatalogue, useDatasheets, useStratagems } from "@/hooks/catalogue";
-import { useStoredState } from "@/hooks/stored-state";
+import { SavedFightsProvider, useSavedFights } from "@/hooks/saved-fights";
+import { forgetStoredState, useStoredState } from "@/hooks/stored-state";
 import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
-import { ASIDE_KEY, BATTLE_KEY, STORAGE_PREFIX } from "@/lib/storage";
+import { BATTLE_KEY, OLD_ASIDE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
 import { ArrowLeftRight, Undo2, X } from "lucide-react";
@@ -37,6 +45,7 @@ import {
 import { Attacker } from "./attacker";
 import { Defender } from "./defender";
 import { FoldedPanel } from "./folded-panel";
+import { SavedFightsMenu } from "./saved-fights";
 import { ShareButton } from "./share-button";
 import { UnitBrowser } from "./unit-browser";
 import { UnitHeader } from "./unit-header";
@@ -71,38 +80,73 @@ interface BattleSimulatorProps {
 }
 
 /**
- * The app, which shows the fight that the player saved, or the one that a link was shared with. The player's own
- * fight is then put aside, so that they can go back to it.
+ * The app, which shows the fight that the player left it with, or the one that a link was shared with. The player's
+ * own fight is then put aside, so that they can go back to it until they reload the page. A fight that they saved
+ * opens in place of their own.
  */
-export function BattleSimulator({ shared, providers }: BattleSimulatorProps) {
+export function BattleSimulator(props: BattleSimulatorProps) {
+	return (
+		<SavedFightsProvider canSignIn={props.providers.length > 0}>
+			<Simulator {...props} />
+		</SavedFightsProvider>
+	);
+}
+
+function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const [stored, setBattle] = useStoredState(BATTLE_KEY, EMPTY_BATTLE);
-	const [aside, setAside] = useStoredState(ASIDE_KEY, NOTHING_ASIDE);
+	// Only until the page is reloaded, so that the way back doesn't linger once the player has moved on.
+	const [aside, setAside] = useState<Aside>(NOTHING_ASIDE);
 	const datasheets = useDatasheets();
 	const stratagems = useStratagems();
-	// Once the saved fights have been read, so that they don't replace the shared one.
-	const [sharing, setSharing] = useSharedFight(
-		shared,
-		stored &&
-			aside &&
-			((opened: Battle) => {
-				setAside(openLink(stored, aside, opened));
-				setBattle(opened);
-			}),
-		datasheets,
-		stratagems,
-	);
-	const goBackToAside = () => {
-		const swapped = stored && aside && goBack(stored, aside);
-		if (!swapped) return;
-		setBattle(swapped[0]);
-		setAside(swapped[1]);
-	};
-	const isOpening = sharing === "opening";
 	const battle = useMemo(
 		() => fitBattle(stored ?? EMPTY_BATTLE, datasheets, stratagems),
 		[stored, datasheets, stratagems],
 	);
 	const { attacker, defender, attackType, situation } = battle;
+	const isComplete = Boolean(attacker && defender);
+	// Described the way that it's saved, which needs the catalogue.
+	const description = useMemo(
+		() =>
+			isComplete && datasheets.size > 0
+				? describeFight(battle, datasheets, stratagems)
+				: null,
+		[isComplete, battle, datasheets, stratagems],
+	);
+	const { fights: savedFights } = useSavedFights();
+	const savedFight = findSavedFight(savedFights, description);
+	// Once the fight that the player left the app with has been read, so that it doesn't replace the shared one.
+	const [sharing, setSharing] = useSharedFight(
+		shared,
+		stored &&
+			((opened: Battle) => {
+				setAside(openLink(stored, opened));
+				setBattle(opened);
+			}),
+		datasheets,
+		stratagems,
+	);
+	// Earlier versions remembered the fight that was put aside after the page was closed.
+	useEffect(() => forgetStoredState(OLD_ASIDE_KEY), []);
+	const openSavedFight = ({ fight }: SavedFight) => {
+		if (!stored) return false;
+		let opened: Battle;
+		try {
+			opened = rebuildFight(fight, datasheets, stratagems);
+		} catch {
+			// One of its datasheets is gone from the catalogue.
+			return false;
+		}
+		setAside(openSaved(stored, aside));
+		setBattle(opened);
+		return true;
+	};
+	const goBackToAside = () => {
+		const swapped = stored && goBack(stored, aside);
+		if (!swapped) return;
+		setBattle(swapped[0]);
+		setAside(swapped[1]);
+	};
+	const isOpening = sharing === "opening";
 	const { analysis, isFailed } = useAnalysis(battle);
 	const colors = useColors(attacker, attackType);
 	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, NOT_FOLDED);
@@ -138,7 +182,7 @@ export function BattleSimulator({ shared, providers }: BattleSimulatorProps) {
 		change({ stratagems: { ...battle.stratagems, [side]: used } });
 
 	return (
-		// The script in the layout marks a saved fight before the page is shown. The page then waits for the fight
+		// The script in the layout marks a remembered fight before the page is shown. The page then waits for the fight
 		// instead of flashing the first page, and without one it shows at once.
 		<div
 			className={cn(
@@ -148,20 +192,34 @@ export function BattleSimulator({ shared, providers }: BattleSimulatorProps) {
 		>
 			{/* Phones need the narrower edges to fit three buttons beside the logo. */}
 			<header className="top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b bg-background px-3 sm:px-5 lg:sticky">
-				{!isOpening && aside?.battle && (
-					<Button
-						variant="ghost"
-						size="sm"
-						title={getFightName(aside.battle)}
-						onClick={goBackToAside}
-						className="col-start-1 row-start-1 min-w-0 shrink justify-self-start"
-					>
-						<Undo2 />
-						{/* Phones only have room for the icons next to the logo. */}
-						<span className="truncate max-sm:sr-only">
-							{aside.isShared ? "Back to shared fight" : "Back to your fight"}
-						</span>
-					</Button>
+				{!isOpening && (
+					<div className="col-start-1 row-start-1 flex min-w-0 max-w-full justify-self-start">
+						<SavedFightsMenu
+							name={isComplete ? getFightName(battle) : null}
+							fight={description}
+							shown={savedFight}
+							canOpen={datasheets.size > 0}
+							providers={providers}
+							onOpen={openSavedFight}
+						/>
+						{aside.battle && (
+							<Button
+								variant="ghost"
+								size="sm"
+								title={getFightName(aside.battle)}
+								onClick={goBackToAside}
+								className="min-w-0 shrink"
+							>
+								<Undo2 />
+								{/* Phones only have room for the icons next to the logo. */}
+								<span className="truncate max-sm:sr-only">
+									{aside.isShared
+										? "Back to shared fight"
+										: "Back to your fight"}
+								</span>
+							</Button>
+						)}
+					</div>
 				)}
 				<h1 className="col-start-2 row-start-1 flex">
 					<Logo />
