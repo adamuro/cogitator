@@ -1,16 +1,28 @@
 "use client";
 
+import { LegalLinks } from "@/components/legal-links";
 import { SIGN_IN_FAILED, SignInButtons } from "@/components/sign-in-buttons";
 import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import {
 	Popover,
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
+import { TEXT_LINK } from "@/components/ui/text-link";
 import { authClient } from "@/lib/auth-client";
 import type { Provider } from "@/lib/sign-in";
-import { LogIn, LogOut } from "lucide-react";
-import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
+import { LoaderCircle, LogIn, LogOut } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 /** What went wrong, by the code that the app gets back when a service couldn't sign the player in. */
 const PROBLEMS: Partial<Record<string, string>> = {
@@ -20,6 +32,11 @@ const PROBLEMS: Partial<Record<string, string>> = {
 };
 /** The player chose not to sign in, so there's nothing to tell them. */
 const CANCELLED = "access_denied";
+
+/** Marks the address that a player comes back to when they signed in again to delete their account. */
+const DELETING = "delete-account";
+/** What the app gets back when the player signed in too long ago to delete their account. */
+const STALE = "SESSION_EXPIRED";
 
 interface AccountMenuProps {
 	providers: Provider[];
@@ -35,16 +52,22 @@ function Account({ providers }: AccountMenuProps) {
 	const { data: session, isPending } = authClient.useSession();
 	const [isOpen, setOpen] = useState(false);
 	const [problem, setProblem] = useState<string | null>(null);
+	const [isDeleteOpen, setDeleteOpen] = useState(false);
+	const trigger = useRef<HTMLButtonElement>(null);
 
-	// A service that couldn't sign the player in sends them back with what went wrong.
+	// A service that couldn't sign the player in sends them back with what went wrong. One that signed them in again
+	// so that they can delete their account sends them back to do it.
 	useEffect(() => {
 		const url = new URL(window.location.href);
 		const code = url.searchParams.get("error");
-		if (!code) return;
-		url.searchParams.delete("error");
-		url.searchParams.delete("error_description");
+		const isBackToDelete = url.searchParams.has(DELETING);
+		if (!code && !isBackToDelete) return;
+		for (const name of ["error", "error_description", DELETING]) {
+			url.searchParams.delete(name);
+		}
 		window.history.replaceState(null, "", url);
-		if (code === CANCELLED) return;
+		setDeleteOpen(isBackToDelete);
+		if (!code || code === CANCELLED) return;
 		setProblem(PROBLEMS[code] ?? SIGN_IN_FAILED);
 		setOpen(true);
 	}, []);
@@ -65,35 +88,68 @@ function Account({ providers }: AccountMenuProps) {
 	if (session) {
 		const { name, email, image } = session.user;
 		return (
-			<Popover open={isOpen} onOpenChange={toggle}>
-				<PopoverTrigger asChild>
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label="Account"
-						title={name || email}
-						// Alone next to the logo on phones, with room to be easier to tap.
-						className="max-md:size-10"
+			<>
+				<Popover open={isOpen} onOpenChange={toggle}>
+					<PopoverTrigger asChild>
+						<Button
+							ref={trigger}
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Account"
+							title={name || email}
+							// Alone next to the logo on phones, with room to be easier to tap.
+							className="max-md:size-10"
+						>
+							<Avatar key={image} name={name || email} image={image} />
+						</Button>
+					</PopoverTrigger>
+					<PopoverContent align="end" className="w-64 space-y-4">
+						<div className="min-w-0">
+							<p className="truncate font-medium">{name}</p>
+							<p className="truncate text-muted-foreground text-sm">{email}</p>
+						</div>
+						<Button
+							variant="outline"
+							size="sm"
+							className="w-full"
+							onClick={signOut}
+						>
+							<LogOut />
+							Sign out
+						</Button>
+						<div className="flex justify-between gap-x-4 text-muted-foreground text-xs">
+							<LegalLinks isNewTab />
+							<button
+								type="button"
+								onClick={() => {
+									setOpen(false);
+									setDeleteOpen(true);
+								}}
+								className={cn(TEXT_LINK, "cursor-pointer")}
+							>
+								Delete account
+							</button>
+						</div>
+					</PopoverContent>
+				</Popover>
+				<Dialog open={isDeleteOpen} onOpenChange={setDeleteOpen}>
+					<DialogContent
+						className="bg-popover sm:max-w-sm"
+						// The menu that it was opened from is gone, so the player goes on from the button that opens the menu.
+						onCloseAutoFocus={(event) => {
+							event.preventDefault();
+							trigger.current?.focus();
+						}}
 					>
-						<Avatar key={image} name={name || email} image={image} />
-					</Button>
-				</PopoverTrigger>
-				<PopoverContent align="end" className="w-64 space-y-4">
-					<div className="min-w-0">
-						<p className="truncate font-medium">{name}</p>
-						<p className="truncate text-muted-foreground text-sm">{email}</p>
-					</div>
-					<Button
-						variant="outline"
-						size="sm"
-						className="w-full"
-						onClick={signOut}
-					>
-						<LogOut />
-						Sign out
-					</Button>
-				</PopoverContent>
-			</Popover>
+						{/* Made again each time that the dialog opens, so that it starts over. */}
+						<DeleteAccount
+							email={email}
+							providers={providers}
+							onDeleted={() => setDeleteOpen(false)}
+						/>
+					</DialogContent>
+				</Dialog>
+			</>
 		);
 	}
 
@@ -113,9 +169,104 @@ function Account({ providers }: AccountMenuProps) {
 					</p>
 				)}
 				<SignInButtons providers={providers} onStart={() => setProblem(null)} />
+				<div className="flex justify-center text-muted-foreground text-xs">
+					<LegalLinks isNewTab />
+				</div>
 			</PopoverContent>
 		</Popover>
 	);
+}
+
+interface DeleteAccountProps {
+	email: string;
+	providers: Provider[];
+	onDeleted: () => void;
+}
+
+/**
+ * Asks the player whether to delete their account and the fights that it saved. A player who signed in more than a
+ * day ago signs in again first, and comes back to be asked again.
+ */
+function DeleteAccount({ email, providers, onDeleted }: DeleteAccountProps) {
+	const [isDeleting, setDeleting] = useState(false);
+	const [isFailed, setFailed] = useState(false);
+	/** The services to sign in with again, once it turns out that the player has to. */
+	const [again, setAgain] = useState<Provider[] | null>(null);
+
+	async function deleteAccount() {
+		setDeleting(true);
+		setFailed(false);
+		const problem = await authClient.deleteUser().then(
+			({ error }) => (error ? (error.code ?? "") : null),
+			() => "",
+		);
+		// The player is signed out with it, which takes the menu away.
+		if (problem === null) return onDeleted();
+		if (problem === STALE) setAgain(await getOwnProviders(providers));
+		else setFailed(true);
+		setDeleting(false);
+	}
+
+	if (again) {
+		return (
+			<>
+				<DialogHeader>
+					<DialogTitle>Sign in again</DialogTitle>
+					<DialogDescription>
+						To make sure that it's you, sign in again first. You'll come back
+						here to delete your account.
+					</DialogDescription>
+				</DialogHeader>
+				<SignInButtons
+					providers={again}
+					callbackURL={`/?${DELETING}`}
+					// Someone who signs in with another account by mistake isn't asked to delete that one.
+					newUserCallbackURL="/"
+				/>
+			</>
+		);
+	}
+
+	return (
+		<>
+			<DialogHeader>
+				<DialogTitle>Delete your account?</DialogTitle>
+				<DialogDescription>
+					{"Your account, "}
+					<span className="text-foreground [overflow-wrap:anywhere]">
+						{email}
+					</span>
+					, and the fights saved in it will be gone for good.
+				</DialogDescription>
+			</DialogHeader>
+			{isFailed && (
+				<p role="alert" className="text-muted-foreground text-sm">
+					Deleting your account didn't work. Try again.
+				</p>
+			)}
+			<DialogFooter>
+				<DialogClose asChild>
+					<Button variant="outline">Cancel</Button>
+				</DialogClose>
+				<Button disabled={isDeleting} onClick={deleteAccount}>
+					{isDeleting && <LoaderCircle className="animate-spin" />}
+					Delete account
+				</Button>
+			</DialogFooter>
+		</>
+	);
+}
+
+/** The services that the player's account signs in with, or all of them if the app can't find out. */
+async function getOwnProviders(providers: Provider[]): Promise<Provider[]> {
+	const accounts = await authClient.listAccounts().then(
+		({ data }) => data ?? [],
+		() => [],
+	);
+	const own = providers.filter((provider) =>
+		accounts.some(({ providerId }) => providerId === provider),
+	);
+	return own.length > 0 ? own : providers;
 }
 
 /** The picture that the service has of the player, or the first letter of their name if it has none or it's gone. */

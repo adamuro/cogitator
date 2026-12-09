@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 
 import { env } from "@/env";
+import { SIGNED_IN_DAYS } from "@/lib/sign-in";
 import { SITE_URL } from "@/lib/site";
 import { db } from "@/server/db";
 import { accounts, sessions, users, verifications } from "@/server/db/schema";
@@ -49,11 +50,15 @@ function createAuth() {
 		},
 		session: {
 			// Players come back now and then, so they stay signed in for a month after their last visit.
-			expiresIn: 30 * DAY,
+			expiresIn: SIGNED_IN_DAYS * DAY,
 			updateAge: DAY,
+			// Deleting the account takes a sign-in from the last day, so that whoever finds a browser left signed in can't.
+			freshAge: DAY,
 			// Most visits then only read the signed cookie, without asking the database.
 			cookieCache: { enabled: true, maxAge: 5 * 60 },
 		},
+		// The fights that the account saved go with it.
+		user: { deleteUser: { enabled: true } },
 		account: {
 			// The app only needs to know who signed in, but the tokens of the service are kept, so they're encrypted.
 			encryptOAuthTokens: true,

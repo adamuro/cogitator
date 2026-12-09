@@ -1,5 +1,7 @@
 "use client";
 
+import { LegalLinks } from "@/components/legal-links";
+import { TEXT_LINK } from "@/components/ui/text-link";
 import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
 
@@ -10,11 +12,11 @@ export function Footer({ className }: { className?: string }) {
 	return (
 		<footer
 			className={cn(
-				"flex flex-wrap justify-between gap-x-6 gap-y-1 border-t py-5 text-muted-foreground text-xs",
+				"flex flex-wrap gap-x-6 gap-y-1 border-t py-5 text-muted-foreground text-xs",
 				className,
 			)}
 		>
-			<p>Unofficial, and not endorsed by Games Workshop.</p>
+			<p className="mr-auto">Unofficial, and not endorsed by Games Workshop.</p>
 			{catalogue && (
 				<p>
 					{"Unit data from "}
@@ -22,13 +24,14 @@ export function Footer({ className }: { className?: string }) {
 						href="https://wahapedia.ru"
 						target="_blank"
 						rel="noreferrer"
-						className="underline underline-offset-2 hover:text-foreground"
+						className={TEXT_LINK}
 					>
 						Wahapedia
 					</a>
 					{`, ${new Date(catalogue.updated).toLocaleDateString("en-GB", { dateStyle: "long" })}`}
 				</p>
 			)}
+			<LegalLinks />
 		</footer>
 	);
 }
