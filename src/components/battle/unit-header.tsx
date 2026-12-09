@@ -9,7 +9,7 @@ import type {
 	BattleUnit,
 	Side,
 } from "@/battle/types";
-import { attachUnit, detachUnit, joinUnit } from "@/battle/unit";
+import { attachUnit, detachUnit, getUnitName, joinUnit } from "@/battle/unit";
 import { AddButton } from "@/components/ui/add-button";
 import { Button } from "@/components/ui/button";
 import { OptionMenu } from "@/components/ui/option-menu";
@@ -34,62 +34,102 @@ import { UnitPicker } from "./unit-picker";
 interface UnitHeaderProps {
 	side: Side;
 	unit: BattleUnit;
+	/** Whether the player folded the panel away. Smaller screens then show which unit it is in this line. */
+	isFolded: boolean;
+	/** The id of what folds away under it. */
+	details: string;
+	onFold: (isFolded: boolean) => void;
+}
+
+/**
+ * The side of the unit and its points, with the button that folds its panel away. On smaller screens the line stays,
+ * the same folded or not, and all of it folds and unfolds the panel.
+ */
+export function UnitHeader({
+	side,
+	unit,
+	isFolded,
+	details,
+	onFold,
+}: UnitHeaderProps) {
+	const points = getPoints(unit);
+	const label = side === "attacker" ? "Attacker" : "Defender";
+	const action = `${isFolded ? "Show" : "Hide"} the ${side}`;
+
+	return (
+		<header className="relative flex items-center justify-between gap-2 text-muted-foreground text-sm">
+			<h2 className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+				<SideIcon side={side} className="shrink-0" />
+				<span className="min-w-0 truncate">
+					{isFolded && <span className="sr-only">{label}: </span>}
+					{isFolded ? getUnitName(unit) : label}
+				</span>
+			</h2>
+			<div className="flex shrink-0 items-center gap-1">
+				{points !== null && `${points} points`}
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					aria-label={action}
+					title={action}
+					aria-expanded={!isFolded}
+					aria-controls={details}
+					onClick={() => onFold(!isFolded)}
+					className={cn(
+						// Bigger where the panels fold up into lines, since phones fold them most.
+						"-my-1.5 -mr-2 max-lg:-my-2.5 max-lg:-mr-3 max-lg:size-10",
+						// There, the whole line can be pressed, up to the edges of the panel.
+						"max-lg:after:-inset-x-5 max-lg:after:-top-5 max-lg:after:absolute",
+						isFolded ? "max-lg:after:-bottom-5" : "max-lg:after:-bottom-2",
+					)}
+				>
+					<ChevronUp
+						className={cn(
+							"transition-transform duration-300 motion-reduce:transition-none lg:hidden",
+							isFolded && "rotate-180",
+						)}
+					/>
+					{side === "attacker" ? (
+						<PanelLeftClose className="max-lg:hidden" />
+					) : (
+						<>
+							<PanelLeftClose className="wide:hidden max-lg:hidden" />
+							<PanelRightClose className="wide:block hidden" />
+						</>
+					)}
+				</Button>
+			</div>
+		</header>
+	);
+}
+
+interface UnitSetupProps {
+	side: Side;
+	unit: BattleUnit;
 	attackType: AttackType;
 	/** The stratagem that the unit is targeted with. */
 	stratagem: BattleStratagem | null;
 	onChange: (unit: BattleUnit) => void;
 	onChangeStratagem: (stratagem: BattleStratagem | null) => void;
-	/** Hides the panel of the unit. */
-	onFold: () => void;
 }
 
-/** Shows which unit was chosen, together with its characters, its stratagem and its dice. */
-export function UnitHeader({
+/** Which unit was chosen, together with its characters, its stratagem and its dice. */
+export function UnitSetup({
 	side,
 	unit,
 	attackType,
 	stratagem,
 	onChange,
 	onChangeStratagem,
-	onFold,
-}: UnitHeaderProps) {
+}: UnitSetupProps) {
 	const [main, ...attached] = unit.parts;
 	if (!main) return null;
 
-	const points = getPoints(unit);
 	const changeMain = (changes: Partial<BattlePart>) =>
 		onChange({ ...unit, parts: [{ ...main, ...changes }, ...attached] });
 
 	return (
-		<header className="space-y-2">
-			<div className="flex items-center justify-between text-muted-foreground text-sm">
-				<h2 className="flex items-center gap-2 font-medium text-foreground">
-					<SideIcon side={side} />
-					{side === "attacker" ? "Attacker" : "Defender"}
-				</h2>
-				<div className="flex items-center gap-1">
-					{points !== null && `${points} points`}
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={`Hide the ${side}`}
-						title={`Hide the ${side}`}
-						onClick={onFold}
-						// Bigger where the panels fold up into lines, since phones fold them most.
-						className="-my-1.5 -mr-2 max-lg:-my-2.5 max-lg:-mr-3 max-lg:size-10"
-					>
-						<ChevronUp className="lg:hidden" />
-						{side === "attacker" ? (
-							<PanelLeftClose className="max-lg:hidden" />
-						) : (
-							<>
-								<PanelLeftClose className="wide:hidden max-lg:hidden" />
-								<PanelRightClose className="wide:block hidden" />
-							</>
-						)}
-					</Button>
-				</div>
-			</div>
+		<div className="space-y-2">
 			{main.custom && (
 				<div className="font-medium">
 					<NameInput
@@ -149,7 +189,7 @@ export function UnitHeader({
 				attackType={attackType}
 				onChange={onChange}
 			/>
-		</header>
+		</div>
 	);
 }
 

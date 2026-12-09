@@ -127,7 +127,8 @@ function Plot({ chances, columns, label, describe, exactly }: PlotProps) {
 	};
 
 	return (
-		<figure aria-label={label} className="flex flex-1 flex-col">
+		// The dots stay over the line, but under the header that the chart scrolls under.
+		<figure aria-label={label} className="isolate flex flex-1 flex-col">
 			<div className="mt-3 flex flex-1">
 				<YAxis ticks={ticks} getBottom={getBottom} format={formatChance}>
 					<svg

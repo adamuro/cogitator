@@ -120,7 +120,8 @@ function PartSettings({
 	return (
 		<section>
 			{part && (
-				<h3 className="-mx-5 border-t bg-muted/60 px-5 py-2 font-medium text-sm">
+				// As big as the names of the weapons under it, and bolder, like the titles of the results.
+				<h3 className="-mx-5 border-t bg-muted/60 px-5 py-2 font-semibold">
 					{part.name}
 				</h3>
 			)}

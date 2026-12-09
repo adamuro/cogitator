@@ -27,6 +27,7 @@ import { Results } from "@/components/results";
 import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
 import { useCatalogue, useDatasheets, useStratagems } from "@/hooks/catalogue";
+import { useHideOnScrollDown } from "@/hooks/hide-on-scroll";
 import { SavedFightsProvider, useSavedFights } from "@/hooks/saved-fights";
 import { forgetStoredState, useStoredState } from "@/hooks/stored-state";
 import type { Provider } from "@/lib/sign-in";
@@ -44,12 +45,13 @@ import {
 } from "react";
 import { Attacker } from "./attacker";
 import { Defender } from "./defender";
+import { Fold } from "./fold";
 import { FoldedPanel } from "./folded-panel";
 import { MobileMenu } from "./mobile-menu";
 import { SavedFightsMenu } from "./saved-fights";
 import { ShareButton } from "./share-button";
 import { UnitBrowser } from "./unit-browser";
-import { UnitHeader } from "./unit-header";
+import { UnitHeader, UnitSetup } from "./unit-header";
 
 const FOLDED_KEY = `${STORAGE_PREFIX}folded`;
 
@@ -80,7 +82,20 @@ const SIDEBAR_WIDTH = "clamp(20rem,22vw,28rem)";
 const FOLDED_WIDTH = "3.5rem";
 
 const COLUMN = "wide:sticky wide:top-14 wide:h-[calc(100dvh-3.5rem)]";
-const PANEL = `${COLUMN} space-y-6 p-5 wide:overflow-y-auto`;
+const PANEL = `${COLUMN} p-5 wide:overflow-y-auto`;
+/** Smaller screens keep the line at the top of a folded panel, in the same place. */
+const FOLDED_PANEL = `${COLUMN} max-lg:p-5`;
+
+/** Takes the page back to the top, with the columns of the units, which scroll on their own on wide screens. */
+function scrollToTop() {
+	const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches
+		? "instant"
+		: "smooth";
+	window.scrollTo({ top: 0, behavior });
+	for (const column of document.querySelectorAll("[data-scrolls]")) {
+		column.scrollTo({ top: 0, behavior });
+	}
+}
 
 interface BattleSimulatorProps {
 	/** The code of the fight in the link that the player opened. */
@@ -162,8 +177,12 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, getFirstFolded);
 	const folded = storedFolded ?? NOT_FOLDED;
 	const isAllFolded = folded.attacker && folded.defender;
-	const fold = (side: keyof Folded, isFolded: boolean) =>
+	// Panels fold smoothly once the player folds one, but not when the page opens with them folded.
+	const [isFoldAnimated, setFoldAnimated] = useState(false);
+	const fold = (side: keyof Folded, isFolded: boolean) => {
+		setFoldAnimated(true);
 		setFolded({ ...folded, [side]: isFolded });
+	};
 
 	const change = (changes: Partial<Battle>) =>
 		setBattle({ ...battle, ...changes });
@@ -214,6 +233,9 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		onOpen: openSavedFight,
 	};
 
+	const header = useRef<HTMLElement>(null);
+	useHideOnScrollDown(header);
+
 	return (
 		// The script in the layout marks a remembered fight before the page is shown. The page then waits for the fight
 		// instead of flashing the first page, and without one it shows at once.
@@ -223,8 +245,15 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 				!stored && "in-data-saved:opacity-0",
 			)}
 		>
-			{/* Smaller screens only have room for the account next to the logo, so the rest is in a menu. */}
-			<header className="top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b bg-background px-2 md:px-5 lg:sticky">
+			{/*
+			 * Smaller screens only have room for the account next to the logo, so the rest is in a menu. Below 64rem, where
+			 * the units scroll with the page, the header slides away while the player scrolls down, and back when they
+			 * scroll up.
+			 */}
+			<header
+				ref={header}
+				className="max-lg:data-hidden:-translate-y-full sticky top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b bg-background px-2 transition-transform duration-200 motion-reduce:transition-none md:px-5"
+			>
 				{!isOpening && (
 					<>
 						<div className="col-start-1 row-start-1 justify-self-start md:hidden">
@@ -259,7 +288,14 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					</>
 				)}
 				<h1 className="col-start-2 row-start-1 flex">
-					<Logo />
+					<button
+						type="button"
+						title="Back to the top"
+						onClick={scrollToTop}
+						className="flex cursor-pointer rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+					>
+						<Logo />
+					</button>
 				</h1>
 				<div className="col-start-3 row-start-1 flex justify-self-end">
 					{!isOpening && isComplete && (
@@ -305,87 +341,118 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					}
 					className="wide:grid-cols-[var(--attacker)_minmax(0,1fr)_var(--defender)] transition-[grid-template-columns] duration-300 lg:grid lg:grid-cols-[var(--sidebar)_minmax(0,1fr)]"
 				>
-					<div className="wide:contents lg:sticky lg:top-14 lg:flex lg:h-[calc(100dvh-3.5rem)] lg:flex-col lg:overflow-y-auto lg:border-r">
+					<div
+						data-scrolls
+						className="wide:contents lg:sticky lg:top-14 lg:flex lg:h-[calc(100dvh-3.5rem)] lg:flex-col lg:overflow-y-auto lg:border-r"
+					>
 						<section
+							data-scrolls
 							className={cn(
-								folded.attacker ? COLUMN : PANEL,
+								folded.attacker ? FOLDED_PANEL : PANEL,
 								isAllFolded && "lg:flex-1",
 								"wide:border-r",
 							)}
 						>
-							{folded.attacker ? (
+							{folded.attacker && (
 								<FoldedPanel
 									side="attacker"
 									unit={attacker}
 									isNarrow={isAllFolded}
 									onUnfold={() => fold("attacker", false)}
 								/>
-							) : (
-								<>
-									<UnitHeader
-										side="attacker"
-										unit={attacker}
-										attackType={attackType}
-										stratagem={battle.stratagems.attacker}
-										onChange={changeAttacker}
-										onChangeStratagem={(used) =>
-											changeStratagem("attacker", used)
-										}
-										onFold={() => fold("attacker", true)}
-									/>
-									<Attacker
-										unit={attacker}
-										attackType={attackType}
-										situation={situation}
-										stratagem={battle.stratagems.attacker}
-										colors={colors}
-										onChange={changeAttacker}
-										onChangeType={(type) => change({ attackType: type })}
-										onChangeSituation={(changed) =>
-											change({ situation: changed })
-										}
-									/>
-								</>
 							)}
+							<div className={cn(folded.attacker && "lg:hidden")}>
+								<UnitHeader
+									side="attacker"
+									unit={attacker}
+									isFolded={folded.attacker}
+									details="attacker-details"
+									onFold={(isFolded) => fold("attacker", isFolded)}
+								/>
+								<Fold
+									id="attacker-details"
+									isFolded={folded.attacker}
+									isAnimated={isFoldAnimated}
+								>
+									<div className="space-y-6 pt-2">
+										<UnitSetup
+											side="attacker"
+											unit={attacker}
+											attackType={attackType}
+											stratagem={battle.stratagems.attacker}
+											onChange={changeAttacker}
+											onChangeStratagem={(used) =>
+												changeStratagem("attacker", used)
+											}
+										/>
+										<Attacker
+											unit={attacker}
+											attackType={attackType}
+											situation={situation}
+											stratagem={battle.stratagems.attacker}
+											colors={colors}
+											onChange={changeAttacker}
+											onChangeType={(type) => change({ attackType: type })}
+											onChangeSituation={(changed) =>
+												change({ situation: changed })
+											}
+										/>
+									</div>
+								</Fold>
+							</div>
 						</section>
 						<section
+							data-scrolls
 							className={cn(
-								folded.defender ? COLUMN : PANEL,
+								folded.defender ? FOLDED_PANEL : PANEL,
 								isAllFolded && "lg:flex-1",
 								"wide:order-last border-t wide:border-t-0 wide:border-l",
 							)}
 						>
-							{folded.defender ? (
+							{folded.defender && (
 								<FoldedPanel
 									side="defender"
 									unit={defender}
 									isNarrow={isAllFolded}
 									onUnfold={() => fold("defender", false)}
 								/>
-							) : (
-								<>
-									<UnitHeader
-										side="defender"
-										unit={defender}
-										attackType={attackType}
-										stratagem={battle.stratagems.defender}
-										onChange={changeDefender}
-										onChangeStratagem={(used) =>
-											changeStratagem("defender", used)
-										}
-										onFold={() => fold("defender", true)}
-									/>
-									<Defender
-										unit={defender}
-										attackType={attackType}
-										situation={situation}
-										onChange={changeDefender}
-										onChangeSituation={(changed) =>
-											change({ situation: changed })
-										}
-									/>
-								</>
 							)}
+							<div className={cn(folded.defender && "lg:hidden")}>
+								<UnitHeader
+									side="defender"
+									unit={defender}
+									isFolded={folded.defender}
+									details="defender-details"
+									onFold={(isFolded) => fold("defender", isFolded)}
+								/>
+								<Fold
+									id="defender-details"
+									isFolded={folded.defender}
+									isAnimated={isFoldAnimated}
+								>
+									<div className="space-y-6 pt-2">
+										<UnitSetup
+											side="defender"
+											unit={defender}
+											attackType={attackType}
+											stratagem={battle.stratagems.defender}
+											onChange={changeDefender}
+											onChangeStratagem={(used) =>
+												changeStratagem("defender", used)
+											}
+										/>
+										<Defender
+											unit={defender}
+											attackType={attackType}
+											situation={situation}
+											onChange={changeDefender}
+											onChangeSituation={(changed) =>
+												change({ situation: changed })
+											}
+										/>
+									</div>
+								</Fold>
+							</div>
 						</section>
 					</div>
 					<section className="flex flex-col lg:min-h-[calc(100dvh-3.5rem)]">

@@ -1,7 +1,7 @@
 import type { BattleUnit, Side } from "@/battle/types";
 import { getUnitName } from "@/battle/unit";
 import { cn } from "@/lib/utils";
-import { ChevronDown, PanelLeftOpen, PanelRightOpen } from "lucide-react";
+import { PanelLeftOpen, PanelRightOpen } from "lucide-react";
 import { SideIcon } from "./unit-header";
 
 interface FoldedPanelProps {
@@ -12,7 +12,10 @@ interface FoldedPanelProps {
 	onUnfold: () => void;
 }
 
-/** What's left of the panel of a unit that the player has folded away. */
+/**
+ * What's left of the panel of a unit that the player has folded away, on larger screens. Smaller ones keep the line at
+ * the top of the panel instead.
+ */
 export function FoldedPanel({
 	side,
 	unit,
@@ -28,17 +31,16 @@ export function FoldedPanel({
 			aria-label={`Show the ${side}`}
 			title={`Show the ${side}`}
 			className={cn(
-				"flex size-full items-center gap-3 px-5 py-4 text-left text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+				"hidden size-full items-center gap-3 px-5 py-4 text-left text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:flex",
 				"wide:flex-col wide:px-0 wide:py-5",
 				isNarrow && "lg:flex-col lg:px-0 lg:py-5",
 			)}
 		>
-			{/* Larger screens open the panel from the side, and smaller ones down from the line. */}
 			{isAttacker ? (
-				<PanelLeftOpen className="hidden size-4 shrink-0 lg:block" />
+				<PanelLeftOpen className="size-4 shrink-0" />
 			) : (
 				<>
-					<PanelLeftOpen className="hidden wide:hidden size-4 shrink-0 lg:block" />
+					<PanelLeftOpen className="wide:hidden size-4 shrink-0" />
 					<PanelRightOpen className="wide:block hidden size-4 shrink-0" />
 				</>
 			)}
@@ -52,7 +54,6 @@ export function FoldedPanel({
 			>
 				{getUnitName(unit)}
 			</span>
-			<ChevronDown className="ml-auto size-4 shrink-0 lg:hidden" />
 		</button>
 	);
 }
