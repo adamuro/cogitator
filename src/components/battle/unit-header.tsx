@@ -1,5 +1,15 @@
 "use client";
 
+import {
+	ChevronsUpDown,
+	ChevronUp,
+	PanelLeftClose,
+	PanelRightClose,
+	Shield,
+	Swords,
+	Tag,
+	X,
+} from "lucide-react";
 import { formatKeyword } from "@/battle/describe";
 import { UNIT_KEYWORDS } from "@/battle/modifiers";
 import { getPoints } from "@/battle/points";
@@ -17,16 +27,6 @@ import { NameInput } from "@/components/ui/value-input";
 import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
-import {
-	ChevronUp,
-	ChevronsUpDown,
-	PanelLeftClose,
-	PanelRightClose,
-	Shield,
-	Swords,
-	Tag,
-	X,
-} from "lucide-react";
 import { DiceMenu } from "./dice-menu";
 import { StratagemMenu } from "./stratagems";
 import { UnitPicker } from "./unit-picker";
@@ -57,7 +57,7 @@ export function UnitHeader({
 	const action = `${isFolded ? "Show" : "Hide"} the ${side}`;
 
 	return (
-		<header className="relative flex items-center justify-between gap-2 text-muted-foreground text-sm">
+		<header className="relative flex items-center justify-between gap-2 text-sm text-muted-foreground">
 			<h2 className="flex min-w-0 items-center gap-2 font-medium text-foreground">
 				<SideIcon side={side} className="shrink-0" />
 				<span className="min-w-0 truncate">
@@ -79,7 +79,7 @@ export function UnitHeader({
 						// Bigger where the panels fold up into lines, since phones fold them most.
 						"-my-1.5 -mr-2 max-lg:-my-2.5 max-lg:-mr-3 max-lg:size-10",
 						// There, the whole line can be pressed, up to the edges of the panel.
-						"max-lg:after:-inset-x-5 max-lg:after:-top-5 max-lg:after:absolute",
+						"max-lg:after:absolute max-lg:after:-inset-x-5 max-lg:after:-top-5",
 						isFolded ? "max-lg:after:-bottom-5" : "max-lg:after:-bottom-2",
 					)}
 				>
@@ -93,8 +93,8 @@ export function UnitHeader({
 						<PanelLeftClose className="max-lg:hidden" />
 					) : (
 						<>
-							<PanelLeftClose className="wide:hidden max-lg:hidden" />
-							<PanelRightClose className="wide:block hidden" />
+							<PanelLeftClose className="max-lg:hidden wide:hidden" />
+							<PanelRightClose className="hidden wide:block" />
 						</>
 					)}
 				</Button>
@@ -146,7 +146,7 @@ export function UnitSetup({
 			>
 				<button
 					type="button"
-					className="flex w-full items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5 text-left font-medium leading-tight outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+					className="flex w-full items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 				>
 					{main.custom ? "Choose another unit" : main.name}
 					<ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
@@ -155,7 +155,7 @@ export function UnitSetup({
 			{attached.map((part) => (
 				<div
 					key={part.id}
-					className="flex items-center justify-between gap-2 rounded-lg bg-muted py-1 pr-1 pl-3 font-medium leading-tight"
+					className="flex items-center justify-between gap-2 rounded-lg bg-muted py-1 pr-1 pl-3 leading-tight font-medium"
 				>
 					{part.name}
 					<Button

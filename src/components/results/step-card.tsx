@@ -1,17 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import {
-	NEGLIGIBLE_CHANCE,
 	formatChance,
 	formatMeasure,
 	formatNumber,
 	formatResult,
+	NEGLIGIBLE_CHANCE,
 } from "@/battle/outcome";
 import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
 import { countModels } from "@/simulation/groups";
-import { STEPS, type SimulationResult, type Step } from "@/simulation/types";
-import { useState } from "react";
+import { type SimulationResult, STEPS, type Step } from "@/simulation/types";
 import { Card } from "./card";
 import { DistributionChart } from "./distribution-chart";
 import { type Figure, Figures, getSpread } from "./figures";
@@ -108,17 +108,17 @@ export function StepCard({ result, weapons }: StepCardProps) {
 							type="button"
 							aria-pressed={each === step}
 							onClick={() => setStep(each)}
-							className="group flex flex-col items-start justify-start rounded-lg bg-muted px-3 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected"
+							className="group flex flex-col items-start justify-start rounded-lg bg-muted px-3 py-2 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected"
 						>
-							<span className="block text-muted-foreground text-xs group-aria-pressed:text-selected-foreground">
+							<span className="block text-xs text-muted-foreground group-aria-pressed:text-selected-foreground">
 								{STEP_LABELS[each]}
 							</span>
-							<span className="block font-semibold text-xl leading-tight">
+							<span className="block text-xl leading-tight font-semibold">
 								{formatNumber(source[each].mean)}
 							</span>
 							<span
 								className={cn(
-									"block whitespace-nowrap text-muted-foreground text-xs group-aria-pressed:text-selected-foreground",
+									"block text-xs whitespace-nowrap text-muted-foreground group-aria-pressed:text-selected-foreground",
 									!previous && "invisible",
 								)}
 							>

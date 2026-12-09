@@ -1,10 +1,10 @@
 "use client";
 
+import { type CSSProperties, useState } from "react";
 import { formatChance, formatNumber, formatRange } from "@/battle/outcome";
 import { type TooltipRow, useTitledTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { type CSSProperties, useState } from "react";
-import { XAxis, YAxis, getTicks } from "./axis";
+import { getTicks, XAxis, YAxis } from "./axis";
 import { Card } from "./card";
 import { Legend, type LegendItem } from "./legend";
 import { type NumberRow, NumberTable } from "./number-table";
@@ -154,7 +154,7 @@ function Plot({
 					</svg>
 					{hasEndLabel && endValue !== undefined && (
 						<span
-							className="-translate-x-1/2 absolute pb-2 font-medium text-sm leading-none"
+							className="absolute -translate-x-1/2 pb-2 text-sm leading-none font-medium"
 							style={{
 								left: `${((last + 0.5) / numbers.length) * 100}%`,
 								bottom: getBottom(endValue),
@@ -178,7 +178,7 @@ function Plot({
 									<span
 										key={id}
 										className={cn(
-											"-translate-x-1/2 absolute left-1/2 size-2 translate-y-1/2 rounded-full ring-2 ring-card transition-[bottom,scale] duration-300 group-hover:scale-125",
+											"absolute left-1/2 size-2 -translate-x-1/2 translate-y-1/2 rounded-full ring-2 ring-card transition-[bottom,scale] duration-300 group-hover:scale-125",
 											!hasDots && "opacity-0 group-hover:opacity-100",
 										)}
 										style={{

@@ -1,8 +1,8 @@
+import type { Metadata } from "next";
+import Link from "next/link";
 import { ContactEmail, LegalPage, LegalSection } from "@/components/legal-page";
 import { TEXT_LINK } from "@/components/ui/text-link";
 import { SITE_OWNER } from "@/lib/site";
-import type { Metadata } from "next";
-import Link from "next/link";
 
 export const metadata: Metadata = {
 	title: "Terms of use – Cogitator",

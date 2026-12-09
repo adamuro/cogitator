@@ -1,9 +1,9 @@
 import {
-	NEGLIGIBLE_CHANCE,
-	type Outcome,
 	formatMeasure,
 	formatResult,
 	getChanceOfAtLeast,
+	NEGLIGIBLE_CHANCE,
+	type Outcome,
 } from "@/battle/outcome";
 import { type Line, LineChart } from "./line-chart";
 import type { WeaponSummary } from "./weapons";

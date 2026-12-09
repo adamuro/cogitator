@@ -1,9 +1,9 @@
+import { useEffect, useRef, useState } from "react";
 import { getFight } from "@/battle/simulation";
 import type { Battle } from "@/battle/types";
 import type { Repeats } from "@/simulation/repeats";
 import type { Fight, SimulationResult } from "@/simulation/types";
 import type { AnalysisRequest, AnalysisResponse } from "@/simulation/worker";
-import { useEffect, useRef, useState } from "react";
 
 export interface BattleAnalysis {
 	/** What was simulated. The player may have changed something since then. */

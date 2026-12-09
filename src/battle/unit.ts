@@ -1,8 +1,8 @@
 import type { Amount, Unit } from "@/catalogue/types";
 import {
 	type Effect,
-	type SubstituteEffect,
 	isSubstitute,
+	type SubstituteEffect,
 } from "@/simulation/effects";
 import { isSimulated, parseKeyword } from "@/simulation/keywords";
 import type { AttackType, WeaponProfile } from "@/simulation/types";

@@ -1,6 +1,6 @@
 import type { Condition, Effect } from "@/simulation/effects";
 import type { Ability } from "../types";
-import { CONDITIONS, EFFECTS, SUBJECTS, readPhrases } from "./phrases";
+import { CONDITIONS, EFFECTS, readPhrases, SUBJECTS } from "./phrases";
 import type { Row } from "./tables";
 import { normaliseName, toPlainText } from "./text";
 

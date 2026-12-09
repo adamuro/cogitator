@@ -1,9 +1,9 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
 import { LegalLinks } from "@/components/legal-links";
 import { Logo } from "@/components/logo";
 import { TEXT_LINK } from "@/components/ui/text-link";
 import { SITE_CONTACT } from "@/lib/site";
-import Link from "next/link";
-import type { ReactNode } from "react";
 
 interface LegalPageProps {
 	title: string;
@@ -27,8 +27,8 @@ export function LegalPage({ title, updated, children }: LegalPageProps) {
 					<Logo />
 				</Link>
 			</header>
-			<main className="mx-auto max-w-2xl text-pretty px-5 pt-10 pb-16 text-muted-foreground leading-relaxed">
-				<h1 className="font-bold text-4xl text-foreground [font-stretch:115%]">
+			<main className="mx-auto max-w-2xl px-5 pt-10 pb-16 leading-relaxed text-pretty text-muted-foreground">
+				<h1 className="text-4xl font-bold text-foreground [font-stretch:115%]">
 					{title}
 				</h1>
 				<p className="mt-2 text-sm">
@@ -42,7 +42,7 @@ export function LegalPage({ title, updated, children }: LegalPageProps) {
 				</p>
 				{children}
 			</main>
-			<footer className="mx-auto flex max-w-2xl flex-wrap gap-x-6 gap-y-1 border-t px-5 py-5 text-muted-foreground text-xs">
+			<footer className="mx-auto flex max-w-2xl flex-wrap gap-x-6 gap-y-1 border-t px-5 py-5 text-xs text-muted-foreground">
 				<p className="mr-auto">
 					Unofficial, and not endorsed by Games Workshop.
 				</p>
@@ -61,7 +61,7 @@ export function LegalSection({
 }) {
 	return (
 		<section className="mt-10 space-y-3">
-			<h2 className="font-semibold text-foreground text-xl">{title}</h2>
+			<h2 className="text-xl font-semibold text-foreground">{title}</h2>
 			{children}
 		</section>
 	);

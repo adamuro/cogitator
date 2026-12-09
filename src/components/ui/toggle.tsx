@@ -1,5 +1,5 @@
-import { cn } from "@/lib/utils";
 import type { ComponentProps } from "react";
+import { cn } from "@/lib/utils";
 
 /** A button that stays pressed. */
 export function Toggle({
@@ -12,7 +12,7 @@ export function Toggle({
 			type="button"
 			aria-pressed={pressed}
 			className={cn(
-				"min-h-8 rounded-md bg-muted px-2.5 py-1 text-left text-sm leading-tight outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected aria-pressed:text-selected-foreground",
+				"min-h-8 rounded-md bg-muted px-2.5 py-1 text-left text-sm leading-tight transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected aria-pressed:text-selected-foreground",
 				className,
 			)}
 			{...props}
@@ -45,7 +45,7 @@ export function Choice<T extends string | number>({
 					type="button"
 					aria-pressed={option.value === value}
 					onClick={() => onChange(option.value)}
-					className="min-h-7 flex-1 rounded-md px-2 py-1 text-muted-foreground text-sm leading-tight outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground"
+					className="min-h-7 flex-1 rounded-md px-2 py-1 text-sm leading-tight text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground"
 				>
 					{option.label}
 				</button>

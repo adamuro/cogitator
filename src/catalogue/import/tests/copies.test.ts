@@ -1,5 +1,5 @@
-import type { Unit } from "@/catalogue/types";
 import { expect, test } from "@jest/globals";
+import type { Unit } from "@/catalogue/types";
 import { mergeCopies } from "../copies";
 
 function createUnit(

@@ -1,7 +1,7 @@
+import { PanelLeftOpen, PanelRightOpen } from "lucide-react";
 import type { BattleUnit, Side } from "@/battle/types";
 import { getUnitName } from "@/battle/unit";
 import { cn } from "@/lib/utils";
-import { PanelLeftOpen, PanelRightOpen } from "lucide-react";
 import { SideIcon } from "./unit-header";
 
 interface FoldedPanelProps {
@@ -31,7 +31,7 @@ export function FoldedPanel({
 			aria-label={`Show the ${side}`}
 			title={`Show the ${side}`}
 			className={cn(
-				"hidden size-full items-center gap-3 px-5 py-4 text-left text-muted-foreground outline-none transition-colors hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:flex",
+				"hidden size-full items-center gap-3 px-5 py-4 text-left text-muted-foreground transition-colors outline-none hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:flex",
 				"wide:flex-col wide:px-0 wide:py-5",
 				isNarrow && "lg:flex-col lg:px-0 lg:py-5",
 			)}
@@ -40,8 +40,8 @@ export function FoldedPanel({
 				<PanelLeftOpen className="size-4 shrink-0" />
 			) : (
 				<>
-					<PanelLeftOpen className="wide:hidden size-4 shrink-0" />
-					<PanelRightOpen className="wide:block hidden size-4 shrink-0" />
+					<PanelLeftOpen className="size-4 shrink-0 wide:hidden" />
+					<PanelRightOpen className="hidden size-4 shrink-0 wide:block" />
 				</>
 			)}
 			<SideIcon side={side} className="shrink-0" />

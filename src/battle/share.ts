@@ -1,5 +1,5 @@
 import type { Stratagem, Unit } from "@/catalogue/types";
-import { type Json, diff, patch } from "@/lib/patch";
+import { diff, type Json, patch } from "@/lib/patch";
 import { NO_SITUATION } from "./simulation";
 import type { Battle, BattleStratagem, BattleUnit } from "./types";
 import { attachUnit } from "./unit";

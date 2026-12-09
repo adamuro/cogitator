@@ -1,5 +1,16 @@
 "use client";
 
+import {
+	Dice1,
+	Dice2,
+	Dice3,
+	Dice4,
+	Dice5,
+	Dice6,
+	Dices,
+	X,
+} from "lucide-react";
+import { Fragment, useRef, useState } from "react";
 import { getAttackingWeapons } from "@/battle/simulation";
 import type { BattleUnit, Side } from "@/battle/types";
 import { getDice, getSubstitute, setSubstitute } from "@/battle/unit";
@@ -14,17 +25,6 @@ import { cn } from "@/lib/utils";
 import { isDice, parseDice } from "@/simulation/dice";
 import type { SubstituteEffect, SubstituteType } from "@/simulation/effects";
 import type { AttackType } from "@/simulation/types";
-import {
-	Dice1,
-	Dice2,
-	Dice3,
-	Dice4,
-	Dice5,
-	Dice6,
-	Dices,
-	X,
-} from "lucide-react";
-import { Fragment, useRef, useState } from "react";
 
 const FACES = [Dice1, Dice2, Dice3, Dice4, Dice5, Dice6];
 

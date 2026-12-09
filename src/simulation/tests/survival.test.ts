@@ -4,7 +4,7 @@ import { resolveWeapon } from "../resolve";
 import { simulate } from "../simulate";
 import { type Resources, Survival } from "../survival";
 import type { Target } from "../types";
-import { SITUATION, createTarget, createWeapon } from "./fixtures";
+import { createTarget, createWeapon, SITUATION } from "./fixtures";
 
 /* The expected chances are worked out by hand, like in the simulation tests. */
 

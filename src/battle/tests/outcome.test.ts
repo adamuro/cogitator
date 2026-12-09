@@ -1,11 +1,11 @@
+import { expect, test } from "@jest/globals";
 import { simulate } from "@/simulation/simulate";
 import {
-	SITUATION,
 	createTarget,
 	createWeapon,
+	SITUATION,
 } from "@/simulation/tests/fixtures";
 import type { TargetGroup } from "@/simulation/types";
-import { expect, test } from "@jest/globals";
 import {
 	formatChance,
 	getChanceOfAtLeast,

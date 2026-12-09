@@ -1,5 +1,6 @@
 "use client";
 
+import { type ReactNode, useState } from "react";
 import type { BattleUnit } from "@/battle/types";
 import {
 	Dialog,
@@ -7,7 +8,6 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
-import { type ReactNode, useState } from "react";
 import { UnitBrowser } from "./unit-browser";
 
 interface UnitPickerProps {

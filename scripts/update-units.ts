@@ -5,7 +5,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { buildCatalogue } from "@/catalogue/import";
-import { TABLES, type Tables, parseTable } from "@/catalogue/import/tables";
+import { parseTable, TABLES, type Tables } from "@/catalogue/import/tables";
 
 const EXPORT_URL = "https://wahapedia.ru/wh40k11ed";
 const OUTPUT_FILE = "public/units.json";

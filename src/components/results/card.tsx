@@ -1,5 +1,5 @@
-import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 interface CardProps {
 	title: string;
@@ -22,7 +22,7 @@ export function Card({ title, action, wide, isOutdated, children }: CardProps) {
 			)}
 		>
 			<div className="mb-3 flex min-h-8 items-center justify-between gap-4">
-				<h3 className="font-semibold leading-tight">{title}</h3>
+				<h3 className="leading-tight font-semibold">{title}</h3>
 				{action}
 			</div>
 			{children}

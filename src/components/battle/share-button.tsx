@@ -1,11 +1,11 @@
 "use client";
 
+import { Check, Share2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { shareFight } from "@/battle/share";
 import type { Battle } from "@/battle/types";
 import type { Stratagem, Unit } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
-import { Check, Share2 } from "lucide-react";
-import { useEffect, useState } from "react";
 
 interface ShareButtonProps {
 	battle: Battle;

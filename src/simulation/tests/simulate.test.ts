@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import type { Effect } from "../effects";
 import { getRuns, simulate } from "../simulate";
-import { SITUATION, createTarget, createWeapon, fight } from "./fixtures";
+import { createTarget, createWeapon, fight, SITUATION } from "./fixtures";
 
 /* The expected numbers are worked out by hand from the chance of each roll. */
 

@@ -1,4 +1,4 @@
-import { SITUATIONS, SITUATION_HINTS } from "@/battle/describe";
+import { SITUATION_HINTS, SITUATIONS } from "@/battle/describe";
 import { Toggle } from "@/components/ui/toggle";
 import type { Situation } from "@/simulation/types";
 

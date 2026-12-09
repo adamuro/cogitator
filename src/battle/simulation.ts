@@ -1,14 +1,13 @@
 import type { Effect } from "@/simulation/effects";
 import {
-	type KeywordName,
 	hasAbility,
+	type KeywordName,
 	parseKeyword,
 } from "@/simulation/keywords";
 import { simulate } from "@/simulation/simulate";
 import type {
-	Attack,
-	AttackType,
 	AttackingWeapon,
+	AttackType,
 	Fight,
 	Situation,
 	Target,

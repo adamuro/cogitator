@@ -20,10 +20,10 @@ export function fitBattle(
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
 ): Battle {
-	const fit = (unit: BattleUnit | null) =>
+	const fitUnit = (unit: BattleUnit | null) =>
 		unit && fitModels(refreshUnit(unit, datasheets));
-	const attacker = fit(battle.attacker);
-	const defender = fit(battle.defender);
+	const attacker = fitUnit(battle.attacker);
+	const defender = fitUnit(battle.defender);
 
 	const saved: Partial<Record<Side, unknown>> | undefined = battle.stratagems;
 	const fitStratagem = (side: Side, unit: BattleUnit | null) => {

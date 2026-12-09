@@ -1,8 +1,8 @@
+import type { Metadata } from "next";
 import { describeResult, getMatchup } from "@/battle/preview";
 import { BattleSimulator } from "@/components/battle";
 import { getFightPreview } from "@/server/fight-preview";
 import { getProviders } from "@/server/sign-in";
-import type { Metadata } from "next";
 
 interface SharedFightProps {
 	params: Promise<{ code: string }>;

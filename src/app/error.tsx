@@ -12,7 +12,7 @@ export default function ErrorPage() {
 
 	return (
 		<main className="space-y-6 px-4 pt-[20vh] text-center">
-			<h1 className="font-bold text-3xl [font-stretch:115%]">
+			<h1 className="text-3xl font-bold [font-stretch:115%]">
 				The Cogitator has failed
 			</h1>
 			<p className="text-muted-foreground">

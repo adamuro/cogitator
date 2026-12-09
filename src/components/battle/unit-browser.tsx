@@ -1,5 +1,7 @@
 "use client";
 
+import { Pencil, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import type { BattleUnit } from "@/battle/types";
 import { createCustomUnit, createUnit } from "@/battle/unit";
 import {
@@ -19,8 +21,6 @@ import {
 } from "@/components/ui/command";
 import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
-import { Pencil, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
 
 /** How many matches from other armies are shown. */
 const MAX_OTHERS = 100;
@@ -132,11 +132,11 @@ function Choices({ query, army, onOpenArmy, onSelect }: ChoicesProps) {
 					<CommandItem
 						key={name}
 						onSelect={() => onOpenArmy(name)}
-						className="mb-2 break-inside-avoid justify-between gap-4 rounded-lg bg-muted px-4 py-4 font-medium text-base"
+						className="mb-2 break-inside-avoid justify-between gap-4 rounded-lg bg-muted px-4 py-4 text-base font-medium"
 					>
 						{name}
 						{/* The name wraps on phones, but not the count. */}
-						<span className="shrink-0 font-normal text-muted-foreground text-sm">
+						<span className="shrink-0 text-sm font-normal text-muted-foreground">
 							{size} units
 						</span>
 					</CommandItem>
@@ -168,7 +168,7 @@ function Choices({ query, army, onOpenArmy, onSelect }: ChoicesProps) {
 					/>
 				))}
 				{group.units.length > limit && (
-					<p className="px-2 py-1.5 text-muted-foreground text-sm">
+					<p className="px-2 py-1.5 text-sm text-muted-foreground">
 						…and {group.units.length - limit} more. Type more to find them.
 					</p>
 				)}
@@ -194,7 +194,7 @@ function UnitItem({ unit, withBook, onSelect }: UnitItemProps) {
 			<span>
 				{unit.name}
 				{withBook && (
-					<span className="block text-muted-foreground text-xs">
+					<span className="block text-xs text-muted-foreground">
 						{unit.faction}
 					</span>
 				)}

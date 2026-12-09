@@ -1,16 +1,20 @@
 "use client";
 
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { httpBatchStreamLink, loggerLink } from "@trpc/client";
-import { createTRPCReact } from "@trpc/react-query";
+import {
+	createTRPCClient,
+	httpBatchStreamLink,
+	loggerLink,
+} from "@trpc/client";
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
+import { createTRPCContext } from "@trpc/tanstack-react-query";
 import { useState } from "react";
 import SuperJSON from "superjson";
 
 import type { AppRouter } from "@/server/api/root";
 import { createQueryClient } from "./query-client";
 
-let clientQueryClientSingleton: QueryClient | undefined = undefined;
+let clientQueryClientSingleton: QueryClient | undefined;
 const getQueryClient = () => {
 	if (typeof window === "undefined") {
 		// Server: always make a new query client
@@ -22,7 +26,8 @@ const getQueryClient = () => {
 	return clientQueryClientSingleton;
 };
 
-export const api = createTRPCReact<AppRouter>();
+/** `useTRPC()` gives the query and mutation options of each procedure, for the hooks of TanStack Query. */
+export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
 
 /**
  * Inference helper for inputs.
@@ -42,7 +47,7 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
 	const queryClient = getQueryClient();
 
 	const [trpcClient] = useState(() =>
-		api.createClient({
+		createTRPCClient<AppRouter>({
 			links: [
 				loggerLink({
 					enabled: (op) =>
@@ -64,9 +69,9 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
 
 	return (
 		<QueryClientProvider client={queryClient}>
-			<api.Provider client={trpcClient} queryClient={queryClient}>
+			<TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
 				{props.children}
-			</api.Provider>
+			</TRPCProvider>
 		</QueryClientProvider>
 	);
 }

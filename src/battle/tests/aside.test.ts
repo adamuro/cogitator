@@ -1,8 +1,8 @@
 import { describe, expect, test } from "@jest/globals";
 import {
 	type Aside,
-	NOTHING_ASIDE,
 	goBack,
+	NOTHING_ASIDE,
 	openLink,
 	openSaved,
 } from "../aside";

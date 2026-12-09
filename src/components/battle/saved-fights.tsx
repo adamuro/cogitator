@@ -1,5 +1,15 @@
 "use client";
 
+import {
+	Bookmark,
+	BookmarkCheck,
+	BookmarkPlus,
+	Check,
+	LoaderCircle,
+	Pencil,
+	Trash2,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { SavedFight } from "@/battle/saved";
 import type { SharedFight } from "@/battle/share";
 import { SignInButtons } from "@/components/sign-in-buttons";
@@ -17,16 +27,6 @@ import {
 } from "@/lib/saved-fights";
 import type { Provider } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
-import {
-	Bookmark,
-	BookmarkCheck,
-	BookmarkPlus,
-	Check,
-	LoaderCircle,
-	Pencil,
-	Trash2,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
 /** Why the fight wasn't saved or opened. */
 type Notice = "full" | "failed" | "broken";
@@ -121,7 +121,10 @@ export function SavedFights({
 	function stopRenaming({
 		isKept,
 		isKeyboard,
-	}: { isKept: boolean; isKeyboard: boolean }) {
+	}: {
+		isKept: boolean;
+		isKeyboard: boolean;
+	}) {
 		if (!renaming || !isRenaming.current) return;
 		isRenaming.current = false;
 		const { id, name } = renaming;
@@ -199,7 +202,7 @@ export function SavedFights({
 						</div>
 					) : (
 						notice && (
-							<p role="alert" className="text-muted-foreground text-sm">
+							<p role="alert" className="text-sm text-muted-foreground">
 								{getNotice(notice, place)}
 							</p>
 						)
@@ -207,7 +210,7 @@ export function SavedFights({
 				</div>
 			)}
 			{place && (
-				<div className="flex items-baseline justify-between px-3 pt-3 pb-1 text-muted-foreground text-xs">
+				<div className="flex items-baseline justify-between px-3 pt-3 pb-1 text-xs text-muted-foreground">
 					<span>
 						{place === "account" ? "In your account" : "In this browser"}
 					</span>
@@ -219,7 +222,7 @@ export function SavedFights({
 				</div>
 			)}
 			{fights === undefined ? (
-				<p className="p-3 text-muted-foreground text-sm">
+				<p className="p-3 text-sm text-muted-foreground">
 					{isFailed ? (
 						"Your fights couldn't be loaded."
 					) : (
@@ -227,7 +230,7 @@ export function SavedFights({
 					)}
 				</p>
 			) : fights.length === 0 ? (
-				<p className="px-3 pb-3 text-muted-foreground text-sm">
+				<p className="px-3 pb-3 text-sm text-muted-foreground">
 					Fights you save show up here.
 				</p>
 			) : (
@@ -286,7 +289,7 @@ export function SavedFights({
 											<span className="block truncate text-sm">
 												{saved.name}
 											</span>
-											<span className="block text-muted-foreground text-xs">
+											<span className="block text-xs text-muted-foreground">
 												{formatDate(saved.createdAt)}
 											</span>
 										</button>

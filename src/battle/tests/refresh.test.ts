@@ -1,5 +1,5 @@
-import type { Ability, Stratagem, Unit } from "@/catalogue/types";
 import { describe, expect, it } from "@jest/globals";
+import type { Ability, Stratagem, Unit } from "@/catalogue/types";
 import { fitBattle, refreshUnit } from "../refresh";
 import { NO_SITUATION } from "../simulation";
 import type { Battle, BattleUnit } from "../types";

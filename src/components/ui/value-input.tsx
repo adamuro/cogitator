@@ -1,7 +1,7 @@
 "use client";
 
-import { cn } from "@/lib/utils";
 import { type ComponentProps, useState } from "react";
+import { cn } from "@/lib/utils";
 
 interface ValueInputProps<T>
 	extends Omit<ComponentProps<"input">, "value" | "onChange"> {
@@ -39,7 +39,7 @@ export function ValueInput<T>({
 				if (parsed !== null) onChange(parsed);
 			}}
 			className={cn(
-				"h-8 w-11 rounded-md bg-transparent text-center font-semibold text-base outline-none transition-colors hover:bg-accent focus:bg-accent focus:ring-2 focus:ring-ring aria-invalid:ring-2 aria-invalid:ring-primary",
+				"h-8 w-11 rounded-md bg-transparent text-center text-base font-semibold transition-colors outline-none hover:bg-accent focus:bg-accent focus:ring-2 focus:ring-ring aria-invalid:ring-2 aria-invalid:ring-primary",
 				className,
 			)}
 		/>
@@ -57,7 +57,7 @@ export function NameInput(props: NameInputProps) {
 		<ValueInput
 			{...props}
 			parse={(text) => text.trim() || null}
-			className="-ml-1.5 field-sizing-content h-auto w-auto min-w-24 max-w-[calc(100%+0.375rem)] px-1.5 py-1 text-left text-[length:inherit]"
+			className="-ml-1.5 field-sizing-content h-auto w-auto max-w-[calc(100%+0.375rem)] min-w-24 px-1.5 py-1 text-left text-[length:inherit]"
 		/>
 	);
 }
@@ -73,7 +73,7 @@ export function Stat<T>({ short, ...props }: StatProps<T>) {
 		<div className="relative flex-1 rounded-md bg-muted text-center">
 			<span
 				aria-hidden
-				className="pointer-events-none absolute inset-x-0 top-1.5 text-muted-foreground text-xs leading-none"
+				className="pointer-events-none absolute inset-x-0 top-1.5 text-xs leading-none text-muted-foreground"
 			>
 				{short}
 			</span>

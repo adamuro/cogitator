@@ -1,10 +1,10 @@
+import type { ReactNode } from "react";
 import { describeEffect } from "@/battle/describe";
 import type { ModifierGroup } from "@/battle/modifiers";
 import { hasEffect } from "@/battle/unit";
 import { OptionMenu } from "@/components/ui/option-menu";
 import type { Effect } from "@/simulation/effects";
 import { isSimulated, parseKeyword } from "@/simulation/keywords";
-import type { ReactNode } from "react";
 
 interface ModifierMenuProps {
 	groups: ModifierGroup[];

@@ -2,7 +2,7 @@ import { averageDice, isDice, parseDice } from "@/simulation/dice";
 import { getWoundRoll } from "@/simulation/resolve";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
 import type { ModelProfile, Weapon } from "../types";
-import { SWAP, getAdditions, getLimit, parseOptions } from "./options";
+import { getAdditions, getLimit, parseOptions, SWAP } from "./options";
 import type { Row } from "./tables";
 import { capitalise, findNames, normaliseName, toPlainText } from "./text";
 
@@ -101,16 +101,16 @@ function importProfile(row: Row): WeaponProfile | null {
 	const { A: attacks = "", D: damage = "" } = row;
 	if (!isDice(attacks) || !isDice(damage)) return null;
 
-	const skill = Number.parseInt(row.BS_WS ?? "");
-	const range = Number.parseInt(row.range ?? "");
+	const skill = Number.parseInt(row.BS_WS ?? "", 10);
+	const range = Number.parseInt(row.range ?? "", 10);
 	return {
 		...(range && { range }),
 		attacks,
 		// Some weapons that hit automatically have a 7 here.
 		...(skill <= 6 && { skill }),
 		// Weapons without a Strength count as Strength 1.
-		strength: Number.parseInt(row.S ?? "") || 1,
-		ap: Math.abs(Number.parseInt(row.AP ?? "") || 0),
+		strength: Number.parseInt(row.S ?? "", 10) || 1,
+		ap: Math.abs(Number.parseInt(row.AP ?? "", 10) || 0),
 		damage,
 		keywords: toPlainText(row.description ?? "")
 			.toUpperCase()
@@ -133,7 +133,7 @@ function parseLoadouts(html: string, models: ModelProfile[]): Loadout[] {
 			owner,
 			models.map(({ name }) => name),
 		);
-		const count = Number.parseInt(owner);
+		const count = Number.parseInt(owner, 10);
 
 		return {
 			shares: models.map((model) => {
@@ -143,7 +143,7 @@ function parseLoadouts(html: string, models: ModelProfile[]): Loadout[] {
 			items: equipment.split(/[;,] ?/).map((item) => ({
 				// Some loadouts mention a profile too, such as "Kannon - Shell".
 				name: item.split(" - ")[0] ?? item,
-				count: Number.parseInt(item) || 1,
+				count: Number.parseInt(item, 10) || 1,
 			})),
 		};
 	});

@@ -1,5 +1,5 @@
-import type { Provider } from "@/lib/sign-in";
 import type { SVGProps } from "react";
+import type { Provider } from "@/lib/sign-in";
 
 type ProviderIconProps = { provider: Provider } & SVGProps<SVGSVGElement>;
 

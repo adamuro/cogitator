@@ -1,14 +1,14 @@
-import { simulate } from "@/simulation/simulate";
 import { describe, expect, it } from "@jest/globals";
-import { type Outcome, getOutcomes } from "../outcome";
+import { simulate } from "@/simulation/simulate";
+import { getOutcomes, type Outcome } from "../outcome";
 import { getPointsLost } from "../points";
 import {
-	type FightPreview,
 	describeResult,
+	type FightPreview,
 	getMatchup,
 	previewFight,
 } from "../preview";
-import { NO_SITUATION, getFight } from "../simulation";
+import { getFight, NO_SITUATION } from "../simulation";
 import { NO_STRATAGEMS } from "../stratagems";
 import type { Battle } from "../types";
 import { attachUnit, createCustomUnit, createUnit } from "../unit";

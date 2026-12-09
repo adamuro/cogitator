@@ -1,12 +1,12 @@
-import { MIN_RUNS, getRuns, simulate } from "@/simulation/simulate";
+import { getRuns, MIN_RUNS, simulate } from "@/simulation/simulate";
 import type { AttackType } from "@/simulation/types";
 import { ATTACK_TYPES } from "./describe";
 import {
-	type Outcome,
 	formatChance,
 	formatNumber,
 	formatResult,
 	getOutcomes,
+	type Outcome,
 } from "./outcome";
 import { getPoints, getPointsLost } from "./points";
 import { getFight } from "./simulation";

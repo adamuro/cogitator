@@ -1,5 +1,5 @@
-import type { Effect } from "@/simulation/effects";
 import { expect, it } from "@jest/globals";
+import type { Effect } from "@/simulation/effects";
 import { describeEffect } from "../describe";
 
 it.each<[string, Effect]>([

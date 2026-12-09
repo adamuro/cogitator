@@ -31,13 +31,13 @@ Without the file, players can still create custom units.
 
 ## Where things are
 
-| Folder | Contents |
-| --- | --- |
-| `src/simulation` | The rules of an activation. This runs in a web worker. |
-| `src/catalogue` | The units of the game: the search, and the import of the Wahapedia tables. |
-| `src/battle` | The two units as the player has set them up, and what the simulation needs to know about them. |
-| `src/components/battle` | The page, and the panels of the two units. |
-| `src/components/results` | The charts and tables. |
+| Folder                   | Contents                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `src/simulation`         | The rules of an activation. This runs in a web worker.                                         |
+| `src/catalogue`          | The units of the game: the search, and the import of the Wahapedia tables.                     |
+| `src/battle`             | The two units as the player has set them up, and what the simulation needs to know about them. |
+| `src/components/battle`  | The page, and the panels of the two units.                                                     |
+| `src/components/results` | The charts and tables.                                                                         |
 
 ## How the rules are read
 

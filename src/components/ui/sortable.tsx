@@ -1,18 +1,17 @@
 "use client";
 
-import { cn } from "@/lib/utils";
 import {
+	closestCenter,
 	DndContext,
 	KeyboardSensor,
 	MouseSensor,
 	TouchSensor,
-	closestCenter,
 	useSensor,
 	useSensors,
 } from "@dnd-kit/core";
 import {
-	SortableContext,
 	arrayMove,
+	SortableContext,
 	sortableKeyboardCoordinates,
 	useSortable,
 	verticalListSortingStrategy,
@@ -20,6 +19,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 interface SortableListProps<T> {
 	items: T[];
@@ -102,7 +102,7 @@ export function SortableItem({
 					{...listeners}
 					aria-label={`Move ${name}`}
 					title={hint}
-					className="absolute inset-y-0 left-0 flex w-5 cursor-grab touch-none items-center justify-center text-muted-foreground opacity-40 outline-none hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset group-hover/item:opacity-100"
+					className="absolute inset-y-0 left-0 flex w-5 cursor-grab touch-none items-center justify-center text-muted-foreground opacity-40 outline-none group-hover/item:opacity-100 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 				>
 					<GripVertical className="size-4" />
 				</button>

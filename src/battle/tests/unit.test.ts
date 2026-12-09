@@ -1,5 +1,5 @@
-import type { Effect } from "@/simulation/effects";
 import { describe, expect, it } from "@jest/globals";
+import type { Effect } from "@/simulation/effects";
 import type { BattleUnit } from "../types";
 import {
 	attachUnit,

@@ -1,5 +1,5 @@
-import type { SharedFight } from "@/battle/share";
 import { index, pgTableCreator } from "drizzle-orm/pg-core";
+import type { SharedFight } from "@/battle/share";
 
 /**
  * Every table starts with "cogitator_", so that the database can be shared with other projects.

@@ -1,20 +1,28 @@
 "use client";
 
+import { ArrowLeftRight, Undo2, X } from "lucide-react";
+import {
+	type CSSProperties,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	type Aside,
-	NOTHING_ASIDE,
 	goBack,
+	NOTHING_ASIDE,
 	openLink,
 	openSaved,
 } from "@/battle/aside";
-import { type ColorSlots, assignColors } from "@/battle/colors";
+import { assignColors, type ColorSlots } from "@/battle/colors";
 import { fitBattle } from "@/battle/refresh";
-import { type SavedFight, findSavedFight } from "@/battle/saved";
+import { findSavedFight, type SavedFight } from "@/battle/saved";
 import { describeFight, openFight, rebuildFight } from "@/battle/share";
 import {
-	NO_SITUATION,
-	getAttackType,
 	getAttackingWeapons,
+	getAttackType,
+	NO_SITUATION,
 } from "@/battle/simulation";
 import { NO_STRATAGEMS } from "@/battle/stratagems";
 import type { Battle, BattleStratagem, BattleUnit, Side } from "@/battle/types";
@@ -35,14 +43,6 @@ import { SITE_TITLE } from "@/lib/site";
 import { BATTLE_KEY, OLD_ASIDE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
-import { ArrowLeftRight, Undo2, X } from "lucide-react";
-import {
-	type CSSProperties,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
 import { Attacker } from "./attacker";
 import { Defender } from "./defender";
 import { Fold } from "./fold";
@@ -252,7 +252,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			 */}
 			<header
 				ref={header}
-				className="max-lg:data-hidden:-translate-y-full sticky top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b bg-background px-2 transition-transform duration-200 motion-reduce:transition-none md:px-5"
+				className="sticky top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b bg-background px-2 transition-transform duration-200 motion-reduce:transition-none max-lg:data-hidden:-translate-y-full md:px-5"
 			>
 				{!isOpening && (
 					<>
@@ -270,7 +270,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								savedFights={savedFightsProps}
 							/>
 						</div>
-						<div className="col-start-1 row-start-1 hidden min-w-0 max-w-full justify-self-start md:flex">
+						<div className="col-start-1 row-start-1 hidden max-w-full min-w-0 justify-self-start md:flex">
 							<SavedFightsMenu {...savedFightsProps} />
 							{aside.battle && (
 								<Button
@@ -313,7 +313,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			{sharing === "failed" && (
 				<div
 					role="alert"
-					className="flex items-center justify-between gap-3 border-b py-1 pr-2 pl-5 text-muted-foreground text-sm"
+					className="flex items-center justify-between gap-3 border-b py-1 pr-2 pl-5 text-sm text-muted-foreground"
 				>
 					The fight in this link couldn't be opened.
 					<Button
@@ -339,11 +339,11 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 							"--sidebar": isAllFolded ? FOLDED_WIDTH : SIDEBAR_WIDTH,
 						} as CSSProperties
 					}
-					className="wide:grid-cols-[var(--attacker)_minmax(0,1fr)_var(--defender)] transition-[grid-template-columns] duration-300 lg:grid lg:grid-cols-[var(--sidebar)_minmax(0,1fr)]"
+					className="transition-[grid-template-columns] duration-300 lg:grid lg:grid-cols-[var(--sidebar)_minmax(0,1fr)] wide:grid-cols-[var(--attacker)_minmax(0,1fr)_var(--defender)]"
 				>
 					<div
 						data-scrolls
-						className="wide:contents lg:sticky lg:top-14 lg:flex lg:h-[calc(100dvh-3.5rem)] lg:flex-col lg:overflow-y-auto lg:border-r"
+						className="lg:sticky lg:top-14 lg:flex lg:h-[calc(100dvh-3.5rem)] lg:flex-col lg:overflow-y-auto lg:border-r wide:contents"
 					>
 						<section
 							data-scrolls
@@ -406,7 +406,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 							className={cn(
 								folded.defender ? FOLDED_PANEL : PANEL,
 								isAllFolded && "lg:flex-1",
-								"wide:order-last border-t wide:border-t-0 wide:border-l",
+								"border-t wide:order-last wide:border-t-0 wide:border-l",
 							)}
 						>
 							{folded.defender && (
@@ -480,7 +480,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			) : (
 				<main className="flex min-h-[calc(100dvh-3.5rem)] flex-col px-5 pt-10">
 					<hgroup className="mb-6 space-y-3">
-						<h2 className="font-bold text-4xl [font-stretch:115%]">
+						<h2 className="text-4xl font-bold [font-stretch:115%]">
 							{attacker
 								? `Who does ${attacker.parts[0]?.name} attack?`
 								: "Who attacks?"}

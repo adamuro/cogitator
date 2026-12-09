@@ -1,5 +1,5 @@
-import { createSquad } from "@/battle/tests/fixtures";
 import { expect, test } from "@jest/globals";
+import { createSquad } from "@/battle/tests/fixtures";
 import { getArmies, shareWithChapters } from "../armies";
 
 const FACTIONS = ["Space Marines", "Astra Militarum", "Genestealer Cults"];

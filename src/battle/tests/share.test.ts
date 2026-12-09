@@ -1,5 +1,5 @@
-import type { Stratagem, Unit } from "@/catalogue/types";
 import { describe, expect, test } from "@jest/globals";
+import type { Stratagem, Unit } from "@/catalogue/types";
 import { describeFight, openFight, rebuildFight, shareFight } from "../share";
 import { NO_SITUATION } from "../simulation";
 import { NO_STRATAGEMS } from "../stratagems";

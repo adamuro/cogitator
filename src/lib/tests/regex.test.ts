@@ -1,4 +1,4 @@
-import { describe, expect, it, test } from "@jest/globals";
+import { describe, expect, it } from "@jest/globals";
 import { DICE_NUMBER_REGEX } from "../regex";
 
 describe("dice number regex", () => {

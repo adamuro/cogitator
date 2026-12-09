@@ -1,6 +1,6 @@
-import { type Json, isEqual } from "@/lib/patch";
+import { isEqual, type Json } from "@/lib/patch";
 import { MAX_NAME_LENGTH } from "@/lib/saved-fights";
-import { type SharedFight, isSharedFight } from "./share";
+import { isSharedFight, type SharedFight } from "./share";
 
 /** A fight that the player saved, in their browser or in their account. */
 export interface SavedFight {

@@ -12,7 +12,7 @@ export function Footer({ className }: { className?: string }) {
 	return (
 		<footer
 			className={cn(
-				"flex flex-wrap gap-x-6 gap-y-1 border-t py-5 text-muted-foreground text-xs",
+				"flex flex-wrap gap-x-6 gap-y-1 border-t py-5 text-xs text-muted-foreground",
 				className,
 			)}
 		>

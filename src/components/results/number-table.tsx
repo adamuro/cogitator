@@ -1,7 +1,7 @@
 "use client";
 
-import { cn } from "@/lib/utils";
 import { useLayoutEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 
 /** The narrowest a column can be, in pixels: room for "10–14" and a gap. */
 const MIN_COLUMN = 52;
@@ -38,15 +38,15 @@ export function NumberTable({ label, numbers, rows }: NumberTableProps) {
 		const names = table?.querySelector("th");
 		if (!container || !names) return;
 
-		const fit = () => {
+		const fitColumns = () => {
 			const space = container.clientWidth - names.offsetWidth;
 			const fitting = Math.max(MIN_COLUMNS, Math.floor(space / MIN_COLUMN));
 			const blocks = Math.ceil(count / fitting);
 			setPerBlock(Math.ceil(count / blocks));
 		};
-		fit();
+		fitColumns();
 		// The names get wider when the rows change, as well as the card.
-		const observer = new ResizeObserver(fit);
+		const observer = new ResizeObserver(fitColumns);
 		observer.observe(container);
 		observer.observe(names);
 		return () => observer.disconnect();
@@ -90,7 +90,7 @@ export function NumberTable({ label, numbers, rows }: NumberTableProps) {
 							{indexes.map((index) => (
 								<td
 									key={index}
-									className="whitespace-nowrap px-1.5 text-center"
+									className="px-1.5 text-center whitespace-nowrap"
 								>
 									{values[index]}
 								</td>
@@ -106,7 +106,7 @@ export function NumberTable({ label, numbers, rows }: NumberTableProps) {
 /** Long names wrap, so that they leave room for the numbers. */
 function Name({ children }: { children: string }) {
 	return (
-		<div className="w-max @md:max-w-44 max-w-24 first-letter:uppercase">
+		<div className="w-max max-w-24 first-letter:uppercase @md:max-w-44">
 			{children}
 		</div>
 	);

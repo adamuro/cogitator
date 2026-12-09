@@ -1,9 +1,9 @@
 "use client";
 
 import {
-	type Outcome,
 	formatChance,
 	getChanceOfAtLeast,
+	type Outcome,
 } from "@/battle/outcome";
 import type { BattleUnit } from "@/battle/types";
 import { useTooltip } from "@/components/ui/tooltip";
@@ -79,7 +79,7 @@ function Group({ name, group, noun }: GroupProps) {
 						>
 							{cells.length <= MAX_LABELS && (
 								// Narrow cells have no room for a number.
-								<span className="@min-[2.5rem]:visible invisible">
+								<span className="invisible @min-[2.5rem]:visible">
 									{formatChance(chance)}
 								</span>
 							)}
@@ -88,7 +88,7 @@ function Group({ name, group, noun }: GroupProps) {
 					);
 				})}
 			</div>
-			<figcaption className="mt-1.5 truncate text-muted-foreground text-sm">
+			<figcaption className="mt-1.5 truncate text-sm text-muted-foreground">
 				{name}
 			</figcaption>
 		</figure>

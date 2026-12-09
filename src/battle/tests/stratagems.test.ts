@@ -1,7 +1,7 @@
+import { describe, expect, test } from "@jest/globals";
 import type { Stratagem } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
-import { describe, expect, test } from "@jest/globals";
-import { NO_SITUATION, getFight } from "../simulation";
+import { getFight, NO_SITUATION } from "../simulation";
 import {
 	addStratagem,
 	canUse,

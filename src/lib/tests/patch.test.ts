@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { type Json, diff, patch } from "../patch";
+import { diff, type Json, patch } from "../patch";
 
 /** Turns the base into the value with the changes between them. */
 function apply(base: Json, value: Json): Json {

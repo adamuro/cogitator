@@ -1,5 +1,6 @@
 "use client";
 
+import { Pencil, Plus } from "lucide-react";
 import { type ColorSlots, getColor } from "@/battle/colors";
 import { describeEffect } from "@/battle/describe";
 import { ATTACK_MODIFIERS } from "@/battle/modifiers";
@@ -26,7 +27,6 @@ import {
 	parseRoll,
 } from "@/lib/parse";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
-import { Pencil, Plus } from "lucide-react";
 import { ModifierMenu } from "./modifier-menu";
 import { ProfileRow } from "./profile-row";
 
@@ -116,7 +116,7 @@ export function Weapons({
 					},
 				]}
 			>
-				<AddButton className="-ml-2.5 mt-1">Add weapon</AddButton>
+				<AddButton className="mt-1 -ml-2.5">Add weapon</AddButton>
 			</OptionMenu>
 		</div>
 	);

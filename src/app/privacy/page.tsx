@@ -1,9 +1,9 @@
+import type { Metadata } from "next";
 import { ContactEmail, LegalPage, LegalSection } from "@/components/legal-page";
 import { TEXT_LINK } from "@/components/ui/text-link";
 import { MAX_BROWSER_FIGHTS, MAX_SAVED_FIGHTS } from "@/lib/saved-fights";
 import { SIGNED_IN_DAYS } from "@/lib/sign-in";
 import { SITE_OWNER } from "@/lib/site";
-import type { Metadata } from "next";
 
 export const metadata: Metadata = {
 	title: "Privacy – Cogitator",

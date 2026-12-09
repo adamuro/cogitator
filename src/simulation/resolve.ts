@@ -1,6 +1,6 @@
 import {
-	type Dice,
 	averageDice,
+	type Dice,
 	fixed,
 	getTotals,
 	parseDice,
@@ -15,9 +15,9 @@ import {
 } from "./effects";
 import { countModels } from "./groups";
 import {
+	hasAbility,
 	type Keyword,
 	type KeywordName,
-	hasAbility,
 	matchesKeywords,
 	parseKeyword,
 } from "./keywords";

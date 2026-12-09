@@ -1,5 +1,7 @@
 "use client";
 
+import { LoaderCircle, LogIn, LogOut } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { LegalLinks } from "@/components/legal-links";
 import { SIGN_IN_FAILED, SignInButtons } from "@/components/sign-in-buttons";
 import { Button } from "@/components/ui/button";
@@ -21,8 +23,6 @@ import { TEXT_LINK } from "@/components/ui/text-link";
 import { authClient } from "@/lib/auth-client";
 import type { Provider } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
-import { LoaderCircle, LogIn, LogOut } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
 /** What went wrong, by the code that the app gets back when a service couldn't sign the player in. */
 const PROBLEMS: Partial<Record<string, string>> = {
@@ -106,7 +106,7 @@ function Account({ providers }: AccountMenuProps) {
 					<PopoverContent align="end" className="w-64 space-y-4">
 						<div className="min-w-0">
 							<p className="truncate font-medium">{name}</p>
-							<p className="truncate text-muted-foreground text-sm">{email}</p>
+							<p className="truncate text-sm text-muted-foreground">{email}</p>
 						</div>
 						<Button
 							variant="outline"
@@ -117,7 +117,7 @@ function Account({ providers }: AccountMenuProps) {
 							<LogOut />
 							Sign out
 						</Button>
-						<div className="flex justify-between gap-x-4 text-muted-foreground text-xs">
+						<div className="flex justify-between gap-x-4 text-xs text-muted-foreground">
 							<LegalLinks isNewTab />
 							<button
 								type="button"
@@ -164,12 +164,12 @@ function Account({ providers }: AccountMenuProps) {
 			</PopoverTrigger>
 			<PopoverContent align="end" className="w-64 space-y-3">
 				{problem && (
-					<p role="alert" className="text-muted-foreground text-sm">
+					<p role="alert" className="text-sm text-muted-foreground">
 						{problem}
 					</p>
 				)}
 				<SignInButtons providers={providers} onStart={() => setProblem(null)} />
-				<div className="flex justify-center text-muted-foreground text-xs">
+				<div className="flex justify-center text-xs text-muted-foreground">
 					<LegalLinks isNewTab />
 				</div>
 			</PopoverContent>
@@ -233,14 +233,14 @@ function DeleteAccount({ email, providers, onDeleted }: DeleteAccountProps) {
 				<DialogTitle>Delete your account?</DialogTitle>
 				<DialogDescription>
 					{"Your account, "}
-					<span className="text-foreground [overflow-wrap:anywhere]">
+					<span className="[overflow-wrap:anywhere] text-foreground">
 						{email}
 					</span>
 					, and the fights saved in it will be gone for good.
 				</DialogDescription>
 			</DialogHeader>
 			{isFailed && (
-				<p role="alert" className="text-muted-foreground text-sm">
+				<p role="alert" className="text-sm text-muted-foreground">
 					Deleting your account didn't work. Try again.
 				</p>
 			)}
@@ -275,7 +275,7 @@ function Avatar({ name, image }: { name: string; image?: string | null }) {
 
 	if (image && !isBroken) {
 		return (
-			// The pictures are on the services' own servers, which Next.js would have to be told about to resize them.
+			// biome-ignore lint/performance/noImgElement: the pictures are on the services' own servers, which Next.js would have to be told about to resize them
 			<img
 				src={image}
 				alt=""
@@ -287,7 +287,7 @@ function Avatar({ name, image }: { name: string; image?: string | null }) {
 		);
 	}
 	return (
-		<span className="flex size-6 items-center justify-center rounded-full bg-muted font-medium text-xs">
+		<span className="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-medium">
 			{name.charAt(0).toUpperCase()}
 		</span>
 	);

@@ -1,5 +1,5 @@
-import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 const CHANCE_STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5];
 const COUNT_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
@@ -34,7 +34,7 @@ interface YAxisProps {
 export function YAxis({ ticks, getBottom, format, children }: YAxisProps) {
 	return (
 		<>
-			<div className="relative w-10 text-muted-foreground text-xs">
+			<div className="relative w-10 text-xs text-muted-foreground">
 				{ticks.map((tick) => (
 					<span
 						key={tick}
@@ -74,7 +74,7 @@ export function XAxis({ labels, title, className }: XAxisProps) {
 	return (
 		<>
 			<div
-				className={cn("flex pl-10 text-muted-foreground text-xs", className)}
+				className={cn("flex pl-10 text-xs text-muted-foreground", className)}
 			>
 				{labels.map((label, index) => (
 					<span
@@ -85,7 +85,7 @@ export function XAxis({ labels, title, className }: XAxisProps) {
 					</span>
 				))}
 			</div>
-			<p className="mt-1 text-right text-muted-foreground text-xs">{title}</p>
+			<p className="mt-1 text-right text-xs text-muted-foreground">{title}</p>
 		</>
 	);
 }

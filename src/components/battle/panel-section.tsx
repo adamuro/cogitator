@@ -9,7 +9,7 @@ interface PanelSectionProps {
 export function PanelSection({ title, children }: PanelSectionProps) {
 	return (
 		<section className="space-y-2">
-			<h3 className="text-muted-foreground text-sm">{title}</h3>
+			<h3 className="text-sm text-muted-foreground">{title}</h3>
 			{children}
 		</section>
 	);

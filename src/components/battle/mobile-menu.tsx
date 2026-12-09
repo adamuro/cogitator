@@ -1,5 +1,7 @@
 "use client";
 
+import { ArrowLeftRight, Menu, Undo2, X } from "lucide-react";
+import { type ComponentProps, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Sheet,
@@ -8,9 +10,7 @@ import {
 	SheetTitle,
 	SheetTrigger,
 } from "@/components/ui/sheet";
-import { ArrowLeftRight, Menu, Undo2, X } from "lucide-react";
-import { type ComponentProps, useState } from "react";
-import { SavedFights, keepOpenWhileRenaming } from "./saved-fights";
+import { keepOpenWhileRenaming, SavedFights } from "./saved-fights";
 import { ShareButton } from "./share-button";
 
 /** The buttons of the menu fill its width, and are big enough to tap. */
@@ -87,7 +87,7 @@ export function MobileMenu({
 						{share && <ShareButton {...share} className={ITEM} />}
 					</div>
 				)}
-				<h2 className="px-3 pt-4 font-medium text-sm">Saved fights</h2>
+				<h2 className="px-3 pt-4 text-sm font-medium">Saved fights</h2>
 				<SavedFights
 					{...savedFights}
 					onOpened={() => setOpen(false)}

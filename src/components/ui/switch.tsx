@@ -17,7 +17,7 @@ export function Switch({ checked, onChange, children }: SwitchProps) {
 				onChange={() => onChange(!checked)}
 				className="peer sr-only"
 			/>
-			<span className="h-5 w-9 shrink-0 rounded-full bg-accent p-0.5 transition-colors before:block before:size-4 before:rounded-full before:bg-muted-foreground before:transition-transform peer-checked:bg-primary peer-checked:before:translate-x-4 peer-checked:before:bg-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring" />
+			<span className="h-5 w-9 shrink-0 rounded-full bg-accent p-0.5 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring before:block before:size-4 before:rounded-full before:bg-muted-foreground before:transition-transform peer-checked:before:translate-x-4 peer-checked:before:bg-foreground" />
 		</label>
 	);
 }

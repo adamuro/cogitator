@@ -1,27 +1,28 @@
 "use client";
 
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-	type SavedFight,
-	addSavedFight,
-	planMove,
-	readSavedFights,
-	renameSavedFight,
-	toName,
-} from "@/battle/saved";
-import type { SharedFight } from "@/battle/share";
-import { authClient } from "@/lib/auth-client";
-import { MAX_BROWSER_FIGHTS, MAX_SAVED_FIGHTS } from "@/lib/saved-fights";
-import { SAVED_KEY, SAVING_KEY } from "@/lib/storage";
-import { api } from "@/trpc/react";
-import {
-	type ReactNode,
 	createContext,
+	type ReactNode,
 	useCallback,
 	useContext,
 	useEffect,
 	useRef,
 	useState,
 } from "react";
+import {
+	addSavedFight,
+	planMove,
+	readSavedFights,
+	renameSavedFight,
+	type SavedFight,
+	toName,
+} from "@/battle/saved";
+import type { SharedFight } from "@/battle/share";
+import { authClient } from "@/lib/auth-client";
+import { MAX_BROWSER_FIGHTS, MAX_SAVED_FIGHTS } from "@/lib/saved-fights";
+import { SAVED_KEY, SAVING_KEY } from "@/lib/storage";
+import { useTRPC } from "@/trpc/react";
 
 /** How saving a fight went: "full" when there's no room for another one. */
 export type SaveResult = "saved" | "full" | "failed";
@@ -183,43 +184,53 @@ function AccountFights({
 }) {
 	const { data: session, isPending } = authClient.useSession();
 	const isSignedIn = Boolean(session);
-	const utils = api.useUtils();
-	const list = api.fights.list.useQuery(undefined, { enabled: isSignedIn });
+	const trpc = useTRPC();
+	const queryClient = useQueryClient();
+	const listKey = trpc.fights.list.queryKey();
+	const list = useQuery(
+		trpc.fights.list.queryOptions(undefined, { enabled: isSignedIn }),
+	);
 
-	const saving = api.fights.save.useMutation({
-		onSuccess: (created) => {
-			const old = utils.fights.list.getData();
-			if (old) utils.fights.list.setData(undefined, [created, ...old]);
-			else void utils.fights.list.invalidate();
-		},
-	});
+	const saving = useMutation(
+		trpc.fights.save.mutationOptions({
+			onSuccess: (created) => {
+				const old = queryClient.getQueryData(listKey);
+				if (old) queryClient.setQueryData(listKey, [created, ...old]);
+				else void queryClient.invalidateQueries({ queryKey: listKey });
+			},
+		}),
+	);
 	// A fight has its new name in the list at once, and gets the old one back if that didn't work.
-	const renaming = api.fights.rename.useMutation({
-		onMutate: async ({ id, name }) => {
-			await utils.fights.list.cancel();
-			const old = utils.fights.list.getData();
-			utils.fights.list.setData(
-				undefined,
-				(fights) => fights && renameSavedFight(fights, id, name),
-			);
-			return { old };
-		},
-		onError: (_error, _input, context) =>
-			utils.fights.list.setData(undefined, context?.old),
-	});
+	const renaming = useMutation(
+		trpc.fights.rename.mutationOptions({
+			onMutate: async ({ id, name }) => {
+				await queryClient.cancelQueries({ queryKey: listKey });
+				const old = queryClient.getQueryData(listKey);
+				queryClient.setQueryData(
+					listKey,
+					(fights) => fights && renameSavedFight(fights, id, name),
+				);
+				return { old };
+			},
+			onError: (_error, _input, context) =>
+				queryClient.setQueryData(listKey, context?.old),
+		}),
+	);
 	// A fight is gone from the list as soon as the player deletes it, and comes back if that didn't work.
-	const removing = api.fights.remove.useMutation({
-		onMutate: async ({ id }) => {
-			await utils.fights.list.cancel();
-			const old = utils.fights.list.getData();
-			utils.fights.list.setData(undefined, (fights) =>
-				fights?.filter((fight) => fight.id !== id),
-			);
-			return { old };
-		},
-		onError: (_error, _input, context) =>
-			utils.fights.list.setData(undefined, context?.old),
-	});
+	const removing = useMutation(
+		trpc.fights.remove.mutationOptions({
+			onMutate: async ({ id }) => {
+				await queryClient.cancelQueries({ queryKey: listKey });
+				const old = queryClient.getQueryData(listKey);
+				queryClient.setQueryData(listKey, (fights) =>
+					fights?.filter((fight) => fight.id !== id),
+				);
+				return { old };
+			},
+			onError: (_error, _input, context) =>
+				queryClient.setQueryData(listKey, context?.old),
+		}),
+	);
 
 	useMoveToAccount(isSignedIn ? list.data : undefined, browser);
 
@@ -238,7 +249,7 @@ function AccountFights({
 				"data" in error &&
 				(error.data as { code?: string } | undefined)?.code === "FORBIDDEN";
 			// The player may have saved fights on another device since the list loaded.
-			if (isFull) void utils.fights.list.invalidate();
+			if (isFull) void queryClient.invalidateQueries({ queryKey: listKey });
 			return isFull ? "full" : "failed";
 		}
 	}
@@ -274,9 +285,9 @@ function useMoveToAccount(
 	account: SavedFight[] | undefined,
 	browser: BrowserFights,
 ) {
-	const utils = api.useUtils();
-	const moving = api.fights.saveMany.useMutation();
-	const { mutate } = moving;
+	const trpc = useTRPC();
+	const queryClient = useQueryClient();
+	const { mutate } = useMutation(trpc.fights.saveMany.mutationOptions());
 	const waiting = browser.saved.fights;
 	const { forget } = browser;
 	/** What was sent last, so that the same fights aren't sent again while the account's list catches up. */
@@ -298,10 +309,12 @@ function useMoveToAccount(
 			{
 				// Once the list has them, so that fights left over aren't sent before it shows that there's no room.
 				onSuccess: (ids) =>
-					void utils.fights.list.invalidate().finally(() => forget(ids)),
+					void queryClient
+						.invalidateQueries({ queryKey: trpc.fights.list.queryKey() })
+						.finally(() => forget(ids)),
 			},
 		);
-	}, [account, waiting, forget, mutate, utils]);
+	}, [account, waiting, forget, mutate, queryClient, trpc]);
 }
 
 function clearSaveAfterSignIn() {

@@ -1,5 +1,5 @@
-import { createSquad } from "@/battle/tests/fixtures";
 import { describe, expect, it } from "@jest/globals";
+import { createSquad } from "@/battle/tests/fixtures";
 import { getArmyUnits, searchUnits } from "../search";
 import type { Unit } from "../types";
 

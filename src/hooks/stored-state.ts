@@ -1,5 +1,5 @@
-import { SAVED_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { useEffect, useState } from "react";
+import { SAVED_KEY, STORAGE_PREFIX } from "@/lib/storage";
 
 /**
  * Works like useState, but remembers the value after the page is closed. It's null until the remembered

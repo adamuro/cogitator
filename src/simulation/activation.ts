@@ -2,10 +2,10 @@ import type { SubstitutedRoll } from "./effects";
 import type { ResolvedDefence, ResolvedWeapon } from "./resolve";
 import {
 	type Choice,
-	type Remaining,
-	Survival,
 	canReplaceSave,
 	protects,
+	type Remaining,
+	Survival,
 } from "./survival";
 import type { DefendingUnit } from "./unit";
 

@@ -1,10 +1,10 @@
 import { getTotals } from "./dice";
 import {
-	type ResolvedDefence,
-	type ResolvedWeapon,
 	getChances,
 	getDamageChances,
 	getSuffered,
+	type ResolvedDefence,
+	type ResolvedWeapon,
 	reduceDamage,
 } from "./resolve";
 

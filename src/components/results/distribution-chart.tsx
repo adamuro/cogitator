@@ -9,7 +9,7 @@ import {
 } from "@/battle/outcome";
 import { useTitledTooltip, useTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { XAxis, YAxis, getTicks } from "./axis";
+import { getTicks, XAxis, YAxis } from "./axis";
 import { Legend } from "./legend";
 import { MAX_DOTS, Path } from "./line-chart";
 import { NumberTable } from "./number-table";
@@ -164,7 +164,7 @@ function Plot({ chances, columns, label, describe, exactly }: PlotProps) {
 								{/* Above the line, so that the line goes into the dots. */}
 								<span
 									className={cn(
-										"-translate-x-1/2 absolute left-1/2 z-20 size-2 translate-y-1/2 rounded-full ring-2 ring-card transition-[bottom,scale] duration-300 group-hover:scale-125",
+										"absolute left-1/2 z-20 size-2 -translate-x-1/2 translate-y-1/2 rounded-full ring-2 ring-card transition-[bottom,scale] duration-300 group-hover:scale-125",
 										!hasDots && "opacity-0 group-hover:opacity-100",
 									)}
 									style={{
@@ -217,7 +217,7 @@ function HalfTheTime({ chances, getCenter }: HalfTheTimeProps) {
 				}}
 			/>
 			<div
-				className="-inset-y-1 -translate-x-1/2 absolute w-0.5 rounded-full bg-foreground transition-[left] duration-300"
+				className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground transition-[left] duration-300"
 				style={{ left: getCenter(median) }}
 			/>
 		</div>

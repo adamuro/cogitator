@@ -1,9 +1,9 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { CountInput } from "@/components/ui/count-input";
 import { SortableItem } from "@/components/ui/sortable";
 import { NameInput } from "@/components/ui/value-input";
-import type { ReactNode } from "react";
 
 interface ProfileRowProps {
 	id: string;
@@ -45,7 +45,7 @@ export function ProfileRow({
 			className="space-y-2 px-5 py-3"
 		>
 			<div className="flex items-center justify-between gap-2">
-				<h3 className="flex min-w-0 items-center gap-2 font-medium leading-tight">
+				<h3 className="flex min-w-0 items-center gap-2 leading-tight font-medium">
 					{color && (
 						<span
 							className="size-2.5 shrink-0 rounded-full"

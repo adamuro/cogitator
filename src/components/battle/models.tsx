@@ -74,7 +74,7 @@ export function Models({ unit, onChange }: ModelsProps) {
 					},
 				]}
 			>
-				<AddButton className="-ml-2.5 mt-1">Add model</AddButton>
+				<AddButton className="mt-1 -ml-2.5">Add model</AddButton>
 			</OptionMenu>
 		</div>
 	);

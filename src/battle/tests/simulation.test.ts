@@ -1,13 +1,13 @@
+import { describe, expect, it } from "@jest/globals";
 import type { Ability, Weapon } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
-import { describe, expect, it } from "@jest/globals";
 import {
-	NO_SITUATION,
-	getAttackType,
 	getAttackingWeapons,
+	getAttackType,
 	getHazardDamage,
 	getRelevantSituation,
 	getTarget,
+	NO_SITUATION,
 } from "../simulation";
 import {
 	attachUnit,

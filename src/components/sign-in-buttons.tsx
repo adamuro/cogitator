@@ -1,11 +1,11 @@
 "use client";
 
+import { LoaderCircle } from "lucide-react";
+import { useEffect, useState } from "react";
 import { ProviderIcon } from "@/components/provider-icon";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { PROVIDER_NAMES, type Provider } from "@/lib/sign-in";
-import { LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
 
 export const SIGN_IN_FAILED = "Signing in didn't work. Try again.";
 
@@ -70,7 +70,7 @@ export function SignInButtons({
 				</Button>
 			))}
 			{isFailed && (
-				<p role="alert" className="text-muted-foreground text-sm">
+				<p role="alert" className="text-sm text-muted-foreground">
 					{SIGN_IN_FAILED}
 				</p>
 			)}

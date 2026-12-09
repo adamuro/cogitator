@@ -1,11 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import type { ColorSlots } from "@/battle/colors";
-import { type Outcome, getOutcomes } from "@/battle/outcome";
+import { getOutcomes, type Outcome } from "@/battle/outcome";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { BattleAnalysis } from "@/hooks/analysis";
 import { cn } from "@/lib/utils";
-import { useState } from "react";
 import { AtLeastChart } from "./at-least-chart";
 import { AttackChart } from "./attack-chart";
 import { DamageChart } from "./damage-chart";

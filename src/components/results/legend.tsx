@@ -16,7 +16,7 @@ export function Legend({ items }: { items: LegendItem[] }) {
 	return (
 		<ul
 			className={cn(
-				"mt-4 grid justify-center gap-x-6 gap-y-1 text-muted-foreground text-sm sm:flex sm:flex-wrap sm:justify-start sm:gap-x-4",
+				"mt-4 grid justify-center gap-x-6 gap-y-1 text-sm text-muted-foreground sm:flex sm:flex-wrap sm:justify-start sm:gap-x-4",
 				// The gap to an empty second column would push one name alone off the middle.
 				items.length > 1 && "grid-cols-[repeat(2,auto)]",
 			)}

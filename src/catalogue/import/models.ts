@@ -74,7 +74,7 @@ function findProfile(name: string, profiles: Row[]): Row | undefined {
 }
 
 function importProfile(profile: Row) {
-	const invulnerable = Number.parseInt(profile.inv_sv ?? "");
+	const invulnerable = Number.parseInt(profile.inv_sv ?? "", 10);
 	const note = profile.inv_sv_descr ?? "";
 	const against: AttackType | undefined = /ranged attacks/i.test(note)
 		? "ranged"
@@ -83,9 +83,9 @@ function importProfile(profile: Row) {
 			: undefined;
 
 	return {
-		toughness: Number.parseInt(profile.T ?? ""),
-		wounds: Number.parseInt(profile.W ?? ""),
-		save: Number.parseInt(profile.Sv ?? "") || 7,
+		toughness: Number.parseInt(profile.T ?? "", 10),
+		wounds: Number.parseInt(profile.W ?? "", 10),
+		save: Number.parseInt(profile.Sv ?? "", 10) || 7,
 		...(invulnerable && { invulnerable }),
 		...(invulnerable && against && { invulnerableAgainst: against }),
 	};

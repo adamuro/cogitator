@@ -1,7 +1,7 @@
-import { Toggle } from "@/components/ui/toggle";
-import { cn } from "@/lib/utils";
 import { Table2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Toggle } from "@/components/ui/toggle";
+import { cn } from "@/lib/utils";
 
 interface TableToggleProps {
 	isTable: boolean;

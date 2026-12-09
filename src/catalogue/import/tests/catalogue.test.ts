@@ -1,6 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import { buildCatalogue } from "..";
-import { type Tables, parseTable } from "../tables";
+import { parseTable, type Tables } from "../tables";
 
 const MODEL = { datasheet_id: "1", T: "4", Sv: "3+", inv_sv: "-", W: "2" };
 const RIFLE = { datasheet_id: "1", type: "Ranged", range: "24", A: "2" };

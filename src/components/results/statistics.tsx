@@ -1,10 +1,10 @@
 import {
-	type Outcome,
 	formatChance,
 	formatCount,
 	formatNumber,
 	getChanceOfAtLeast,
 	getPercentile,
+	type Outcome,
 } from "@/battle/outcome";
 import { getPoints, getPointsLost } from "@/battle/points";
 import { getHazardDamage } from "@/battle/simulation";

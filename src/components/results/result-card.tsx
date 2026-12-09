@@ -1,18 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import {
-	type Outcome,
 	formatChance,
 	formatMeasure,
 	formatNumber,
 	formatResult,
 	getOutcomes,
+	type Outcome,
 } from "@/battle/outcome";
 import { getPoints, getPointsLost } from "@/battle/points";
 import type { BattleUnit } from "@/battle/types";
 import { Choice } from "@/components/ui/toggle";
 import type { SimulationResult } from "@/simulation/types";
-import { useState } from "react";
 import { Card } from "./card";
 import { DistributionChart } from "./distribution-chart";
 import { type Figure, Figures, getSpread } from "./figures";

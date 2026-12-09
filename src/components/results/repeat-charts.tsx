@@ -1,4 +1,4 @@
-import { type Outcome, formatCount, getQuartiles } from "@/battle/outcome";
+import { formatCount, getQuartiles, type Outcome } from "@/battle/outcome";
 import type { Repeats } from "@/simulation/repeats";
 import { LineChart } from "./line-chart";
 

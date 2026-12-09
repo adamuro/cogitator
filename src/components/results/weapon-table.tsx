@@ -4,8 +4,8 @@ import { resolveWeapon } from "@/simulation/resolve";
 import {
 	type Distribution,
 	type Fight,
-	STEPS,
 	type SimulationResult,
+	STEPS,
 	type Step,
 } from "@/simulation/types";
 import { Card } from "./card";
@@ -33,7 +33,7 @@ export function WeaponTable({ weapons, fight, result }: WeaponTableProps) {
 	return (
 		<Card title="Weapons" wide>
 			<table className="w-full table-fixed text-right">
-				<thead className="border-b text-muted-foreground text-xs sm:text-sm">
+				<thead className="border-b text-xs text-muted-foreground sm:text-sm">
 					<tr>
 						{STEPS.map((step) => (
 							<th key={step} className="pb-1.5 font-normal">
@@ -63,7 +63,7 @@ export function WeaponTable({ weapons, fight, result }: WeaponTableProps) {
 								<span className="font-medium">
 									{weapon.weapon.count}× {weapon.name}
 								</span>
-								<span className="ml-3 inline-block whitespace-nowrap text-muted-foreground text-sm">
+								<span className="ml-3 inline-block text-sm whitespace-nowrap text-muted-foreground">
 									{describeRolls(weapon, fight)}
 								</span>
 							</th>
@@ -99,7 +99,7 @@ function Cell({ value }: { value: Distribution }) {
 		<td className="pt-1 pb-3 align-top leading-tight">
 			{formatNumber(value.mean)}
 			{value.deviation >= 0.05 && (
-				<span className="block text-muted-foreground text-xs">
+				<span className="block text-xs text-muted-foreground">
 					± {formatNumber(value.deviation)}
 				</span>
 			)}

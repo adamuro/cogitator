@@ -1,5 +1,5 @@
-import { TEXT_LINK } from "@/components/ui/text-link";
 import Link from "next/link";
+import { TEXT_LINK } from "@/components/ui/text-link";
 
 interface LegalLinksProps {
 	/** Opens them in a tab of their own, for players in the middle of something. */

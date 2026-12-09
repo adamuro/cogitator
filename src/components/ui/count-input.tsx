@@ -1,5 +1,5 @@
-import { parseNumber } from "@/lib/parse";
 import { Minus, Plus } from "lucide-react";
+import { parseNumber } from "@/lib/parse";
 import { Button } from "./button";
 import { ValueInput } from "./value-input";
 

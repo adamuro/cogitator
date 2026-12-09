@@ -1,7 +1,7 @@
-import { simulate } from "@/simulation/simulate";
 import { expect, test } from "@jest/globals";
+import { simulate } from "@/simulation/simulate";
 import { getPoints, getPointsLost } from "../points";
-import { NO_SITUATION, getFight } from "../simulation";
+import { getFight, NO_SITUATION } from "../simulation";
 import { NO_STRATAGEMS } from "../stratagems";
 import {
 	attachUnit,

@@ -35,7 +35,7 @@ export function AttackChart({ weapons }: { weapons: WeaponSummary[] }) {
 						<li key={key} className="contents">
 							<div className="leading-tight">
 								{label}
-								<span className="block text-muted-foreground text-sm">
+								<span className="block text-sm text-muted-foreground">
 									{before ? formatChance(total / before) : ""}
 								</span>
 							</div>

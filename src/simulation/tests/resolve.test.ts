@@ -8,7 +8,7 @@ import {
 	resolveWeapon,
 } from "../resolve";
 import type { Situation } from "../types";
-import { SITUATION, createTarget, createWeapon } from "./fixtures";
+import { createTarget, createWeapon, SITUATION } from "./fixtures";
 
 type WeaponOptions = Parameters<typeof createWeapon>[0];
 

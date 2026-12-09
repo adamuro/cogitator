@@ -1,6 +1,6 @@
-import type { Catalogue, Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import type { Catalogue, Detachment, Stratagem, Unit } from "@/catalogue/types";
 
 /** Loads the units created by `npm run update-units`. */
 export function useCatalogue() {

@@ -1,5 +1,7 @@
 "use client";
 
+import { Check, ChevronLeft, X, Zap } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { describeEffect } from "@/battle/describe";
 import {
 	getDetachments,
@@ -30,8 +32,6 @@ import {
 } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
-import { Check, ChevronLeft, X, Zap } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 
 interface StratagemMenuProps {
 	side: Side;
@@ -87,7 +87,7 @@ export function StratagemMenu({
 							{current?.name ?? "Use a stratagem"}
 						</span>
 						{current && (
-							<span className="text-muted-foreground text-xs tabular-nums">
+							<span className="text-xs text-muted-foreground tabular-nums">
 								{current.versions[current.version]?.cp} CP
 							</span>
 						)}
@@ -241,7 +241,7 @@ function StratagemList({
 				onClick={onBack}
 				aria-label={`${detachment.name}, change the detachment`}
 				title="Change the detachment"
-				className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+				className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:bg-accent"
 			>
 				<ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
 				<span className="truncate">{detachment.name}</span>
@@ -253,7 +253,7 @@ function StratagemList({
 			>
 				<CommandList className="max-h-104">
 					{options.length === 0 ? (
-						<p className="py-6 text-center text-muted-foreground text-sm">
+						<p className="py-6 text-center text-sm text-muted-foreground">
 							{NONE[side][attackType]}
 						</p>
 					) : (
@@ -273,7 +273,7 @@ function StratagemList({
 									>
 										<span className="min-w-0 flex-1">
 											{stratagem.name}
-											<span className="ml-1.5 text-muted-foreground text-xs tabular-nums">
+											<span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
 												{cp} CP
 											</span>
 											<span className="block text-muted-foreground">

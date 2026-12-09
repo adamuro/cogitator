@@ -1,5 +1,5 @@
-import { auth } from "@/server/auth";
 import { toNextJsHandler } from "better-auth/next-js";
+import { auth } from "@/server/auth";
 
 const notFound = () => new Response(null, { status: 404 });
 

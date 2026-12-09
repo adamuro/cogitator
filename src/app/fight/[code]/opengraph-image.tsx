@@ -1,5 +1,7 @@
+// biome-ignore-all lint/performance/noImgElement: Satori draws this picture, and next/image only works in a browser
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { ImageResponse } from "next/og";
 import { ATTACK_TYPES } from "@/battle/describe";
 import {
 	type Column,
@@ -10,7 +12,6 @@ import {
 } from "@/battle/outcome";
 import type { FightPreview } from "@/battle/preview";
 import { getFightPreview } from "@/server/fight-preview";
-import { ImageResponse } from "next/og";
 
 export const alt =
 	"How the fight usually ends: the average result, and how likely each result is";
@@ -36,9 +37,14 @@ const LABEL_SIZE = 22;
 const LABEL_STEPS = [1, 2, 5, 10, 20, 50, 100];
 
 /** The picture that a link to a fight shows: who fights whom, and how the fight usually ends. */
-export default async function Image({ params }: { params: { code: string } }) {
+export default async function Image({
+	params,
+}: {
+	params: Promise<{ code: string }>;
+}) {
+	const { code } = await params;
 	const [preview, { fonts, logo, fallback }] = await Promise.all([
-		getFightPreview(params.code),
+		getFightPreview(code),
 		loadAssets(),
 	]);
 	return new ImageResponse(
@@ -54,10 +60,12 @@ export default async function Image({ params }: { params: { code: string } }) {
 
 /**
  * Satori can't read variable fonts, so the font of the app comes in the weights that the image uses.
- * next.config.js deploys these files with the server.
+ * next.config.js deploys these files with the server, so the build is told not to look for them, which would deploy
+ * the whole project.
  */
 async function loadAssets() {
-	const read = (path: string) => readFile(join(process.cwd(), path));
+	const read = (path: string) =>
+		readFile(join(/* turbopackIgnore: true */ process.cwd(), path));
 	const [medium, semibold, expanded, logo, fallback] = await Promise.all([
 		read("src/server/fonts/mona-sans-medium.woff"),
 		read("src/server/fonts/mona-sans-semibold.woff"),

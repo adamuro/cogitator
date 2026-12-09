@@ -216,7 +216,7 @@ function readFootnote(text: string): Footnote | null {
 }
 
 function readNumber(text = "1"): number {
-	return NUMBERS[text.toLowerCase()] ?? (Number.parseInt(text) || 1);
+	return NUMBERS[text.toLowerCase()] ?? (Number.parseInt(text, 10) || 1);
 }
 
 type WeaponName = Pick<Weapon, "name" | "type">;

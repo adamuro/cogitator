@@ -5,7 +5,7 @@ import { mergeCopies } from "./copies";
 import { importModels } from "./models";
 import { importPoints } from "./points";
 import { importDetachments, importStratagems } from "./stratagems";
-import { type Row, type Tables, groupBy } from "./tables";
+import { groupBy, type Row, type Tables } from "./tables";
 import { toPlainText } from "./text";
 import { importWeapons } from "./weapons";
 
@@ -154,6 +154,6 @@ function getFeelNoPain(abilities: Row[], names: Map<string, string>) {
 			row.type === "Core" &&
 			(names.get(row.ability_id ?? "") ?? row.name) === "Feel No Pain",
 	);
-	const feelNoPain = Number.parseInt(ability?.parameter ?? "");
+	const feelNoPain = Number.parseInt(ability?.parameter ?? "", 10);
 	return feelNoPain ? { feelNoPain } : {};
 }

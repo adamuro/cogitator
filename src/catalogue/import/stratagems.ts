@@ -114,7 +114,7 @@ export function readStratagem(row: Row): Omit<Stratagem, "id" | "detachment"> {
 		turn: readTurn(row.turn ?? ""),
 		attacks: readAttacks(row.phase ?? ""),
 		versions: effect
-			? readVersions(name, effect, Number.parseInt(row.cp_cost ?? "") || 0)
+			? readVersions(name, effect, Number.parseInt(row.cp_cost ?? "", 10) || 0)
 			: [],
 	};
 }

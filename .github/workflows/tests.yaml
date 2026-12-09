@@ -1,11 +1,10 @@
 name: Tests
 
-
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
 
 jobs:
   test:
@@ -17,7 +16,7 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'   # or your project's version
+          node-version: "26"
 
       - name: Install dependencies
         run: npm install

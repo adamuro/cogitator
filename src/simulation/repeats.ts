@@ -3,7 +3,7 @@ import { attackWith } from "./attack";
 import { createRandom } from "./dice";
 import { countWounds } from "./groups";
 import { type ResolvedWeapon, resolveWeapon } from "./resolve";
-import { SEED, getRuns } from "./simulate";
+import { getRuns, SEED } from "./simulate";
 import { Tally } from "./tally";
 import type { Distribution, Fight, SimulationResult } from "./types";
 import { DefendingUnit } from "./unit";

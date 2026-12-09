@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
 	formatChance,
 	formatNumber,
@@ -8,7 +9,6 @@ import {
 } from "@/battle/outcome";
 import { cn } from "@/lib/utils";
 import type { Distribution } from "@/simulation/types";
-import type { ReactNode } from "react";
 
 export interface Figure {
 	/** Lower case, unless it's a name. */
@@ -95,7 +95,7 @@ export function Figures({ figures, main }: FiguresProps) {
 		>
 			{main && (
 				<Item figure={main} className="col-span-full sm:mr-2">
-					<span className="font-bold font-stretch-115% text-5xl leading-[0.8]">
+					<span className="text-5xl leading-[0.8] font-bold font-stretch-115%">
 						{main.value}
 					</span>
 				</Item>
@@ -106,7 +106,7 @@ export function Figures({ figures, main }: FiguresProps) {
 					figure={figure}
 					className={figure.isWide ? "col-span-2" : undefined}
 				>
-					<span className="font-semibold text-xl leading-tight">
+					<span className="text-xl leading-tight font-semibold">
 						{figure.value}
 					</span>
 				</Item>
@@ -125,13 +125,13 @@ function Item({ figure, children, className }: ItemProps) {
 	return (
 		<div className={cn("flex flex-col-reverse gap-1", className)}>
 			{/* A label too long for its column on a phone takes two lines. */}
-			<dt className="text-muted-foreground text-xs leading-tight sm:whitespace-nowrap">
+			<dt className="text-xs leading-tight text-muted-foreground sm:whitespace-nowrap">
 				{figure.label}
 			</dt>
 			<dd className="whitespace-nowrap">
 				{children}
 				{figure.total !== undefined && (
-					<span className="text-muted-foreground text-sm">
+					<span className="text-sm text-muted-foreground">
 						{" "}
 						/ {figure.total.toLocaleString("en-GB")}
 					</span>

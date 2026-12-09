@@ -2,7 +2,7 @@ import { expect, test } from "@jest/globals";
 import { getActivationsNeeded, simulateRepeats } from "../repeats";
 import { simulate } from "../simulate";
 import type { TargetGroup } from "../types";
-import { SITUATION, createTarget, createWeapon } from "./fixtures";
+import { createTarget, createWeapon, SITUATION } from "./fixtures";
 
 function repeat(attacks: string, group: Partial<TargetGroup>, keywords = [""]) {
 	const fight = {
