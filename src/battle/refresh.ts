@@ -116,13 +116,22 @@ function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
 					id,
 					unit.weapons,
 					fresh.weapons,
-					({ usedBy, carriedBy, replaces, limit, added, comesWith }) => ({
+					({
 						usedBy,
 						carriedBy,
 						replaces,
 						limit,
 						added,
 						comesWith,
+						comesInPlace,
+					}) => ({
+						usedBy,
+						carriedBy,
+						replaces,
+						limit,
+						added,
+						comesWith,
+						comesInPlace,
 					}),
 				),
 				fresh.weapons,

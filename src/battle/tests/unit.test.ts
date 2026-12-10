@@ -257,6 +257,58 @@ describe("weapons that wargear options limit", () => {
 
 		expect(getMax(squad, "Plasma gun")).toBe(1);
 		expect(getMax(resize(squad, 10), "Plasma gun")).toBe(2);
+
+		// Models that can't keep theirs get their rifles back.
+		const fewer = resize(set(resize(squad, 10), "Plasma gun", 2), 5);
+		expect([count(fewer, "Rifle"), count(fewer, "Plasma gun")]).toEqual([4, 1]);
+	});
+
+	it("can be only for units of some sizes", () => {
+		const squad = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon(),
+					createWeapon({
+						name: "Flamer",
+						used: [0],
+						replaces: ["Rifle"],
+						limit: { offered: [{ count: 1, size: { min: 10 } }] },
+					}),
+				],
+			}),
+		);
+		const counts = (unit: BattleUnit) => [
+			count(unit, "Rifle"),
+			count(unit, "Flamer"),
+		];
+		expect(getMax(squad, "Flamer")).toBe(0);
+
+		const armed = set(resize(squad, 10), "Flamer", 1);
+		expect(counts(armed)).toEqual([9, 1]);
+		// The flamer comes back with the models.
+		const fewer = resize(armed, 5);
+		expect(counts(fewer)).toEqual([5, 0]);
+		expect(counts(resize(fewer, 10))).toEqual([9, 1]);
+	});
+
+	it("stay with every model that took them when the unit gets smaller", () => {
+		const squad = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon(),
+					createWeapon({
+						name: "Pistol",
+						used: [0],
+						replaces: ["Rifle"],
+						limit: { offered: [{ count: 1, per: 1 }] },
+					}),
+				],
+			}),
+		);
+
+		const armed = set(resize(squad, 10), "Pistol", 10);
+		expect(count(resize(armed, 5), "Pistol")).toBe(5);
+		expect(count(resize(armed, 5), "Rifle")).toBe(0);
 	});
 
 	it("can be kept to fewer for the whole unit", () => {
@@ -449,6 +501,105 @@ describe("weapons that options swap as a set", () => {
 			"Power fist": 1,
 		});
 		expect(counts(set(armed, "Power fist", 0))).toEqual(counts(terminators));
+	});
+
+	it("take the place of what the models give up, even if another option adds them", () => {
+		// Wracks can swap their twin tools for a hexrifle and a tool, and the Acothyst for a power weapon and a tool.
+		const wracks = createUnit(
+			createSquad({
+				models: [
+					{
+						name: "Acothyst",
+						count: 1,
+						maxCount: 1,
+						toughness: 4,
+						wounds: 2,
+						save: 6,
+					},
+					{
+						name: "Wrack",
+						count: 4,
+						maxCount: 9,
+						toughness: 4,
+						wounds: 2,
+						save: 6,
+					},
+				],
+				weapons: [
+					createWeapon({ name: "Twin tools", type: "melee", used: [1, 1] }),
+					createWeapon({
+						name: "Tool",
+						type: "melee",
+						used: [0, 0],
+						replaces: ["Twin tools"],
+						added: [{ option: 1, amount: { count: 1, model: 0 } }],
+						limit: {
+							offered: [
+								{ count: 1, per: 5 },
+								{ count: 1, model: 0 },
+							],
+						},
+					}),
+					createWeapon({
+						name: "Power weapon",
+						type: "melee",
+						used: [0, 0],
+						replaces: ["Twin tools", "Tool"],
+						limit: { offered: [{ count: 1, model: 0 }] },
+					}),
+					createWeapon({
+						name: "Hexrifle",
+						used: [0, 0],
+						added: [{ option: 0, amount: { count: 1, per: 5 } }],
+						comesWith: ["Tool"],
+						comesInPlace: ["Tool"],
+						limit: onePerFive,
+					}),
+				],
+			}),
+		);
+
+		const armed = set(wracks, "Hexrifle", 1);
+		expect(counts(armed)).toEqual({
+			"Twin tools": 4,
+			Tool: 1,
+			"Power weapon": 0,
+			Hexrifle: 1,
+		});
+		expect(counts(set(armed, "Hexrifle", 0))).toEqual(counts(wracks));
+
+		// The Acothyst's power weapon still replaces twin tools, and its tool still has room.
+		const powered = set(armed, "Power weapon", 1);
+		expect(counts(powered)).toEqual({
+			"Twin tools": 3,
+			Tool: 1,
+			"Power weapon": 1,
+			Hexrifle: 1,
+		});
+		const led = set(powered, "Tool", 2);
+		expect(counts(led)).toEqual({
+			"Twin tools": 3,
+			Tool: 2,
+			"Power weapon": 1,
+			Hexrifle: 1,
+		});
+		expect(counts(set(led, "Hexrifle", 0))).toEqual({
+			"Twin tools": 4,
+			Tool: 1,
+			"Power weapon": 1,
+			Hexrifle: 0,
+		});
+
+		// A unit that becomes too small for a hexrifle loses its tool too, and gets its twin tools back.
+		const wrack = wracks.models.find(({ name }) => name === "Wrack");
+		if (!wrack) throw new Error("The unit has no Wracks.");
+		const full = set(setModelCount(wracks, wrack, 9), "Hexrifle", 2);
+		expect(counts(setModelCount(full, wrack, 4))).toEqual({
+			"Twin tools": 4,
+			Tool: 1,
+			"Power weapon": 0,
+			Hexrifle: 1,
+		});
 	});
 
 	describe("for a weapon of another type", () => {

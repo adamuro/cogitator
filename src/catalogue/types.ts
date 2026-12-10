@@ -38,6 +38,11 @@ export interface Weapon {
 	added?: Addition[];
 	/** Weapons that a model takes together with this one, such as the power fist that comes with an assault cannon. */
 	comesWith?: string[];
+	/**
+	 * Those of them that take the place of a weapon that the model gives up, even if other options add them, such
+	 * as the torturer's tool that comes with a hexrifle instead of twin torturer's tools.
+	 */
+	comesInPlace?: string[];
 	/** The wargear that it comes with, such as a gun drone. There's one for each of those. */
 	wargear?: string;
 }
@@ -52,6 +57,8 @@ export interface Amount {
 	 * which models it's for, such as in "For every 5 models in this unit, 1 Gunner".
 	 */
 	model?: number;
+	/** Only counts if the unit has this many models, such as in "If this unit contains 10 models". */
+	size?: { min?: number; max?: number };
 }
 
 export interface WeaponLimit {

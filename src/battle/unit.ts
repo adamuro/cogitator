@@ -18,6 +18,7 @@ import type {
 } from "./types";
 import {
 	changeWargearCount,
+	getChosenWargearCount,
 	getMaxWargearCount,
 	getStandardCount,
 	getWargearCount,
@@ -471,8 +472,10 @@ function getChosenCount(unit: BattleUnit, weapon: BattleWeapon): number {
 }
 
 /**
- * Returns how many of each weapon of a group are used. If the models can't hold all that were chosen,
- * for example after some of them were removed, the weapons that were added are left out first.
+ * Returns how many of each weapon of a group are used. What the options no longer allow, such as the special
+ * weapons of a unit that has become too small for them, is left out, and the models have the weapons that it
+ * replaced instead, as far as they have room for them. If they can't hold all that were chosen, for example
+ * after some of them were removed, the weapons that were added are left out first.
  */
 function getGroupCounts(
 	unit: BattleUnit,
@@ -481,12 +484,30 @@ function getGroupCounts(
 	const counts = new Map(
 		group.map((weapon) => [
 			weapon.id,
-			Math.min(getChosenCount(unit, weapon), getWeaponCap(unit, weapon)),
+			getChosenCount(unit, weapon) - getLeftOutCount(unit, weapon),
 		]),
 	);
-	let excess =
-		[...counts.values()].reduce((sum, count) => sum + count, 0) -
-		getSlots(unit, group);
+	const slots = getSlots(unit, group);
+	const getTotal = () =>
+		[...counts.values()].reduce((sum, count) => sum + count, 0);
+	let room = slots - getTotal();
+	for (const { names, count } of getLeftOut(unit, group)) {
+		let left = Math.min(count, room);
+		for (const weapon of group) {
+			if (left <= 0) break;
+			if (!names.includes(weapon.name)) continue;
+			const used = counts.get(weapon.id) ?? 0;
+			const back = Math.min(
+				left,
+				Math.max(0, getDefaultCount(unit, weapon) - used),
+			);
+			counts.set(weapon.id, used + back);
+			left -= back;
+			room -= back;
+		}
+	}
+
+	let excess = getTotal() - slots;
 	for (const weapon of [...group].reverse()) {
 		if (excess <= 0) break;
 		const count = counts.get(weapon.id) ?? 0;
@@ -496,6 +517,71 @@ function getGroupCounts(
 		excess -= removed;
 	}
 	return counts;
+}
+
+/**
+ * Returns what the players chose that the options no longer allow, such as a special weapon of a unit that has
+ * become too small for it, with the weapons of a group that it replaced, by their names. The models get those
+ * back. That's because what the counts leave out doesn't take any room from them either.
+ */
+function getLeftOut(
+	unit: BattleUnit,
+	group: BattleWeapon[],
+): { names: string[]; count: number }[] {
+	const [first] = group;
+	if (!first) return [];
+	const names = group.map(({ name }) => name);
+
+	const weapons = unit.weapons.flatMap((weapon) => {
+		if (weapon.partId !== first.partId || weapon.custom) return [];
+		if (weapon.wargear !== undefined) return [];
+		const replaced =
+			weapon.type === first.type
+				? weapon.replaces
+				: getOtherReplaced(unit, weapon);
+		// Those that came as extra weapons with what's left out replaced nothing.
+		const count = getLeftOutCount(unit, weapon, true);
+		return count > 0 && replaced.some((name) => names.includes(name))
+			? { names: replaced, count }
+			: [];
+	});
+	const wargear = unit.wargear ?? [];
+	const counts =
+		wargear.length > 0 ? getWargearCounts(unit) : new Map<string, number>();
+	const pieces = wargear.flatMap((piece) => {
+		const { id, partId, replaces = [] } = piece;
+		if (partId !== first.partId) return [];
+		const count = getChosenWargearCount(unit, piece) - (counts.get(id) ?? 0);
+		return count > 0 && replaces.some((name) => names.includes(name))
+			? { names: replaces, count }
+			: [];
+	});
+	return [...weapons, ...pieces];
+}
+
+/**
+ * Returns how many of a weapon the players chose that the options no longer allow, such as the special weapons
+ * of a unit that has become too small for them. The weapons that came with those, such as the torturer's tools
+ * of hexrifles, go with them, or only those that came in place of something if that's asked for.
+ */
+function getLeftOutCount(
+	unit: BattleUnit,
+	weapon: BattleWeapon,
+	inPlace = false,
+): number {
+	const getExcess = (other: BattleWeapon) =>
+		Math.max(0, getChosenCount(unit, other) - getWeaponCap(unit, other));
+	const partners = unit.weapons.reduce((sum, other) => {
+		const companions = (inPlace ? other.comesInPlace : other.comesWith) ?? [];
+		return other.partId === weapon.partId && companions.includes(weapon.name)
+			? sum + getExcess(other)
+			: sum;
+	}, 0);
+	const added = Math.max(
+		0,
+		getChosenCount(unit, weapon) - getDefaultCount(unit, weapon),
+	);
+	return Math.max(getExcess(weapon), Math.min(partners, added));
 }
 
 /**
@@ -542,7 +628,8 @@ function getFreeSlots(unit: BattleUnit, group: BattleWeapon[]): number {
 /**
  * How many weapons of a group the models could still take in place of those that they've given up. The room of
  * options that give models more weapons than they give up, such as a second storm bolter, is left out: only the
- * weapons that those options add can use it.
+ * weapons that those options add can use it. Those that came in place of others, such as the torturer's tools of
+ * hexrifles, don't.
  */
 function getFreeHands(unit: BattleUnit, group: BattleWeapon[]): number {
 	const free = getFreeSlots(unit, group);
@@ -555,12 +642,30 @@ function getFreeHands(unit: BattleUnit, group: BattleWeapon[]): number {
 				? sum +
 					Math.max(
 						0,
-						getWeaponCount(unit, weapon) - getDefaultCount(unit, weapon),
+						getWeaponCount(unit, weapon) -
+							getDefaultCount(unit, weapon) -
+							getCameInPlace(unit, weapon),
 					)
 				: sum,
 		0,
 	);
 	return free - room + Math.min(room, added);
+}
+
+/** How many of a weapon came with others in place of what the models gave up, like the tools of hexrifles. */
+function getCameInPlace(unit: BattleUnit, weapon: BattleWeapon): number {
+	return unit.weapons.reduce(
+		(sum, other) =>
+			other.partId === weapon.partId &&
+			other.comesInPlace?.includes(weapon.name)
+				? sum +
+					Math.max(
+						0,
+						getWeaponCount(unit, other) - getDefaultCount(unit, other),
+					)
+				: sum,
+		0,
+	);
 }
 
 /** How many more of a weapon the models can take without giving up the weapons that it replaces. */
@@ -605,7 +710,8 @@ function getTakenInPlace(unit: BattleUnit, group: BattleWeapon[]): number {
 			sum +
 			Math.max(
 				0,
-				Math.min(getChosenCount(unit, other), getWeaponCap(unit, other)) -
+				getChosenCount(unit, other) -
+					getLeftOutCount(unit, other) -
 					getDefaultCount(unit, other),
 			),
 		0,
@@ -674,7 +780,8 @@ export function setWeaponCount(
 		const other = findWeapon(result, weapon.partId, name);
 		if (!other) return result;
 		const count = getWeaponCount(result, other) + change;
-		return changeWeaponCount(result, other, count);
+		const inPlace = weapon.comesInPlace?.includes(name) ?? false;
+		return changeWeaponCount(result, other, count, inPlace);
 	}, changed);
 	// So does wargear that comes with it, such as the storm shield of a thunder hammer.
 	return (armed.wargear ?? [])
@@ -811,12 +918,14 @@ function getSwapsInPlace(
 
 /**
  * Changes how many of a weapon are used, as setWeaponCount() does, but leaves the wargear that comes with it
- * as it is.
+ * as it is. A weapon that comes in place of another, such as the torturer's tool of a hexrifle, always takes
+ * the place of what it replaces, even if an option can add it too.
  */
 function changeWeaponCount(
 	unit: BattleUnit,
 	weapon: BattleWeapon,
 	wanted: number,
+	inPlace = false,
 ): BattleUnit {
 	const count = Math.max(0, Math.min(wanted, getMaxWeaponCount(unit, weapon)));
 	if (weapon.custom && count === 0) {
@@ -827,7 +936,7 @@ function changeWeaponCount(
 	}
 
 	const change = count - getWeaponCount(unit, weapon);
-	const swaps = getSwaps(unit, weapon, change);
+	const swaps = getSwaps(unit, weapon, change, inPlace);
 	const swapped = [...swaps.values()].reduce((sum, given) => sum + given, 0);
 
 	const changed: BattleUnit = {
@@ -857,12 +966,14 @@ function changeWeaponCount(
 
 /**
  * Returns how many of each weapon the models give up when they take more of a weapon, or how many they
- * take back (as a negative number) when they give some of it up.
+ * take back (as a negative number) when they give some of it up. A weapon that comes in place of another
+ * doesn't use the room that options add.
  */
 function getSwaps(
 	unit: BattleUnit,
 	weapon: BattleWeapon,
 	change: number,
+	inPlace: boolean,
 ): Map<string, number> {
 	const swaps = new Map<string, number>();
 	const replaced = unit.weapons.filter(
@@ -872,7 +983,10 @@ function getSwaps(
 			weapon.replaces.includes(other.name),
 	);
 	// The models have a free hand if they've given up some of these weapons without taking others.
-	const free = getRoomFor(unit, weapon, getInterchangeable(unit, weapon));
+	const group = getInterchangeable(unit, weapon);
+	const free = inPlace
+		? getFreeHands(unit, group)
+		: getRoomFor(unit, weapon, group);
 
 	if (change > 0) {
 		let needed = change - Math.max(0, free);
@@ -882,8 +996,9 @@ function getSwaps(
 			swaps.set(other.name, given);
 			needed -= given;
 		}
-	} else if (change < 0 && free <= 0) {
-		// Models only take back the weapons that they gave up for this one.
+	} else if (change < 0 && (inPlace || free <= 0)) {
+		// Models only take back the weapons that they gave up for this one, which it took the place of if it came
+		// in place of them.
 		let returned = Math.min(-change, weapon.extra);
 		for (const other of replaced) {
 			const taken = Math.min(returned, -other.extra);

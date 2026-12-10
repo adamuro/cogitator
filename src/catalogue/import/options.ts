@@ -24,9 +24,18 @@ const NUMBERS: Record<string, number> = {
 };
 const NUMBER = `(\\d+|${Object.keys(NUMBERS).join("|")})`;
 
-/** Reads texts such as "This model's bolt pistol can be replaced with 1 plasma pistol." */
+/**
+ * Reads texts such as "This model's bolt pistol can be replaced with 1 plasma pistol." or "If this model is equipped
+ * with 1 psychic gifts, its melee weapon can be replaced with 1 force weapon."
+ */
 export const SWAP =
-	/(?:(?:have|has) (?:their|its|his|her) |replace (?:their|its|his|her) |s?' ?s? )(.+?) (?:(?:can (?:each )?be )?replaced )?with (.+)/;
+	/(?:(?:have|has) (?:their|its|his|her) |replace (?:their|its|his|her) |, (?:their|its|his|her) |s?' ?s? )(.+?) (?:(?:can (?:each )?be )?replaced )?with (.+)/;
+/**
+ * Reads the headings of lists of options that they're a condition of, such as "If this unit contains 10 models:"
+ * or "For every 5 models in this unit:".
+ */
+const CONDITION =
+	/^(?:if (?:this|the) unit contains .+? models?|for every \w+ models?(?: in (?:this|the) unit)?):$/i;
 /** Reads texts such as "This model can be equipped with up to two of the following". */
 const ADDITION = /^(.*?) can (?:each )?(?:be equipped with|have)\b:? ?(.*)$/;
 
@@ -97,6 +106,13 @@ export function parseOptions(rows: Row[], models: ModelProfile[]) {
 function parseOption(html: string, models: ModelProfile[]): WargearOption[] {
 	const [head = "", list] = html.split(/<ul[^>]*>/i);
 	const text = toPlainText(head);
+	// "If this unit contains 10 models:" or "For every 5 models in this unit:" is about each option of its list.
+	if (list && CONDITION.test(text)) {
+		return list
+			.split(/<li[^>]*>/i)
+			.slice(1)
+			.flatMap((item) => parseOption(`${text} ${item}`, models));
+	}
 	// "... replaced with 1 combi-weapon, or can be equipped with one of the following" offers two things.
 	const either = text.match(
 		/^(.+?) (can (?:each )?have .+? replaced with .+?), or (can (?:each )?be equipped with.*)$/,
@@ -183,15 +199,33 @@ function parseChoice(choice: string): Item[] {
 /** Reads who can take an option, such as "This model" or "For every 5 models in this unit, 1 model". */
 function parseTakers(subject: string, models: ModelProfile[]): Amount | null {
 	const text = subject.trim();
+	// "If this unit contains 10 models, 1 model" is only for units of that size.
+	const size = text.match(
+		new RegExp(
+			`^if (?:this|the) unit contains (only )?${NUMBER} (or (?:more|fewer|less) )?models?[,:] `,
+			"i",
+		),
+	);
+	if (size) {
+		const count = readNumber(size[2]);
+		const range = size[1]
+			? { min: count, max: count }
+			: /fewer|less/i.test(size[3] ?? "")
+				? { max: count }
+				: { min: count };
+		const takers = parseTakers(text.slice(size[0].length), models);
+		return takers && { ...takers, size: range };
+	}
+
 	const every = text.match(
 		new RegExp(
-			`^(?:for every ${NUMBER}|if (?:this|the) unit contains ${NUMBER}) models?(?: in (?:this|the) unit)?, (?:(?:up to )?${NUMBER}\\b)?`,
+			`^for every ${NUMBER} models?(?: in (?:this|the) unit)?[,:] (?:(?:up to )?${NUMBER}\\b)?`,
 			"i",
 		),
 	);
 	if (every) {
-		const per = readNumber(every[1] ?? every[2] ?? "1");
-		const count = every[3] ? readNumber(every[3]) : 1;
+		const per = readNumber(every[1]);
+		const count = every[2] ? readNumber(every[2]) : 1;
 		// "For every 5 models in this unit, 1 Gunner" is only for one kind of model.
 		const names = models.map(({ name }) => name);
 		const [named, ...others] = findNames(text.slice(every[0].length), names);
@@ -200,8 +234,11 @@ function parseTakers(subject: string, models: ModelProfile[]): Amount | null {
 			: { count, per };
 	}
 
-	// "If this model is equipped with a deff rolla, it can..." is about the model itself.
-	const rest = text.replace(/^if .+?, /i, "");
+	// "If this model is equipped with a deff rolla, it can..." is about the model itself, and "If the Acothyst is
+	// not equipped with a power weapon, its torturer's tool..." about the Acothyst.
+	const rest = text
+		.replace(/^if .+?, /i, "")
+		.replace(/^if (?:the )?(.+?) (?:is|are|has|have)\b.*$/i, "$1");
 	if (/^(?:this|that) (?:model|unit)$|^it$/i.test(rest)) return { count: 1 };
 	if (
 		/^(?:any number of|every|all|each)(?: of the)? models?(?: in (?:this|the) unit)?$/i.test(
@@ -357,6 +394,8 @@ export interface ChoiceSwap {
 	others: string[];
 	/** The other weapons that the choice gives with it. */
 	comesWith: string[];
+	/** Those of them that take the place of weapons that the models give up, rather than being extra. */
+	inPlace: string[];
 	/**
 	 * Set if the choice gives more weapons of its type than the models give up, and this is one of the extra ones,
 	 * such as a second weapon. It uses the room that the option adds.
@@ -394,6 +433,7 @@ export function getChoiceSwaps(
 				replaces,
 				others: [],
 				comesWith: [],
+				inPlace: [],
 				isAdded: false,
 			};
 		}
@@ -421,6 +461,16 @@ export function getChoiceSwaps(
 							(other) => other.name === name && types.has(other.type),
 						),
 				);
+				const companions = [
+					...new Set(takes.filter((name) => name !== weapon.name)),
+				];
+				const isInPlace = (name: string) => {
+					const type = weapons.find((other) => other.name === name)?.type;
+					if (!type) return false;
+					return (
+						ofType(takes, type).lastIndexOf(name) < ofType(gives, type).length
+					);
+				};
 				return {
 					option: index,
 					replaces:
@@ -428,7 +478,8 @@ export function getChoiceSwaps(
 							? [...new Set(replaced)]
 							: [],
 					others: takes[0] === weapon.name ? [...new Set(others)] : [],
-					comesWith: [...new Set(takes.filter((name) => name !== weapon.name))],
+					comesWith: companions,
+					inPlace: companions.filter(isInPlace),
 					isAdded,
 				};
 			});

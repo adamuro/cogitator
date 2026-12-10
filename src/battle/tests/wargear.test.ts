@@ -719,6 +719,29 @@ describe("wargear in place of weapons", () => {
 		});
 	});
 
+	it("gives back the weapons that it replaced when the unit is too small for it", () => {
+		const takers = { count: 1, per: 5 };
+		const unit = createUnit({
+			...nobz,
+			wargear: [{ ...krumpas, limit: { ...krumpas.limit, takers } }],
+		});
+		const resize = (resized: BattleUnit, count: number) => {
+			const [model] = resized.models;
+			if (!model) throw new Error("The unit has no models.");
+			return setModelCount(resized, model, count);
+		};
+
+		const armed = equip({ "Paired krumpas": 2 }, resize(unit, 10));
+		expect(getCounts(armed)).toMatchObject({
+			Shoota: 8,
+			"Paired krumpas": 2,
+		});
+		expect(getCounts(resize(armed, 5))).toMatchObject({
+			Shoota: 4,
+			"Paired krumpas": 1,
+		});
+	});
+
 	it("is taken by models that have given up their weapons already", () => {
 		const unit = createUnit(nobz);
 		const unarmed = setWeaponCount(unit, getWeapon(unit, "Shoota"), 4);

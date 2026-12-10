@@ -147,6 +147,47 @@ describe("wargear options", () => {
 		});
 	});
 
+	test("can be only for units of some sizes", () => {
+		const weapons = importLimits(
+			[
+				"Rifle",
+				"Flamer",
+				"Plasma gun",
+				"Meltagun",
+				"Heavy bolter",
+				"Grenade launcher",
+			].map(ranged),
+			"Every model is equipped with: rifle.",
+			[
+				"If this unit contains 10 models, one model's rifle can be replaced with 1 flamer.",
+				"If this unit contains only 5 models, 1 Trooper's rifle can be replaced with 1 plasma gun.",
+				"If this unit contains 9 or fewer models:<ul><li>Up to 2 models can each have their rifle replaced with 1 meltagun</li></ul>",
+				"If this unit contains 10 or more models:<ul><li>Up to 4 models can each have their rifle replaced with 1 meltagun</li><li>1 Trooper can replace its rifle with 1 heavy bolter</li></ul>",
+				"For every 5 models in this unit:<ul><li>1 model's rifle can be replaced with 1 grenade launcher</li></ul>",
+			],
+		);
+
+		expect(weapons.get("Flamer")?.limit).toEqual({
+			offered: [{ count: 1, size: { min: 10 } }],
+		});
+		expect(weapons.get("Plasma gun")?.limit).toEqual({
+			offered: [{ count: 1, size: { min: 5, max: 5 } }],
+		});
+		// The options of a list share its condition.
+		expect(weapons.get("Meltagun")?.limit).toEqual({
+			offered: [
+				{ count: 2, size: { max: 9 } },
+				{ count: 4, size: { min: 10 } },
+			],
+		});
+		expect(weapons.get("Heavy bolter")?.limit).toEqual({
+			offered: [{ count: 1, size: { min: 10 } }],
+		});
+		expect(weapons.get("Grenade launcher")?.limit).toEqual({
+			offered: [{ count: 1, per: 5 }],
+		});
+	});
+
 	test("follow footnotes about how many weapons each model can have", () => {
 		const weapons = importLimits(
 			[ranged("Burst cannon"), ranged("Missile pod")],
@@ -171,9 +212,14 @@ function importSwaps(wargear: Row[], loadout: string, options: string[]) {
 		createModel("Trooper", 5, 10),
 	]);
 	return new Map(
-		weapons.map(({ name, replaces, added, comesWith }) => [
+		weapons.map(({ name, replaces, added, comesWith, comesInPlace }) => [
 			name,
-			{ replaces, options: added?.map(({ option }) => option), comesWith },
+			{
+				replaces,
+				options: added?.map(({ option }) => option),
+				comesWith,
+				comesInPlace,
+			},
 		]),
 	);
 }
@@ -227,6 +273,38 @@ describe("the choices of wargear options", () => {
 			replaces: [],
 			options: [0],
 			comesWith: ["Boltstorm gauntlets"],
+			comesInPlace: ["Boltstorm gauntlets"],
+		});
+	});
+
+	test("tell which weapons of a set take the place of what's given up", () => {
+		const weapons = importSwaps(
+			[
+				ranged("Death spinner"),
+				ranged("Spinneret rifle"),
+				ranged("Death weavers"),
+				melee("Powerblades"),
+			],
+			"Every model is equipped with: death spinner.",
+			[
+				"Any number of Troopers can each have their death spinner replaced with one of the following:<ul><li>1 spinneret rifle and 1 death weavers</li><li>1 powerblades and 1 death weavers</li></ul>",
+			],
+		);
+
+		// The death weavers are extra next to a spinneret rifle, but replace the death spinner next to powerblades.
+		expect(weapons.get("Spinneret rifle")).toEqual({
+			replaces: ["Death spinner"],
+			comesWith: ["Death weavers"],
+		});
+		expect(weapons.get("Powerblades")).toEqual({
+			replaces: [],
+			options: [0],
+			comesWith: ["Death weavers"],
+			comesInPlace: ["Death weavers"],
+		});
+		expect(weapons.get("Death weavers")).toEqual({
+			replaces: ["Death spinner"],
+			options: [0],
 		});
 	});
 
@@ -253,11 +331,26 @@ describe("the choices of wargear options", () => {
 		expect(weapons.get("Skorcha")).toEqual({
 			replaces: ["Shoota"],
 			comesWith: ["Choppa"],
+			comesInPlace: ["Choppa"],
 		});
 		expect(weapons.get("Choppa")).toEqual({
 			replaces: ["Krumpa"],
 			comesWith: ["Skorcha"],
+			comesInPlace: ["Skorcha"],
 		});
+	});
+
+	test("can be for models that have something else", () => {
+		const weapons = importSwaps(
+			[melee("Blade"), melee("Tool"), melee("Power weapon")],
+			"Every model is equipped with: blade.",
+			[
+				"Any number of Troopers can each have their blade replaced with 1 tool.",
+				"If a Trooper is not equipped with a power weapon, its tool can be replaced with 1 power weapon.",
+			],
+		);
+
+		expect(weapons.get("Power weapon")).toEqual({ replaces: ["Tool"] });
 	});
 
 	test("count the weapons that models give up and take", () => {
@@ -309,7 +402,7 @@ describe("the choices of wargear options", () => {
 			[ranged("Blaster"), ranged("Flamer"), ranged("Rail rifle")],
 			"Every model is equipped with: blaster.",
 			[
-				"If this unit contains 10 models:<ul><li>1 Trooper can replace its blaster with 1 flamer</li><li>1 Trooper can replace its blaster with 1 rail rifle</li></ul>",
+				"You can select one of the following options:<ul><li>1 Trooper can replace its blaster with 1 flamer</li><li>1 Trooper can replace its blaster with 1 rail rifle</li></ul>",
 			],
 		);
 

@@ -75,6 +75,9 @@ export function importWeapons(
 			choices.some((choice) => choice.option === option && choice.isAdded),
 		);
 		const comesWith = getShared(choices, ({ comesWith }) => comesWith);
+		const comesInPlace = getShared(choices, ({ inPlace }) => inPlace).filter(
+			(name) => comesWith.includes(name),
+		);
 		return {
 			...weapon,
 			used,
@@ -89,6 +92,7 @@ export function importWeapons(
 			...(limit && { limit }),
 			...(added.length > 0 && { added }),
 			...(comesWith.length > 0 && { comesWith }),
+			...(comesInPlace.length > 0 && { comesInPlace }),
 		};
 	});
 }

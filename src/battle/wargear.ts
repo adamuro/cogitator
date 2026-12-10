@@ -24,7 +24,7 @@ export function getWargearCounts(unit: BattleUnit): Map<string, number> {
 		const count = Math.max(
 			0,
 			Math.min(
-				getChosenCount(unit, wargear),
+				getChosenWargearCount(unit, wargear),
 				each * takers,
 				room * takers - others,
 			),
@@ -44,7 +44,10 @@ export function getStandardCount(
 }
 
 /** How many pieces the player chose, which can be more than the models have room for. */
-function getChosenCount(unit: BattleUnit, wargear: BattleWargear): number {
+export function getChosenWargearCount(
+	unit: BattleUnit,
+	wargear: BattleWargear,
+): number {
 	return Math.max(0, getStandardCount(unit, wargear) + wargear.extra);
 }
 
