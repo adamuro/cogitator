@@ -23,6 +23,7 @@ next-env.d.ts
 
 # unit data, see "Unit data" in the README
 /public/units.json
+/public/details.json
 
 # misc
 .DS_Store

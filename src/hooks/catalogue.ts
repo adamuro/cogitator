@@ -1,6 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import type { Catalogue, Detachment, Stratagem, Unit } from "@/catalogue/types";
+import type {
+	Catalogue,
+	Detachment,
+	DetailsCatalogue,
+	Stratagem,
+	Unit,
+} from "@/catalogue/types";
 
 /** Loads the units created by `npm run update-units`. */
 export function useCatalogue() {
@@ -15,6 +21,34 @@ export function useCatalogue() {
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: 1,
 	});
+}
+
+const details = queryOptions({
+	queryKey: ["details"],
+	queryFn: async (): Promise<DetailsCatalogue> => {
+		const response = await fetch("/details.json");
+		if (!response.ok) throw new Error("The details of the units are missing.");
+
+		return response.json();
+	},
+	staleTime: Number.POSITIVE_INFINITY,
+	retry: 1,
+});
+
+/**
+ * Loads the abilities of the units with their rules, and the choices of their weapons, which only their full profiles
+ * show, once one of them opens.
+ */
+export function useDetails() {
+	return useQuery(details);
+}
+
+/** Starts loading what the full profiles show before one opens, such as while the pointer is over its button. */
+export function usePrefetchDetails(): () => void {
+	const client = useQueryClient();
+	return () => {
+		void client.prefetchQuery(details);
+	};
 }
 
 /** The units of the catalogue by their ids. Empty until the catalogue has loaded. */

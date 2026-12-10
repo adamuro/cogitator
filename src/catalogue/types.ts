@@ -14,8 +14,14 @@ export interface ModelProfile {
 	invulnerable?: number;
 	/** Set when the invulnerable save only works against one type of attack. */
 	invulnerableAgainst?: AttackType;
+	/** What the datasheet says about the invulnerable save, such as "Against ranged attacks only". */
+	invulnerableNote?: string;
 	feelNoPain?: number;
 	character?: boolean;
+	/** Characteristics that only the full profile shows, as the datasheet writes them, such as 6" or 6+. */
+	movement?: string;
+	leadership?: string;
+	objectiveControl?: string;
 }
 
 export interface Weapon {
@@ -187,4 +193,65 @@ export interface Catalogue {
 	units: Unit[];
 	detachments: Detachment[];
 	stratagems: Stratagem[];
+}
+
+/** What the full profile of a unit shows besides what the app uses. It's loaded once a full profile opens. */
+export interface DatasheetDetails {
+	abilities: AbilityText[];
+	/** In upper case, like the keywords of the unit, which include them. */
+	factionKeywords: string[];
+	/** Every weapon of the unit, grouped with the choices that its wargear options give. */
+	weapons: WeaponGroup[];
+}
+
+/**
+ * Weapons of one type that go together in the full profile of a unit: weapons that the models have, with the choices
+ * that the wargear options give in place of them, or the choices of an option that lets models take more weapons.
+ */
+export interface WeaponGroup {
+	type: AttackType;
+	/**
+	 * The weapons that the models have, by name, which the choices replace. Weapons that the models give up together,
+	 * such as a bolter and a pistol for a plasma pistol, share a group. Empty if the choices are taken besides them.
+	 */
+	standard: string[];
+	choices: WeaponChoice[];
+	/** How many of the choices each model can take, if that's more than one, as in "up to two of the following". */
+	picks?: number;
+}
+
+/** Weapons of one type that a choice of a wargear option gives, in place of the standard ones of its group or besides. */
+export interface WeaponChoice {
+	weapons: { name: string; count: number }[];
+	/** Who can take it. Left out if every model can. */
+	takers?: Amount;
+	/**
+	 * What the models give up for it, by name, if that isn't just the standard weapons of its group, such as a weapon of
+	 * the other type, or one of the weapons that the group's models give up together.
+	 */
+	instead?: string[];
+	/** What it gives besides that the group doesn't show, by name, such as a weapon of the other type or a storm shield. */
+	with?: string[];
+}
+
+/** An ability of a datasheet with its rules, such as "Deep Strike" or "Oath of Moment". */
+export interface AbilityText {
+	name: string;
+	/** Core and faction abilities are shared by many datasheets, and wargear abilities come with wargear. */
+	kind: "core" | "faction" | "datasheet" | "wargear";
+	/**
+	 * Each paragraph, heading and list item is on a line of its own, and list items start with "• ". Each row of a table
+	 * is a line too, with "|" before each cell. Headings are short and in capitals.
+	 */
+	text?: string;
+	/** Rules that many datasheets share, such as those of Deep Strike, are kept once, by this id. */
+	rules?: string;
+}
+
+/** The details of every unit of the catalogue, by the ids of the units. */
+export interface DetailsCatalogue {
+	updated: string;
+	units: Record<string, DatasheetDetails>;
+	/** The rules that many datasheets share, by their ids. */
+	rules: Record<string, string>;
 }

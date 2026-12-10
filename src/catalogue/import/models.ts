@@ -1,7 +1,7 @@
 import type { AttackType } from "@/simulation/types";
 import type { ModelProfile } from "../types";
 import type { Row } from "./tables";
-import { normaliseName, toPlainText, toTitleCase } from "./text";
+import { capitalise, normaliseName, toPlainText, toTitleCase } from "./text";
 
 const COUNT_PATTERN = /^(\d+)(?:\s*-\s*(\d+))? (.+?)$/;
 
@@ -81,6 +81,14 @@ function importProfile(profile: Row) {
 		: /against melee attacks/i.test(note) && !/improved/i.test(note)
 			? "melee"
 			: undefined;
+	// Notes such as "* Against ranged attacks only" go with the asterisk of the save.
+	const invulnerableNote = capitalise(toPlainText(note).replace(/^\*\s*/, ""));
+	// Characteristics that a model doesn't have, such as the Move of a building, are written as "-".
+	const [movement, leadership, objectiveControl] = [
+		profile.M,
+		profile.Ld,
+		profile.OC,
+	].map((value) => toPlainText(value ?? "").replace(/^-$/, ""));
 
 	return {
 		toughness: Number.parseInt(profile.T ?? "", 10),
@@ -88,6 +96,10 @@ function importProfile(profile: Row) {
 		save: Number.parseInt(profile.Sv ?? "", 10) || 7,
 		...(invulnerable && { invulnerable }),
 		...(invulnerable && against && { invulnerableAgainst: against }),
+		...(invulnerable && invulnerableNote && { invulnerableNote }),
+		...(movement && { movement }),
+		...(leadership && { leadership }),
+		...(objectiveControl && { objectiveControl }),
 	};
 }
 

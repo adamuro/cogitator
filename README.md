@@ -17,9 +17,9 @@ Before you push, run `npm test`, `npm run typecheck` and `npm run check`.
 
 ## Unit data
 
-`npm run update-units` downloads the [data export of Wahapedia](https://wahapedia.ru/wh40k11ed/the-rules/data-export) and turns it into `public/units.json`. Run it again when the rules change. The export leaves out wargear that a faction describes once for all of its units, such as the drones of the T'au Empire, so the script reads it from the faction's page. If that page can't be downloaded, the units are saved without it.
+`npm run update-units` downloads the [data export of Wahapedia](https://wahapedia.ru/wh40k11ed/the-rules/data-export) and turns it into `public/units.json`, and `public/details.json` with what only the full profiles of the units show and load: their abilities with their rules, and the weapons that their models can choose from. Run it again when the rules change. The export leaves out wargear that a faction describes once for all of its units, such as the drones of the T'au Empire, so the script reads it from the faction's page. If that page can't be downloaded, the units are saved without it.
 
-The file isn't in git because the data belongs to Games Workshop. A deployment has to create it before the build:
+The files aren't in git because the data belongs to Games Workshop. A deployment has to create them before the build:
 
 ```sh
 npm run update-units && npm run build
@@ -27,7 +27,7 @@ npm run update-units && npm run build
 
 On Vercel, `vercel.json` does this. The "Update units" workflow redeploys every Monday, so that new rules arrive without a code change. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
 
-Without the file, players can still create custom units.
+Without the files, players can still create custom units.
 
 ## Where things are
 

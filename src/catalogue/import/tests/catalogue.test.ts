@@ -100,6 +100,33 @@ describe("models", () => {
 		]);
 	});
 
+	test("keep what only their full profile shows", () => {
+		const profile = {
+			...MODEL,
+			name: "Squad",
+			M: '6"',
+			Ld: "6+",
+			OC: "2",
+			inv_sv: "5",
+			inv_sv_descr: "* against ranged attacks only",
+		};
+		const [model] = importUnit({ Datasheets_models: [profile] }).models;
+		expect(model).toMatchObject({
+			movement: '6"',
+			leadership: "6+",
+			objectiveControl: "2",
+			invulnerable: 5,
+			invulnerableNote: "Against ranged attacks only",
+		});
+	});
+
+	test("leave out the characteristics that they don't have", () => {
+		const profile = { ...MODEL, name: "Squad", M: "-", Ld: "6+", OC: "-" };
+		const [model] = importUnit({ Datasheets_models: [profile] }).models;
+		expect(model).not.toHaveProperty("movement");
+		expect(model).not.toHaveProperty("objectiveControl");
+	});
+
 	test("get Feel No Pain from the core ability", () => {
 		const ability = {
 			datasheet_id: "1",

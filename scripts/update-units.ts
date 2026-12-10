@@ -1,10 +1,11 @@
 /**
- * Downloads the Wahapedia data export and turns it into the list of units used by the app.
- * Run it with `npm run update-units`.
+ * Downloads the Wahapedia data export and turns it into the list of units used by the app, and the details that
+ * only their full profiles show. Run it with `npm run update-units`.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { buildCatalogue } from "@/catalogue/import";
+import { importDetails } from "@/catalogue/import/details";
 import { parseTable, TABLES, type Tables } from "@/catalogue/import/tables";
 import { normaliseName, toPlainText } from "@/catalogue/import/text";
 import {
@@ -15,6 +16,7 @@ import {
 
 const EXPORT_URL = "https://wahapedia.ru/wh40k11ed";
 const OUTPUT_FILE = "public/units.json";
+const DETAILS_FILE = "public/details.json";
 
 async function download(url: string) {
 	const response = await fetch(url);
@@ -61,3 +63,7 @@ await writeFile(OUTPUT_FILE, JSON.stringify(catalogue));
 console.log(
 	`Saved ${catalogue.units.length} units from ${catalogue.updated} to ${OUTPUT_FILE}.`,
 );
+
+const details = importDetails(tables, catalogue.units);
+await writeFile(DETAILS_FILE, JSON.stringify(details));
+console.log(`Saved their abilities and weapon choices to ${DETAILS_FILE}.`);

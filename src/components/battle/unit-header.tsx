@@ -28,6 +28,7 @@ import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
 import { DiceMenu } from "./dice-menu";
+import { FullProfileButton } from "./full-profile";
 import { StratagemMenu } from "./stratagems";
 import { UnitPicker } from "./unit-picker";
 
@@ -139,33 +140,36 @@ export function UnitSetup({
 					/>
 				</div>
 			)}
-			<UnitPicker
-				title={`Choose the ${side}`}
-				army={unit.army}
-				onSelect={onChange}
-			>
-				<button
-					type="button"
-					className="flex w-full items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+			<div className="flex gap-2">
+				<UnitPicker
+					title={`Choose the ${side}`}
+					army={unit.army}
+					onSelect={onChange}
 				>
-					{main.custom ? "Choose another unit" : main.name}
-					<ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
-				</button>
-			</UnitPicker>
-			{attached.map((part) => (
-				<div
-					key={part.id}
-					className="flex items-center justify-between gap-2 rounded-lg bg-muted py-1 pr-1 pl-3 leading-tight font-medium"
-				>
-					{part.name}
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={`Remove ${part.name}`}
-						onClick={() => onChange(detachUnit(unit, part.id))}
+					<button
+						type="button"
+						className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 					>
-						<X />
-					</Button>
+						{main.custom ? "Choose another unit" : main.name}
+						<ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+					</button>
+				</UnitPicker>
+				{!main.custom && <FullProfileButton id={main.id} />}
+			</div>
+			{attached.map((part) => (
+				<div key={part.id} className="flex gap-2">
+					<div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-muted py-1 pr-1 pl-3 leading-tight font-medium">
+						<span className="min-w-0 flex-1">{part.name}</span>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label={`Remove ${part.name}`}
+							onClick={() => onChange(detachUnit(unit, part.id))}
+						>
+							<X />
+						</Button>
+					</div>
+					<FullProfileButton id={part.id} />
 				</div>
 			))}
 			{main.custom ? (

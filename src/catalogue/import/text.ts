@@ -19,6 +19,96 @@ export function toPlainText(html: string): string {
 		.trim();
 }
 
+/**
+ * Turns the HTML of a rule into text to show, with each paragraph, heading and list item on a line of its own, and
+ * "• " before each list item. Each row of a table with several columns is a line, with "|" before each cell. The name
+ * above a core rule, its flavour text, its pictures and the numbers of rules are left out, and so are the boxes that
+ * show a characteristic which the rule changes, because the rule says it again.
+ */
+export function toRulesText(html: string): string {
+	return writeRows(
+		writeDice(html)
+			.replace(/<div class="abName">.*?<\/div>/g, "")
+			// Headings in core rules have their numbers, and some rules have marks where answers to questions go.
+			.replace(/<span class="h_number">.*?<\/span>|\$FAQ\$/g, "")
+			.replace(/<p class="[^"]*ShowFluff[^"]*">.*?<\/p>/g, "")
+			.replace(/<div class="dsCharWrap".*?dsCharValue.*?(?:<\/div>){4}/gs, "")
+			.replace(
+				/<div class="cruWarpChargeName">(.*?)<\/div>\s*<div class="cruWarpChargeTS">\s*<div class="cruWarpChargeTSNumber">(.*?)<\/div>/gs,
+				(_, name: string, value: string) =>
+					`${toTitleCase(toPlainText(name))} ${value}`,
+			)
+			// The names of orders, plagues and the like are headings.
+			.replace(
+				/<p\b[^>]*\bimpact18\b[^>]*>(.*?)<\/p>/gs,
+				(_, name: string) => `<p>${toPlainText(name).toUpperCase()}</p>`,
+			),
+	)
+		.replace(/<li\b[^>]*>/gi, "\n• ")
+		.replace(
+			/<br\s*\/?>|<\/?(?:p|div|ul|ol|li|table|tbody|tr|td|h\d)\b[^>]*>/gi,
+			"\n",
+		)
+		.split("\n")
+		.map((line) =>
+			toPlainText(line)
+				.replace(/\s*\(\s*\d+(?:\.\d+)+\s*\)|\s*\( \d+ \)/g, "")
+				// Keywords are marked up, so "OFFICER's" and "(excluding VEHICLES)" came apart.
+				.replace(/(\w) 's\b/g, "$1's")
+				.replace(/\( (?=\S)/g, "(")
+				.replace(/(?<=\S) \)/g, ")"),
+		)
+		.filter((line) => line && line !== "•")
+		.join("\n");
+}
+
+const DICE_COUNTS = ["", "", "Double ", "Triple "];
+
+/**
+ * Writes out dice that are drawn: "1-2" for the faces of a roll on a table, "Double 4+" for two dice that roll 4+, and
+ * the numbers of abilities that a roll picks.
+ */
+function writeDice(html: string): string {
+	return (
+		html
+			.replace(/(?:<img[^>]*\/d[1-6]\.png"[^>]*>(?:&nbsp;|\s)*)+/g, (run) => {
+				const faces = [...run.matchAll(/\/d([1-6])\.png"/g)].map(
+					([, face]) => face,
+				);
+				return `${faces.length > 1 ? `${faces[0]}-${faces.at(-1)}` : faces[0]} `;
+			})
+			.replace(
+				/(?:<div class="cruD([1-6])w?"><\/div>)+/g,
+				(run, face: string) =>
+					`${DICE_COUNTS[run.split("cruD").length - 1] ?? ""}${face}`,
+			)
+			.replace(/<div class="cruPlusw?"><\/div>/g, "+")
+			.replace(/<div class="cruORw?"><\/div>/g, " or ")
+			// Abilities that a roll picks have their number after their name, which goes first: "1. DESPAIR".
+			.replace(
+				/<span>([^<]*)<\/span><span><div class="cruD6wrap">(?:([1-6])|[^<]*)<\/div><\/span>/g,
+				(_, name: string, face?: string) => (face ? `${face}. ${name}` : name),
+			)
+	);
+}
+
+/**
+ * Puts each row of a table with several columns on a line, with "|" before each cell. Rows of a single cell are left
+ * alone, because some tables only lay out paragraphs, and empty rows are left out.
+ */
+function writeRows(html: string): string {
+	return html.replace(
+		/<tr\b[^>]*>((?:(?!<\/?tr\b).)*)<\/tr>/gs,
+		(row, content: string) => {
+			const cells = [...content.matchAll(/<t[dh]\b[^>]*>(.*?)<\/t[dh]>/gs)].map(
+				([, cell = ""]) => toPlainText(cell),
+			);
+			if (cells.length < 2) return row;
+			return cells.some(Boolean) ? `\n| ${cells.join(" | ")}\n` : "";
+		},
+	);
+}
+
 /** Makes names comparable, e.g. "2 Heavy Bolters" and "heavy bolter" both become "heavy bolter". */
 export function normaliseName(name: string): string {
 	return toPlainText(name)
