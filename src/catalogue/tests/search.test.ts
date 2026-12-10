@@ -14,10 +14,8 @@ const UNITS = [
 		{ name: "Captain in Terminator Armour", keywords: ["CHARACTER"] },
 		{ name: "Scouts", keywords: ["INFANTRY"] },
 		{ name: "Land Raider", keywords: ["VEHICLE"] },
-		{ name: "Old Scouts", legends: true },
 	]),
 	...createArmy("Orks", [
-		{ name: "Boyz", legends: true },
 		{ name: "Boyz", keywords: ["INFANTRY", "BATTLELINE"] },
 	]),
 	...createArmy("Adeptus Custodes", [{ name: "Shield-Captain" }]),
@@ -40,7 +38,6 @@ it("lists every unit of an army", () => {
 		["Infantry", "Scouts"],
 		["Vehicles", "Land Raider"],
 		["Allies", "Kroot Scouts"],
-		["Legends", "Old Scouts"],
 	]);
 });
 
@@ -54,7 +51,7 @@ describe("search", () => {
 		expect(search("terminator captain")).toEqual([
 			"Captain in Terminator Armour",
 		]);
-		expect(search("orks boy")).toEqual(["Boyz", "Boyz"]);
+		expect(search("orks boy")).toEqual(["Boyz"]);
 	});
 
 	it("ignores punctuation", () => {
@@ -62,14 +59,12 @@ describe("search", () => {
 		expect(search("tau fire")).toEqual(["Fire Warriors"]);
 	});
 
-	it("puts the closest names first and old units last", () => {
+	it("puts the closest names first", () => {
 		expect(search("captain")).toEqual([
 			"Captain in Terminator Armour",
 			"Shield-Captain",
 		]);
-		expect(
-			searchUnits(UNITS, "boyz")[0]?.units.map(({ legends }) => legends),
-		).toEqual([undefined, true]);
+		expect(search("scouts")).toEqual(["Scouts", "Kroot Scouts"]);
 	});
 
 	it("starts with the units of the chosen army", () => {

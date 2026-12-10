@@ -7,6 +7,10 @@ import type { AttackingWeapon, WeaponResult } from "@/simulation/types";
 export interface WeaponSummary extends WeaponResult {
 	name: string;
 	color: string;
+	/**
+	 * All of the weapon, with the rules of most of it: some of the models can use it with wargear, such as
+	 * a weapon support system.
+	 */
 	weapon: AttackingWeapon;
 }
 
@@ -14,16 +18,24 @@ export function getWeaponSummaries(
 	{ battle, fight, result }: BattleAnalysis,
 	colors: ColorSlots,
 ): WeaponSummary[] {
-	return fight.attack.weapons.flatMap((weapon, index) => {
-		const owned = battle.attacker?.weapons.find(({ id }) => id === weapon.id);
-		const weaponResult = result.weapons[index];
-		if (!battle.attacker || !owned || !weaponResult) return [];
+	return result.weapons.flatMap((weaponResult) => {
+		const shares = fight.attack.weapons.filter(
+			({ id }) => id === weaponResult.id,
+		);
+		const [most] = [...shares].sort((a, b) => b.count - a.count);
+		const owned = battle.attacker?.weapons.find(
+			({ id }) => id === weaponResult.id,
+		);
+		if (!battle.attacker || !owned || !most) return [];
 
 		return {
 			...weaponResult,
-			weapon,
+			weapon: {
+				...most,
+				count: shares.reduce((sum, { count }) => sum + count, 0),
+			},
 			name: getWeaponName(battle.attacker, owned),
-			color: getColor(colors, weapon.id),
+			color: getColor(colors, weaponResult.id),
 		};
 	});
 }

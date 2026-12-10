@@ -1,8 +1,18 @@
 import { describe, expect, test } from "@jest/globals";
 import { readAbility } from "../abilities";
+import type { Characteristics } from "../phrases";
 
-function read(description: string) {
-	return readAbility("Ability", description).map(
+/** What the datasheet of a Space Marine has, which rules that set a characteristic are compared with. */
+const OWN: Characteristics = {
+	wounds: 3,
+	save: 4,
+	skill: { ranged: 4, melee: 3 },
+	ap: { ranged: 0, melee: 1 },
+	keywords: ["INFANTRY", "ADEPTUS ASTARTES", "IMPERIUM"],
+};
+
+function read(description: string, own?: Characteristics) {
+	return readAbility("Ability", description, own).map(
 		({ name, ...ability }) => ability,
 	);
 }
@@ -234,6 +244,208 @@ describe("characteristics", () => {
 			{ side: "defence", effects: [{ type: "toughness", value: 1 }] },
 		]);
 	});
+
+	test("of the model that has the wargear", () => {
+		expect(read("Add 1 to the bearer's Wounds characteristic.")).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "wounds", value: 1 }],
+				single: true,
+			},
+		]);
+	});
+
+	test("but not the wounds that a model has left", () => {
+		expect(
+			read(
+				"While this model has 1-8 wounds remaining, each time this model makes an attack, subtract 1 from the Hit roll.",
+			).flatMap(({ effects }) => effects),
+		).toEqual([{ type: "hitRoll", value: -1 }]);
+	});
+});
+
+describe("short wordings", () => {
+	test("of extra wounds", () => {
+		expect(read("This model has +1 W .")).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "wounds", value: 1 }],
+				single: true,
+			},
+		]);
+	});
+
+	test("of invulnerable saves", () => {
+		expect(read("This model has a 4+ InSv.")).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "invulnerable", value: 4 }],
+				single: true,
+			},
+		]);
+		expect(read("This unit has 4+ InSv against ranged attacks.")).toEqual([
+			{
+				side: "defence",
+				effects: [
+					{ type: "invulnerable", value: 4, when: { attack: "ranged" } },
+				],
+			},
+		]);
+		expect(
+			read("Models in this unit: Have 5+ InSv. Do not have SMOKE ."),
+		).toEqual([
+			{ side: "defence", effects: [{ type: "invulnerable", value: 5 }] },
+		]);
+	});
+
+	test("of the Stealth ability, which gives the benefit of cover against ranged attacks", () => {
+		expect(read("The bearer has the Stealth ability.")).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "cover", when: { attack: "ranged" } }],
+				single: true,
+			},
+		]);
+	});
+});
+
+describe("characteristics that are set", () => {
+	test("change the datasheet's own by the difference", () => {
+		expect(read("This model has a Wounds characteristic of 4.", OWN)).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "wounds", value: 1 }],
+				single: true,
+			},
+		]);
+		expect(
+			read(
+				'The bearer has a 3+ Save characteristic and a Move characteristic of 8".',
+				OWN,
+			),
+		).toEqual([
+			{ side: "defence", effects: [{ type: "save", value: 1 }], single: true },
+		]);
+		expect(
+			read(
+				"The bearer's melee weapons have an Armour Penetration characteristic of -2 and the [LETHAL HITS] ability.",
+				OWN,
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "ap", value: 1, when: { attack: "melee" } },
+					{ type: "keyword", value: "LETHAL HITS", when: { attack: "melee" } },
+				],
+				single: true,
+			},
+		]);
+	});
+
+	test("aren't known without the datasheet", () => {
+		expect(read("This model has a Wounds characteristic of 4.")).toEqual([]);
+	});
+
+	test("for other units aren't compared with the datasheet's own", () => {
+		expect(
+			read(
+				"While this model is leading a unit, models in that unit have a Save characteristic of 2+.",
+				OWN,
+			),
+		).toEqual([]);
+	});
+});
+
+describe("rules for friendly units nearby", () => {
+	test("apply to the unit itself if it's one of them", () => {
+		const aura = (keyword: string) =>
+			`While a friendly ${keyword} unit is within 6" of this model, models in that unit have the Feel No Pain 5+ ability.`;
+
+		expect(read(aura("ADEPTUS ASTARTES"), OWN)).toEqual([
+			{ side: "defence", effects: [{ type: "feelNoPain", value: 5 }] },
+		]);
+		expect(read(aura("NECRONS"), OWN)).toEqual([]);
+	});
+
+	test("are optional if the player selects a unit for them", () => {
+		expect(
+			read(
+				'At the start of your Shooting phase, select one friendly ADEPTUS ASTARTES unit within 6" of this model. Until the end of the phase, ranged weapons equipped by models in that unit have the [LETHAL HITS] ability.',
+				OWN,
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "keyword", value: "LETHAL HITS", when: { attack: "ranged" } },
+				],
+				optional: true,
+			},
+		]);
+	});
+});
+
+describe("targets without the benefit of cover", () => {
+	test("are what the unit's ranged attacks ignore", () => {
+		expect(
+			read(
+				'In your Shooting phase, you can select one visible enemy unit within 18" of this unit. That enemy unit cannot have the benefit of cover.',
+				OWN,
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{
+						type: "keyword",
+						value: "IGNORES COVER",
+						when: { attack: "ranged" },
+					},
+				],
+			},
+		]);
+	});
+
+	test("only count before the unit shoots", () => {
+		expect(
+			read(
+				"In your Shooting phase, after this unit has shot, select one enemy unit hit by those attacks. Until the end of the phase, that unit cannot have the benefit of cover.",
+				OWN,
+			),
+		).toEqual([]);
+	});
+});
+
+test("only affect the weapon of one model that the rule names", () => {
+	expect(
+		read(
+			"Attacks made with this model's Kustom Krumpa weapon can re-roll hit rolls and wound rolls.",
+		),
+	).toEqual([
+		{
+			side: "attack",
+			effects: [
+				{ type: "rerollHits", value: "failed" },
+				{ type: "rerollWounds", value: "failed" },
+			],
+			single: true,
+			weapon: "kustom krumpa",
+		},
+	]);
+});
+
+test("protect the unit of the model that has the wargear", () => {
+	expect(
+		read(
+			"Each time a model makes a ranged attack that targets the bearer's unit, subtract 1 from the Wound roll.",
+		),
+	).toEqual([
+		{
+			side: "defence",
+			effects: [{ type: "woundRoll", value: -1, when: { attack: "ranged" } }],
+		},
+	]);
 });
 
 test.each([

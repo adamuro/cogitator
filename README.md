@@ -17,7 +17,7 @@ Before you push, run `npm test`, `npm run typecheck` and `npm run check`.
 
 ## Unit data
 
-`npm run update-units` downloads the [data export of Wahapedia](https://wahapedia.ru/wh40k11ed/the-rules/data-export) and turns it into `public/units.json`. Run it again when the rules change.
+`npm run update-units` downloads the [data export of Wahapedia](https://wahapedia.ru/wh40k11ed/the-rules/data-export) and turns it into `public/units.json`. Run it again when the rules change. The export leaves out wargear that a faction describes once for all of its units, such as the drones of the T'au Empire, so the script reads it from the faction's page. If that page can't be downloaded, the units are saved without it.
 
 The file isn't in git because the data belongs to Games Workshop. A deployment has to create it before the build:
 
@@ -42,6 +42,7 @@ Without the file, players can still create custom units.
 ## How the rules are read
 
 - **Abilities of units** are read from their text. Those that depend on something only the player knows, such as an objective marker, or that only work once or twice per battle, start switched off. Auras and army rules aren't included, apart from Miracle and Fate dice, but players can add their effects as modifiers.
+- **Wargear options** are read from their text too. A model that takes a weapon or a piece of wargear gives up what its option replaces, and what one choice gives together, such as an assault cannon and a power fist, comes and goes together. Warhammer Legends datasheets aren't included.
 - **Devastating Wounds** cause as many mortal wounds as the weapon's Damage characteristic, so abilities that reduce the damage of an attack, or change it to 0, don't affect them.
 - **Damage 0**, like the Stealth Drones of a Ghostkeel, is chosen once the saves are rolled, for one of the failed ones, before its damage is rolled. It's kept for the weapon whose attacks do the most damage, even when that weapon attacks last. Rules for the first failed save, like Channeller Stones, use it on the first one.
 - **Miracle and Fate dice** replace one roll of the activation with an unmodified roll of their value. The attacker uses one on the weapon that gains most from it, and the defender on the most dangerous attack whose save it passes, even when its weapon attacks last. The defender decides before rolling the save, and such a roll isn't re-rolled.

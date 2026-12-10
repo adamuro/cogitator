@@ -1,6 +1,8 @@
 import { describe, expect, test } from "@jest/globals";
 import { buildCatalogue } from "..";
 import { parseTable, type Tables } from "../tables";
+import { findUndescribedWargear, readFactionWargear } from "../wargear";
+import { DRONES } from "./fixtures";
 
 const MODEL = { datasheet_id: "1", T: "4", Sv: "3+", inv_sv: "-", W: "2" };
 const RIFLE = { datasheet_id: "1", type: "Ranged", range: "24", A: "2" };
@@ -108,6 +110,28 @@ describe("models", () => {
 		const { models } = importUnit({ Datasheets_abilities: [ability] });
 		expect(models.map(({ feelNoPain }) => feelNoPain)).toEqual([5, 5]);
 	});
+});
+
+test("units of Warhammer Legends are left out", () => {
+	const [datasheet] = createTables().Datasheets;
+	const options = [
+		{
+			datasheet_id: "1",
+			description: "Any number of models can each have 1 shield drone.",
+		},
+	];
+	const current = createTables({ Datasheets_options: options });
+	const legends = createTables({
+		Source: [{ id: "9", name: "Space Marines (Warhammer Legends)" }],
+		Datasheets: [{ ...datasheet, source_id: "9" }],
+		Datasheets_options: options,
+	});
+
+	expect(buildCatalogue(current).units).toHaveLength(1);
+	expect(buildCatalogue(legends).units).toEqual([]);
+	// Their wargear isn't looked for either.
+	expect(findUndescribedWargear(current).size).toBe(1);
+	expect(findUndescribedWargear(legends).size).toBe(0);
 });
 
 test("the first unit is the cheapest", () => {
@@ -221,6 +245,22 @@ describe("weapons", () => {
 		]);
 	});
 
+	test("of some models of a kind are counted for those models", () => {
+		const [datasheet] = createTables().Datasheets;
+		const loadout =
+			"<b>The Sergeant is equipped with:</b> pistol; sword.<br><b>One Trooper is equipped with:</b> plasma gun; knife.<br><b>Every other model is equipped with:</b> rifle; knife.";
+		const { weapons } = importUnit({ Datasheets: [{ ...datasheet, loadout }] });
+
+		// One of the four Troopers has the plasma gun, and the other three have rifles.
+		expect(weapons.map(({ name, used }) => [name, used])).toEqual([
+			["Pistol", [1, 0]],
+			["Rifle", [0, 0.75]],
+			["Plasma gun", [0, 0.25]],
+			["Sword", [1, 0]],
+			["Knife", [0, 1]],
+		]);
+	});
+
 	test("are shared with models that no loadout mentions", () => {
 		const [datasheet] = createTables().Datasheets;
 		const loadout = "Every Trooper is equipped with: rifle; knife.";
@@ -292,4 +332,266 @@ test("units can use the stratagems that change their attacks", () => {
 	]);
 	expect(catalogue.stratagems.map(({ id }) => id)).toEqual(["fire"]);
 	expect(catalogue.units[0]?.stratagems).toEqual(["fire"]);
+});
+
+describe("wargear of the faction", () => {
+	// A unit of the T'au Empire, whose drones only the faction's page describes.
+	const tables = createTables({
+		Factions: [{ id: "TAU", name: "T'au Empire" }],
+		Datasheets: [
+			{
+				id: "1",
+				name: "Battlesuits",
+				faction_id: "TAU",
+				loadout: "<b>Every model is equipped with:</b> rifle; sword.",
+			},
+		],
+		Datasheets_options: [
+			{
+				datasheet_id: "1",
+				description:
+					'Any number of models can be equipped with up to two of the following, and can take duplicates:<ul style="list-style-type:circle"><li>1 gun drone</li><li>1 marker drone</li><li>1 shield drone</li></ul>',
+			},
+		],
+	});
+
+	test("is looked for when no datasheet describes it", () => {
+		expect(findUndescribedWargear(tables)).toEqual(
+			new Map([["TAU", ["gun drone", "marker drone", "shield drone"]]]),
+		);
+	});
+
+	test("comes with its weapons and with what it does in a fight", () => {
+		const [unit] = buildCatalogue(
+			tables,
+			readFactionWargear(DRONES, "TAU"),
+		).units;
+		const limit = { option: 0, takers: { count: 1, per: 1 }, each: 2, room: 2 };
+
+		// Nothing tells what the marker drone does in a fight, so it's left out.
+		expect(unit?.wargear).toEqual([
+			{ name: "Gun drone", abilities: [], limit },
+			{
+				name: "Shield drone",
+				abilities: [
+					{
+						name: "Shield drone",
+						side: "defence",
+						effects: [{ type: "wounds", value: 1 }],
+						single: true,
+					},
+				],
+				limit,
+			},
+		]);
+		expect(unit?.weapons.at(-1)).toEqual({
+			name: "Gun drone",
+			type: "ranged",
+			profiles: [
+				{
+					attacks: "2",
+					skill: 5,
+					strength: 5,
+					ap: 0,
+					damage: "1",
+					keywords: ["ASSAULT", "TWIN-LINKED"],
+					range: 20,
+				},
+			],
+			used: [0, 0],
+			replaces: [],
+			wargear: "Gun drone",
+		});
+	});
+
+	test("of other factions is left out", () => {
+		const [unit] = buildCatalogue(
+			tables,
+			readFactionWargear(DRONES, "SM"),
+		).units;
+		expect(unit).not.toHaveProperty("wargear");
+	});
+});
+
+describe("wargear of the datasheet", () => {
+	const storm = {
+		datasheet_id: "1",
+		name: "Storm Shield",
+		type: "Wargear",
+		description: "This model has a 4+ InSv.",
+	};
+
+	test("only protects the models that carry it", () => {
+		const unit = importUnit({
+			Datasheets_options: [
+				{
+					datasheet_id: "1",
+					description:
+						"Any number of Troopers can each have their knife replaced with 1 storm shield.",
+				},
+			],
+			Datasheets_abilities: [storm],
+		});
+
+		expect(unit.abilities).toEqual([]);
+		expect(unit.wargear).toEqual([
+			{
+				name: "Storm Shield",
+				abilities: [
+					{
+						name: "Storm Shield",
+						side: "defence",
+						effects: [{ type: "invulnerable", value: 4 }],
+						single: true,
+					},
+				],
+				// Only the Troopers can take one, each.
+				limit: { option: 0, takers: { count: 1, model: 1 }, each: 1, room: 1 },
+				replaces: ["Knife"],
+			},
+		]);
+	});
+
+	test("comes with the weapons of its choice, which replace those of their type", () => {
+		const unit = importUnit({
+			Datasheets_wargear: [
+				...createTables().Datasheets_wargear,
+				{ ...BLADE, ...PROFILE, name: "Hammer" },
+			],
+			Datasheets_options: [
+				{
+					datasheet_id: "1",
+					description:
+						"Any number of Troopers can each have their rifle and knife replaced with 1 hammer and 1 storm shield.",
+				},
+			],
+			Datasheets_abilities: [storm],
+		});
+
+		// The hammer gives up the knife and the rifle, and the storm shield comes with it.
+		expect(unit.wargear?.[0]).toMatchObject({ comesWith: ["Hammer"] });
+		expect(unit.wargear?.[0]).not.toHaveProperty("replaces");
+		expect(unit.weapons.find(({ name }) => name === "Hammer")).toMatchObject({
+			replaces: ["Knife", "Rifle"],
+		});
+	});
+
+	test("leaves the weapons alone if its choices leave the models different ones", () => {
+		const unit = importUnit({
+			Datasheets_options: [
+				{
+					datasheet_id: "1",
+					description:
+						"Any number of Troopers can each have their rifle and knife replaced with one of the following: 1 rifle and 1 storm shield, 1 knife and 1 storm shield",
+				},
+			],
+			Datasheets_abilities: [storm],
+		});
+
+		expect(unit.wargear?.[0]).not.toHaveProperty("replaces");
+		expect(unit.wargear?.[0]).not.toHaveProperty("comesWith");
+	});
+
+	test("that every model has can be swapped", () => {
+		const [datasheet] = createTables().Datasheets;
+		const unit = importUnit({
+			Datasheets: [
+				{
+					...datasheet,
+					loadout: "<b>Every model is equipped with:</b> rifle; slabshield.",
+				},
+			],
+			Datasheets_options: [
+				{
+					datasheet_id: "1",
+					description:
+						"Any number of models can each have their slabshield replaced with 1 brute shield.",
+				},
+			],
+			Datasheets_abilities: [
+				{ ...storm, name: "Slabshield", description: "This model has +1 W ." },
+				{ ...storm, name: "Brute Shield" },
+			],
+		});
+
+		const limit = { option: 0, takers: { count: 1, per: 1 }, each: 1, room: 1 };
+		expect(unit.wargear).toEqual([
+			{
+				name: "Slabshield",
+				abilities: [
+					{
+						name: "Slabshield",
+						side: "defence",
+						effects: [{ type: "wounds", value: 1 }],
+						single: true,
+					},
+				],
+				limit,
+				standard: [{ count: 1, per: 1 }],
+			},
+			{
+				name: "Brute Shield",
+				abilities: [
+					{
+						name: "Brute Shield",
+						side: "defence",
+						effects: [{ type: "invulnerable", value: 4 }],
+						single: true,
+					},
+				],
+				limit,
+				replaces: ["Slabshield"],
+			},
+		]);
+	});
+
+	test("leaves out what it does for a weapon that the datasheet doesn't have", () => {
+		const unit = importUnit({
+			Datasheets_options: [
+				{
+					datasheet_id: "1",
+					description:
+						"Any number of Troopers can each be equipped with 1 targeter.",
+				},
+			],
+			Datasheets_abilities: [
+				{
+					...storm,
+					name: "Targeter",
+					description:
+						"Attacks made with this model's lascannon weapon have +1 to hit rolls. This model has +1 W .",
+				},
+			],
+		});
+
+		expect(unit.wargear?.[0]?.abilities).toEqual([
+			{
+				name: "Targeter",
+				side: "defence",
+				effects: [{ type: "wounds", value: 1 }],
+				single: true,
+			},
+		]);
+	});
+
+	test("of a single model is one of its abilities", () => {
+		const unit = importUnit({
+			Datasheets_unit_composition: [
+				{ datasheet_id: "1", description: "1 Captain" },
+			],
+			Datasheets_abilities: [storm],
+		});
+
+		// The model might not have it.
+		expect(unit.abilities).toEqual([
+			{
+				name: "Storm Shield",
+				side: "defence",
+				effects: [{ type: "invulnerable", value: 4 }],
+				single: true,
+				optional: true,
+			},
+		]);
+		expect(unit).not.toHaveProperty("wargear");
+	});
 });

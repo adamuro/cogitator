@@ -29,8 +29,11 @@ type EffectValue =
 	| { type: "keyword"; value: string }
 	/** Ignores the modifiers that make it harder to hit. */
 	| { type: "ignoreHitModifiers" | "ignoreSkillModifiers" }
-	/** Added to the defending model's characteristic. */
-	| { type: "toughness" | "save"; value: number }
+	/**
+	 * Added to the defending model's characteristic. Wounds change the models before the fight, so they
+	 * aren't part of the simulation.
+	 */
+	| { type: "toughness" | "save" | "wounds"; value: number }
 	/** The roll the defending model needs. */
 	| {
 			type: "invulnerable" | "feelNoPain" | "mortalFeelNoPain";

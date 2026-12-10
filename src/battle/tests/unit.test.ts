@@ -312,6 +312,207 @@ describe("weapons that wargear options limit", () => {
 	});
 });
 
+describe("weapons that options swap as a set", () => {
+	const set = (unit: BattleUnit, name: string, value: number) =>
+		setWeaponCount(unit, getWeapon(unit, name), value);
+	const counts = (unit: BattleUnit) =>
+		Object.fromEntries(
+			unit.weapons.map((weapon) => [weapon.name, getWeaponCount(unit, weapon)]),
+		);
+	const onePerFive = { offered: [{ count: 1, per: 5 }] };
+
+	it("are given up one for one, even if another choice adds a weapon", () => {
+		// Terminators can swap their storm bolters for assault cannons, or keep them and take missile launchers.
+		const terminators = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon({ name: "Storm bolter" }),
+					createWeapon({
+						name: "Assault cannon",
+						used: [0],
+						replaces: ["Storm bolter"],
+						limit: { offered: [{ count: 3 }] },
+					}),
+					createWeapon({
+						name: "Missile launcher",
+						used: [0],
+						added: [{ option: 0, amount: { count: 3 } }],
+						limit: { offered: [{ count: 3 }] },
+					}),
+				],
+			}),
+		);
+
+		const cannon = set(terminators, "Assault cannon", 1);
+		expect(counts(cannon)).toEqual({
+			"Storm bolter": 4,
+			"Assault cannon": 1,
+			"Missile launcher": 0,
+		});
+		expect(counts(set(cannon, "Missile launcher", 1))).toEqual({
+			"Storm bolter": 4,
+			"Assault cannon": 1,
+			"Missile launcher": 1,
+		});
+	});
+
+	it("don't take the room of a weapon that an option adds", () => {
+		// The Exarch can take a second catapult, or swap its catapult for a pistol and a sword.
+		const avengers = createUnit(
+			createSquad({
+				models: [
+					{
+						name: "Exarch",
+						count: 1,
+						maxCount: 1,
+						toughness: 3,
+						wounds: 2,
+						save: 4,
+					},
+					{
+						name: "Avenger",
+						count: 4,
+						maxCount: 9,
+						toughness: 3,
+						wounds: 1,
+						save: 4,
+					},
+				],
+				weapons: [
+					createWeapon({
+						name: "Catapult",
+						used: [1, 1],
+						added: [{ option: 1, amount: { count: 1, model: 0 } }],
+						limit: { offered: [{ count: 1, model: 0 }] },
+					}),
+					createWeapon({
+						name: "Pistol",
+						used: [0, 0],
+						replaces: ["Catapult"],
+						limit: { offered: [{ count: 1, model: 0 }] },
+					}),
+					createWeapon({ name: "Knife", type: "melee", used: [1, 1] }),
+					createWeapon({
+						name: "Sword",
+						type: "melee",
+						used: [0, 0],
+						added: [{ option: 0, amount: { count: 1, model: 0 } }],
+						comesWith: ["Pistol"],
+						limit: { offered: [{ count: 1, model: 0 }] },
+					}),
+				],
+			}),
+		);
+
+		expect(counts(set(avengers, "Sword", 1))).toEqual({
+			Catapult: 4,
+			Pistol: 1,
+			Knife: 5,
+			Sword: 1,
+		});
+		expect(counts(set(avengers, "Catapult", 6))).toMatchObject({
+			Catapult: 6,
+		});
+	});
+
+	it("come and go together", () => {
+		// Terminators can swap a storm bolter and a power weapon for an assault cannon and a power fist.
+		const terminators = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon({ name: "Storm bolter" }),
+					createWeapon({
+						name: "Assault cannon",
+						used: [0],
+						replaces: ["Storm bolter"],
+						comesWith: ["Power fist"],
+						limit: onePerFive,
+					}),
+					createWeapon({ name: "Power weapon", type: "melee" }),
+					createWeapon({
+						name: "Power fist",
+						type: "melee",
+						used: [0],
+						replaces: ["Power weapon"],
+						comesWith: ["Assault cannon"],
+						limit: onePerFive,
+					}),
+				],
+			}),
+		);
+
+		const armed = set(terminators, "Assault cannon", 1);
+		expect(counts(armed)).toEqual({
+			"Storm bolter": 4,
+			"Assault cannon": 1,
+			"Power weapon": 4,
+			"Power fist": 1,
+		});
+		expect(counts(set(armed, "Power fist", 0))).toEqual(counts(terminators));
+	});
+
+	describe("for a weapon of another type", () => {
+		// Nobz can swap their krumpas and shootas for big choppas, or their shootas for kombi-rokkits.
+		const nobz = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon({ name: "Shoota" }),
+					createWeapon({
+						name: "Kombi-rokkit",
+						used: [0],
+						replaces: ["Shoota"],
+					}),
+					createWeapon({ name: "Krumpa", type: "melee" }),
+					createWeapon({
+						name: "Big choppa",
+						type: "melee",
+						used: [0],
+						replaces: ["Krumpa", "Shoota"],
+						limit: onePerFive,
+					}),
+				],
+			}),
+		);
+
+		it("are given up, and taken back without it", () => {
+			const armed = set(nobz, "Big choppa", 1);
+			expect(counts(armed)).toEqual({
+				Shoota: 4,
+				"Kombi-rokkit": 0,
+				Krumpa: 4,
+				"Big choppa": 1,
+			});
+			// The model with the big choppa has no hand left for a kombi-rokkit.
+			expect(getMaxWeaponCount(armed, getWeapon(armed, "Kombi-rokkit"))).toBe(
+				4,
+			);
+			expect(counts(set(armed, "Big choppa", 0))).toEqual(counts(nobz));
+		});
+
+		it("stay with models that have a free hand", () => {
+			const unarmed = set(nobz, "Shoota", 4);
+			expect(counts(set(unarmed, "Big choppa", 1))).toEqual({
+				Shoota: 4,
+				"Kombi-rokkit": 0,
+				Krumpa: 4,
+				"Big choppa": 1,
+			});
+		});
+
+		it("take the place of what replaced those weapons", () => {
+			const swapped = set(nobz, "Kombi-rokkit", 5);
+			const armed = set(swapped, "Big choppa", 1);
+			expect(counts(armed)).toEqual({
+				Shoota: 0,
+				"Kombi-rokkit": 4,
+				Krumpa: 4,
+				"Big choppa": 1,
+			});
+			expect(counts(set(armed, "Big choppa", 0))).toEqual(counts(swapped));
+		});
+	});
+});
+
 describe("modifiers", () => {
 	const squad = createUnit(createSquad());
 	const lethal: Effect = { type: "keyword", value: "LETHAL HITS" };

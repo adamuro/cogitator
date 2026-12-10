@@ -1,5 +1,6 @@
 import type { Condition, Effect, Reroll } from "@/simulation/effects";
 import { isSimulated, parseKeyword } from "@/simulation/keywords";
+import type { AttackType } from "@/simulation/types";
 import type { Ability } from "../types";
 
 /** A phrase that is read and then removed from the text, so only unknown words are left. */
@@ -37,6 +38,14 @@ const CHARACTERISTICS = {
 	save: "save",
 } as const;
 
+/** The type of weapon that uses each skill. */
+const SKILLS = {
+	bs: "ranged",
+	"ballistic skill": "ranged",
+	ws: "melee",
+	"weapon skill": "melee",
+} as const;
+
 const CHARACTERISTIC_LIST = `((?:(?:${Object.keys(CHARACTERISTICS)
 	.sort((a, b) => b.length - a.length)
 	.join("|")})\\b(?:, | and )?)+)`;
@@ -68,6 +77,16 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 			readCharacteristics(names, Number(value)),
 	},
 	{
+		// "+1 W", which isn't among the characteristics above because "wounds" means other things too
+		pattern: /([+-]\d+) w\b/g,
+		read: ([, value = ""]) => [{ type: "wounds", value: Number(value) }],
+	},
+	{
+		// "the bearer has the stealth ability", like the core ability of the same name
+		pattern: /(?:the )?stealth ability/g,
+		read: () => [{ type: "cover", when: { attack: "ranged" } }],
+	},
+	{
 		// "add 1 to the attacks characteristic of", "subtract 1 from the damage characteristic"
 		pattern: new RegExp(
 			`(add|subtract) (\\d) (?:to|from) the ${CHARACTERISTIC_LIST} characteristics?`,
@@ -75,6 +94,13 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		),
 		read: ([, verb = "", value = "", names = ""]) =>
 			readCharacteristics(names, Number(value) * (verb === "add" ? 1 : -1)),
+	},
+	{
+		// "add 1 to the wounds characteristic of the bearer", but not "1-8 wounds remaining"
+		pattern: /(add|subtract) (\d) (?:to|from) the wounds characteristic/g,
+		read: ([, verb = "", value = ""]) => [
+			{ type: "wounds", value: Number(value) * (verb === "add" ? 1 : -1) },
+		],
 	},
 	{
 		// "improve the armour penetration characteristic of that attack by 1"
@@ -113,7 +139,7 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 	},
 	{
 		pattern:
-			/an? (\d)\+ (?:invulnerable save|insv)(?: against (ranged|melee) attacks)?/g,
+			/(?:an? |the )?(\d)\+ (?:invulnerable save|insv)(?: against (ranged|melee) attacks)?/g,
 		read: ([, roll = "", attack]) => [
 			{
 				type: "invulnerable",
@@ -154,6 +180,82 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		],
 	},
 ];
+
+/** A datasheet's own characteristics and keywords, which some of its rules refer to. */
+export interface Characteristics {
+	/** Of its models, if they all have the same. */
+	wounds?: number;
+	save?: number;
+	/** Of its weapons, by their type, if all of that type have the same. */
+	skill?: Partial<Record<AttackType, number>>;
+	/** Stored as a positive number, like in a weapon's profile. */
+	ap?: Partial<Record<AttackType, number>>;
+	/** In upper case. */
+	keywords?: string[];
+}
+
+/**
+ * Phrases that give a characteristic a new value, such as "the bearer has a Wounds characteristic of 4". They're
+ * read as the difference that they make to the datasheet's own characteristic, or not at all if it isn't known.
+ */
+export function getReplacements(own: Characteristics): Phrase<Effect[]>[] {
+	/** The difference to the datasheet's own characteristic, if it's known and there is one. */
+	const change = (
+		type: "wounds" | "save" | "skill" | "ap",
+		base: number | undefined,
+		getDifference: (base: number) => number,
+		attack?: AttackType,
+	): Effect[] => {
+		const value = base === undefined ? 0 : getDifference(base);
+		return value === 0
+			? []
+			: [{ type, value, ...(attack && { when: { attack } }) }];
+	};
+
+	return [
+		{
+			// "the bearer has a wounds characteristic of 4"
+			pattern: /an? wounds characteristic of (\d+)/g,
+			read: ([, value]) =>
+				change("wounds", own.wounds, (base) => Number(value) - base),
+		},
+		{
+			// "the bearer has a 3+ save characteristic", "a save characteristic of 3+"
+			pattern:
+				/an? (?:(\d)\+ save characteristic|save characteristic of (\d)\+)/g,
+			read: ([, first, second]) =>
+				change("save", own.save, (base) => base - Number(first ?? second)),
+		},
+		{
+			// "the bearer's ranged weapons have a ballistic skill characteristic of 3+"
+			pattern:
+				/((?:this unit|this model|the bearer)'s (?:ranged |melee )?weapons) (?:have|has) an? (ballistic|weapon) skill characteristic of (\d)\+/g,
+			read: ([, , skill, value]) => {
+				const attack = skill === "ballistic" ? "ranged" : "melee";
+				const base = own.skill?.[attack];
+				return change("skill", base, (base) => base - Number(value), attack);
+			},
+			subject: 1,
+		},
+		{
+			// "the bearer's melee weapons have an armour penetration characteristic of -2"
+			pattern:
+				/((?:this unit|this model|the bearer)'s (ranged |melee )?weapons) (?:have|has) an? armour penetration characteristic of -(\d)/g,
+			read: ([, , type, value]) => {
+				const attack = type?.trim() as AttackType | undefined;
+				const { ranged, melee } = own.ap ?? {};
+				// Weapons of both types only count if they have the same.
+				const base = attack
+					? own.ap?.[attack]
+					: ranged === melee
+						? ranged
+						: undefined;
+				return change("ap", base, (base) => Number(value) - base, attack);
+			},
+			subject: 1,
+		},
+	];
+}
 
 export const CONDITIONS: Phrase<Condition>[] = [
 	{
@@ -217,8 +319,10 @@ export const CONDITIONS: Phrase<Condition>[] = [
 
 export const SUBJECTS: Phrase<Subject>[] = [
 	{
+		// "each time a ranged attack targets this unit", "each time a model makes a ranged attack that targets the
+		// bearer's unit"
 		pattern: new RegExp(
-			`(?:each time |when |after )?an? (melee |ranged )?attack (?:targets|is allocated to|has been allocated to) ${OWN_UNIT}`,
+			`(?:each time |when |after )?(?:a model makes )?an? (melee |ranged )?attack (?:that targets|targets|is allocated to|has been allocated to) ${OWN_UNIT}`,
 			"g",
 		),
 		read: ([text, attack]) => readSubject("defence", text, attack),
@@ -251,9 +355,22 @@ export const SUBJECTS: Phrase<Subject>[] = [
 	},
 	{
 		pattern: new RegExp(
-			`(?:(melee |ranged )|${BOTH_WEAPONS})?weapons equipped by ${OWN_UNIT}`,
+			`(?:of )?(?:(melee |ranged )|${BOTH_WEAPONS})?weapons equipped by ${OWN_UNIT}`,
 			"g",
 		),
+		read: ([text, attack]) => readSubject("attack", text, attack),
+	},
+	{
+		// "melee weapons in the bearer's unit have the [lethal hits] ability"
+		pattern: new RegExp(
+			`(?:(melee |ranged )|${BOTH_WEAPONS})?weapons (?:in|of) ${OWN_UNIT}`,
+			"g",
+		),
+		read: ([text, attack]) => readSubject("attack", text, attack),
+	},
+	{
+		// "melee attacks made by this unit have [twin-linked]"
+		pattern: new RegExp(`(melee |ranged )?attacks made by ${OWN_UNIT}`, "g"),
 		read: ([text, attack]) => readSubject("attack", text, attack),
 	},
 	{
@@ -274,7 +391,7 @@ export const SUBJECTS: Phrase<Subject>[] = [
 	},
 	{
 		pattern: new RegExp(
-			`(?:^|, |: |and )${OWN_UNIT} (?:have|has|can)(?= [|]|$)`,
+			`(?:^|, |: |and )${OWN_UNIT}:? (?:have|has|can)(?= [|]|$)`,
 			"g",
 		),
 		read: ([text]) => readSubject("attack", text),
@@ -325,13 +442,20 @@ function readCritical(roll: string, value: string): Effect[] {
 }
 
 function readCharacteristics(names: string, value: number): Effect[] {
-	const types = names
-		.split(/, | and /)
-		.map(
-			(name) => CHARACTERISTICS[name.trim() as keyof typeof CHARACTERISTICS],
-		);
-	// Ballistic Skill and Weapon Skill are the same characteristic for a weapon.
-	return [...new Set(types)].flatMap((type) => (type ? [{ type, value }] : []));
+	const listed = names.split(/, | and /).map((name) => name.trim());
+	const types = listed.map(
+		(name) => CHARACTERISTICS[name as keyof typeof CHARACTERISTICS],
+	);
+	// Ballistic Skill and Weapon Skill are the same characteristic for a weapon, of one type of weapon.
+	const skills = new Set(
+		listed.flatMap((name) => SKILLS[name as keyof typeof SKILLS] ?? []),
+	);
+	const [attack] = skills.size === 1 ? skills : [];
+	return [...new Set(types)].flatMap((type) => {
+		if (!type) return [];
+		if (type === "skill" && attack) return [{ type, value, when: { attack } }];
+		return [{ type, value }];
+	});
 }
 
 function readFeelNoPain(

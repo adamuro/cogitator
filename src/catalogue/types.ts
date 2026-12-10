@@ -27,12 +27,19 @@ export interface Weapon {
 	used: number[];
 	/** How many each model has, if that's more than it uses, like a pistol next to a rifle. */
 	carried?: number[];
-	/** Weapons that a model gives up to take this one. */
+	/**
+	 * Weapons that a model gives up to take this one: those of its type that it takes the place of, and others
+	 * that its choice gives nothing in place of, such as the kustom shoota that a big choppa replaces.
+	 */
 	replaces: string[];
 	/** How many more of it the wargear options allow. Missing if they don't say clearly. */
 	limit?: WeaponLimit;
-	/** Options that give models more weapons than they give up, which offer this one. */
+	/** Options that give models more weapons than they give up, which add this one. */
 	added?: Addition[];
+	/** Weapons that a model takes together with this one, such as the power fist that comes with an assault cannon. */
+	comesWith?: string[];
+	/** The wargear that it comes with, such as a gun drone. There's one for each of those. */
+	wargear?: string;
 }
 
 /** A number that can depend on the size of the unit, such as "1 for every 5 models". */
@@ -40,7 +47,10 @@ export interface Amount {
 	count: number;
 	/** Counts once for every so many models in the unit. */
 	per?: number;
-	/** Counts once for each model of this kind, by its index among the unit's models. */
+	/**
+	 * Counts once for each model of this kind, by its index among the unit's models. With per, it only says
+	 * which models it's for, such as in "For every 5 models in this unit, 1 Gunner".
+	 */
 	model?: number;
 }
 
@@ -75,6 +85,40 @@ export interface Ability {
 	weapon?: string;
 }
 
+/** Something other than a weapon that models can take as well, such as a drone or a shield generator. */
+export interface Wargear {
+	name: string;
+	/**
+	 * What it does. Single abilities only change the model that has it, once for each piece of it, such as
+	 * a shield drone's extra wound. The others change the whole unit once it has one, such as a guardian drone.
+	 */
+	abilities: Ability[];
+	limit: WargearLimit;
+	/** How many the models have before the player changes anything, such as every Bullgryn's slabshield. */
+	standard?: Amount[];
+	/**
+	 * Weapons or other wargear that a model gives up to take this, such as the kustom shoota that paired krumpas
+	 * replace, or the slabshield that a brute shield replaces.
+	 */
+	replaces?: string[];
+	/**
+	 * Weapons that a model takes together with it, such as the thunder hammer that comes with a storm shield.
+	 * They take the place of what they replace themselves, such as lightning claws.
+	 */
+	comesWith?: string[];
+}
+
+export interface WargearLimit {
+	/** The option that offers it, by its place in the list. Wargear of one option shares the room it gives. */
+	option: number;
+	/** How many models can take the option. */
+	takers: Amount;
+	/** The most of it that each of them can have. */
+	each: number;
+	/** The most pieces of wargear of the option that each of them can have together. */
+	room: number;
+}
+
 export interface Unit {
 	id: string;
 	name: string;
@@ -86,13 +130,13 @@ export interface Unit {
 	allyOf?: string[];
 	/** What it costs, from the smallest to the largest size. */
 	points: { models: number; cost: number }[];
-	/** No longer part of the regular game. */
-	legends?: boolean;
 	/** In upper case. */
 	keywords: string[];
 	models: ModelProfile[];
 	weapons: Weapon[];
 	abilities: Ability[];
+	/** Left out if the models can't take any that changes a fight. */
+	wargear?: Wargear[];
 	/** The ids of the units that this unit can lead or support. */
 	leads: string[];
 	/** The ids of the stratagems that can be used on it, out of those in the catalogue. */

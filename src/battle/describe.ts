@@ -62,6 +62,7 @@ function getDescription(effect: Effect): string {
 		case "damage":
 		case "toughness":
 		case "save":
+		case "wounds":
 			return `${withSign(effect.value)} ${effect.type}`;
 		case "criticalHits":
 			return `Critical hits on ${effect.value}+`;

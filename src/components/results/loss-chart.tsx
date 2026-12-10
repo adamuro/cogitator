@@ -5,6 +5,7 @@ import {
 	getChanceOfAtLeast,
 	type Outcome,
 } from "@/battle/outcome";
+import { getModelGroups } from "@/battle/simulation";
 import type { BattleUnit } from "@/battle/types";
 import { useTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,10 @@ interface LossChartProps {
 /** Shows how likely it is that each model is slain, or that each wound is lost. */
 export function LossChart({ defender, result, outcome }: LossChartProps) {
 	const { noun } = outcome;
+	// Models with wargear, such as shield drones, have a group of their own.
+	const names = new Map(
+		getModelGroups(defender).map(({ id, name }) => [id, name]),
+	);
 
 	return (
 		<Card title={`Chance per ${noun}`} wide>
@@ -33,9 +38,7 @@ export function LossChart({ defender, result, outcome }: LossChartProps) {
 				{result.groups.map((group) => (
 					<Group
 						key={group.id}
-						name={
-							defender.models.find(({ id }) => id === group.id)?.name ?? "Model"
-						}
+						name={names.get(group.id) ?? "Model"}
 						group={group}
 						noun={noun}
 					/>

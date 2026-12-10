@@ -6,7 +6,7 @@ import type {
 	WeaponLimit,
 } from "../types";
 import type { Row } from "./tables";
-import { findNames, toPlainText } from "./text";
+import { findNames, normaliseName, toPlainText } from "./text";
 
 const NUMBERS: Record<string, number> = {
 	a: 1,
@@ -48,6 +48,8 @@ export interface WargearOption {
 	given: string;
 	/** Each choice can have several items, such as "1 incinerator and 1 close combat weapon". */
 	choices: Item[][];
+	/** Each choice as it's written, which keeps names with an "and" in them, such as "knives and fists", whole. */
+	texts: string[];
 	/** How many models can take the option. Null if the text doesn't say in a way that's understood. */
 	takers: Amount | null;
 	/** How many choices each of those models makes, such as 3 in "up to three of the following". */
@@ -58,6 +60,11 @@ export interface WargearOption {
 	oncePerUnit: boolean;
 	/** The footnote that the whole option refers to, by its number of stars. */
 	stars: number;
+	/**
+	 * What an option that isn't understood otherwise seems to swap, such as one with a list of swaps, read
+	 * loosely: what the first swap gives up, and everything that's written after it.
+	 */
+	loose?: { given: string; taken: string };
 }
 
 /** What a footnote such as "* This model cannot have duplicates of these pieces of wargear." means. */
@@ -82,14 +89,28 @@ export function parseOptions(rows: Row[], models: ModelProfile[]) {
 			if (footnote) footnotes.set(stars ?? 1, footnote);
 			continue;
 		}
-		options.push(parseOption(description, models));
+		options.push(...parseOption(description, models));
 	}
 	return { options, footnotes };
 }
 
-function parseOption(html: string, models: ModelProfile[]): WargearOption {
+function parseOption(html: string, models: ModelProfile[]): WargearOption[] {
 	const [head = "", list] = html.split(/<ul[^>]*>/i);
 	const text = toPlainText(head);
+	// "... replaced with 1 combi-weapon, or can be equipped with one of the following" offers two things.
+	const either = text.match(
+		/^(.+?) (can (?:each )?have .+? replaced with .+?), or (can (?:each )?be equipped with.*)$/,
+	);
+	if (either) {
+		const [, subject, swap, addition] = either;
+		return [
+			...parseOption(`${subject} ${swap}`, models),
+			...parseOption(
+				`${subject} ${addition}${list ? `<ul>${list}` : ""}`,
+				models,
+			),
+		];
+	}
 	// "If this unit's Exarch is equipped with..." doesn't replace anything.
 	const swap = /replace/i.test(text) ? text.match(SWAP) : null;
 	const addition = swap ? null : text.match(ADDITION);
@@ -112,22 +133,30 @@ function parseOption(html: string, models: ModelProfile[]): WargearOption {
 			? offer.replace(/^.*?following\**:? ?/i, "").split(/, | or /)
 			: [offer.replace(/^up to /i, "")];
 	// "1 shuriken pistol and one of the following" comes with every choice.
-	const common = parseChoice(
-		offer.match(/^(.+?),? and (?:one|up to \w+) of the following/i)?.[1] ?? "",
-	);
+	const lead =
+		offer.match(/^(.+?),? and (?:one|up to \w+) of the following/i)?.[1] ?? "";
+	const common = parseChoice(lead);
+	const kind = swap ? "swap" : addition ? "addition" : "other";
+	const loose = kind === "other" ? toPlainText(html).match(SWAP) : null;
 
-	return {
-		kind: swap ? "swap" : addition ? "addition" : "other",
-		given: swap?.[1] ?? "",
-		choices: entries
-			.filter(Boolean)
-			.map((entry) => [...common, ...parseChoice(entry)]),
-		takers: swap || addition ? parseTakers(subject, models) : null,
-		picks: picks ? readNumber(picks[1]) : 1,
-		repeats: !/cannot take duplicates/i.test(offer),
-		oncePerUnit: /duplicates are not allowed/i.test(offer),
-		stars: offer.match(/(\*+):?(?: |$)/)?.[1]?.length ?? 0,
-	};
+	return [
+		{
+			kind,
+			given: swap?.[1] ?? "",
+			choices: entries
+				.filter(Boolean)
+				.map((entry) => [...common, ...parseChoice(entry)]),
+			texts: entries
+				.filter(Boolean)
+				.map((entry) => (lead ? `${lead} and ${entry}` : entry)),
+			takers: swap || addition ? parseTakers(subject, models) : null,
+			picks: picks ? readNumber(picks[1]) : 1,
+			repeats: !/cannot take duplicates/i.test(offer),
+			oncePerUnit: /duplicates are not allowed/i.test(offer),
+			stars: offer.match(/(\*+):?(?: |$)/)?.[1]?.length ?? 0,
+			...(loose && { loose: { given: loose[1] ?? "", taken: loose[2] ?? "" } }),
+		},
+	];
 }
 
 /** Reads a choice such as "1 hot-shot lasgun, 1 hot-shot laspistol and 1 medi-pack". */
@@ -162,13 +191,23 @@ function parseTakers(subject: string, models: ModelProfile[]): Amount | null {
 	);
 	if (every) {
 		const per = readNumber(every[1] ?? every[2] ?? "1");
-		return { count: every[3] ? readNumber(every[3]) : 1, per };
+		const count = every[3] ? readNumber(every[3]) : 1;
+		// "For every 5 models in this unit, 1 Gunner" is only for one kind of model.
+		const names = models.map(({ name }) => name);
+		const [named, ...others] = findNames(text.slice(every[0].length), names);
+		return named && others.length === 0
+			? { count, per, model: names.indexOf(named) }
+			: { count, per };
 	}
 
 	// "If this model is equipped with a deff rolla, it can..." is about the model itself.
 	const rest = text.replace(/^if .+?, /i, "");
 	if (/^(?:this|that) (?:model|unit)$|^it$/i.test(rest)) return { count: 1 };
-	if (/^(?:any number of|every|all|each) models?$/i.test(rest)) {
+	if (
+		/^(?:any number of|every|all|each)(?: of the)? models?(?: in (?:this|the) unit)?$/i.test(
+			rest,
+		)
+	) {
 		return { count: 1, per: 1 };
 	}
 
@@ -279,13 +318,16 @@ export function getAdditions(
 		);
 		if (option.kind === "other" || !isOffered) return [];
 
-		// How many weapons of this type each choice gives, and how many the models give up for them.
-		const sizes = option.choices.map((choice) =>
-			countItems(
-				choice.filter((item) => findNames(item.name, names).some(isSameType)),
+		// How many weapons of this type each choice gives, and how many the models give up for them. If they
+		// give up one weapon or another, it can be the one of another type.
+		const sizes = option.texts.map(
+			(text) => findItems(text, names).filter(isSameType).length,
+		);
+		const given = Math.min(
+			...getAlternatives(option.given, names).map(
+				(alternative) => alternative.filter(isSameType).length,
 			),
 		);
-		const given = findNames(option.given, names).filter(isSameType).length;
 		const extra = Math.max(...sizes) - given;
 		if (extra <= 0) return [];
 
@@ -298,6 +340,139 @@ export function getAdditions(
 		const room = getRoom(weapon, weapons, takers, footnotes.get(option.stars));
 		const amount = Math.min(extra * picks, room);
 		return amount > 0 ? { option: index, amount: scale(takers, amount) } : [];
+	});
+}
+
+/** What one choice of an option does with one of the weapons that it gives. */
+export interface ChoiceSwap {
+	/** The option, by its place in the list. */
+	option: number;
+	/** The weapons of the same type that the models give up for it. */
+	replaces: string[];
+	/**
+	 * Weapons of another type that the models give up with the choice, which it gives nothing in place of, such
+	 * as the kustom shoota in "Kustom Krumpa and Kustom Shoota replaced with 1 Big Choppa". The first weapon of
+	 * the choice takes care of them.
+	 */
+	others: string[];
+	/** The other weapons that the choice gives with it. */
+	comesWith: string[];
+	/**
+	 * Set if the choice gives more weapons of its type than the models give up, and this is one of the extra ones,
+	 * such as a second weapon. It uses the room that the option adds.
+	 */
+	isAdded: boolean;
+}
+
+/**
+ * Returns what each choice that gives a weapon does with it. In each type of weapon, the weapons that a choice
+ * gives take the places of those that the models give up, and any more are added. Weapons that the models give
+ * up and get back, like the storm bolter in "1 cyclone missile launcher and 1 storm bolter", only stay. Options
+ * that aren't understood otherwise are read loosely: everything that they give replaces what they give up.
+ */
+export function getChoiceSwaps(
+	weapon: WeaponName,
+	weapons: WeaponName[],
+	{ options }: ReturnType<typeof parseOptions>,
+): ChoiceSwap[] {
+	const names = [...new Set(weapons.map(({ name }) => name))];
+	const ofType = (list: string[], type: Weapon["type"]) =>
+		list.filter((name) =>
+			weapons.some((other) => other.name === name && other.type === type),
+		);
+
+	return options.flatMap((option, index) => {
+		if (option.kind === "other") {
+			const { given = "", taken = "" } = option.loose ?? {};
+			if (!findNames(taken, names).includes(weapon.name)) return [];
+			const replaces = ofType(findNames(given, names), weapon.type).filter(
+				(name) => name !== weapon.name,
+			);
+			if (replaces.length === 0) return [];
+			return {
+				option: index,
+				replaces,
+				others: [],
+				comesWith: [],
+				isAdded: false,
+			};
+		}
+
+		const alternatives = getAlternatives(option.given, names);
+		return option.texts.flatMap((text) => {
+			const taken = findItems(text, names);
+			return alternatives.flatMap((given) => {
+				const gives = without(given, taken);
+				const takes = without(taken, given);
+				if (!takes.includes(weapon.name)) return [];
+
+				// A choice such as "2 heavy bolters" for one weapon can replace it and add one more.
+				const replaced = ofType(gives, weapon.type);
+				const own = ofType(takes, weapon.type);
+				const isAdded = own.lastIndexOf(weapon.name) >= replaced.length;
+				const types = new Set(
+					weapons
+						.filter(({ name }) => takes.includes(name))
+						.map(({ type }) => type),
+				);
+				const others = gives.filter(
+					(name) =>
+						!weapons.some(
+							(other) => other.name === name && types.has(other.type),
+						),
+				);
+				return {
+					option: index,
+					replaces:
+						own.indexOf(weapon.name) < replaced.length
+							? [...new Set(replaced)]
+							: [],
+					others: takes[0] === weapon.name ? [...new Set(others)] : [],
+					comesWith: [...new Set(takes.filter((name) => name !== weapon.name))],
+					isAdded,
+				};
+			});
+		});
+	});
+}
+
+/**
+ * Finds the weapons that a text such as "2 shieldbreaker missile launchers and twin siegebreaker cannon"
+ * mentions, in its order, once for each of them that it gives. Longer names win, as findNames() does.
+ */
+export function findItems(text: string, names: string[]): string[] {
+	// Something before the text keeps the number at its start.
+	let words = ` ${normaliseName(`- ${text}`)} `;
+	const found: { name: string; place: number; count: number }[] = [];
+	for (const name of [...names].sort((a, b) => b.length - a.length)) {
+		const mention = ` ${normaliseName(name)} `;
+		const place = words.indexOf(mention);
+		if (place < 0) continue;
+
+		const count = words
+			.slice(0, place + 1)
+			.match(new RegExp(` ${NUMBER} $`))?.[1];
+		found.push({ name, place, count: readNumber(count) });
+		// The same length keeps the places of the others.
+		words = words.replaceAll(mention, ` ${"|".repeat(mention.length - 2)} `);
+	}
+	return found
+		.sort((a, b) => a.place - b.place)
+		.flatMap(({ name, count }) => Array.from({ length: count }, () => name));
+}
+
+/** Reads what models give up, such as "Havoc autocannon or Havoc lascannon", as each thing that they can give up. */
+export function getAlternatives(given: string, names: string[]): string[][] {
+	return given.split(/,? or /).map((text) => findItems(text, names));
+}
+
+/** Leaves out each of some names once, such as the weapons that models give up and get back. */
+export function without(list: string[], removed: string[]): string[] {
+	const rest = [...removed];
+	return list.filter((name) => {
+		const place = rest.indexOf(name);
+		if (place >= 0) rest.splice(place, 1);
+		return place < 0;
 	});
 }
 

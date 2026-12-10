@@ -5,19 +5,31 @@ import { mergeCopies } from "./copies";
 import { importModels } from "./models";
 import { importPoints } from "./points";
 import { importDetachments, importStratagems } from "./stratagems";
-import { groupBy, type Row, type Tables } from "./tables";
+import { getCurrentDatasheets, groupBy, type Row, type Tables } from "./tables";
 import { toPlainText } from "./text";
+import {
+	type FactionWargear,
+	getAbilityNames,
+	getDescribedNames,
+	importCarriedWargear,
+	importWargear,
+} from "./wargear";
 import { importWeapons } from "./weapons";
 
-/** Combines the tables of a Wahapedia export into a list of units and the stratagems they can use. */
-export function buildCatalogue(tables: Tables): Catalogue {
+/**
+ * Combines the tables of a Wahapedia export into a list of units and the stratagems they can use.
+ *
+ * @param factionWargear Wargear that the pages of factions describe, such as drones, which the export leaves out.
+ */
+export function buildCatalogue(
+	tables: Tables,
+	factionWargear: FactionWargear[] = [],
+): Catalogue {
 	const factions = new Map(
 		tables.Factions.map((row) => [row.id ?? "", toPlainText(row.name ?? "")]),
 	);
 	const sources = new Map(tables.Source.map((row) => [row.id ?? "", row]));
-	const abilityNames = new Map(
-		tables.Abilities.map((row) => [row.id ?? "", row.name ?? ""]),
-	);
+	const abilityNames = getAbilityNames(tables.Abilities);
 	const dice = getDice(tables.Abilities, tables.Datasheets_abilities);
 	const detachments = importDetachments(tables.Detachments, factions);
 	const stratagems = importStratagems(tables.Stratagems, detachments);
@@ -36,7 +48,8 @@ export function buildCatalogue(tables: Tables): Catalogue {
 	const leads = groupBy(tables.Datasheets_leader, "leader_id");
 	const links = groupBy(tables.Datasheets_stratagems, "datasheet_id");
 
-	const units = tables.Datasheets.flatMap((row): Unit | [] => {
+	// Datasheets of Warhammer Legends are left out: they're no longer part of the regular game.
+	const units = getCurrentDatasheets(tables).flatMap((row): Unit | [] => {
 		const id = row.id ?? "";
 		const source = sources.get(row.source_id ?? "");
 		const unitKeywords = keywords.get(id) ?? [];
@@ -58,6 +71,37 @@ export function buildCatalogue(tables: Tables): Catalogue {
 			row.loadout ?? "",
 			unitModels,
 		);
+		const extra = importWargear(
+			options.get(id) ?? [],
+			unitModels,
+			factionWargear.filter(({ faction }) => faction === row.faction_id),
+			getDescribedNames(wargear.get(id) ?? [], unitAbilities, abilityNames),
+		);
+
+		const unitKeywordNames = [
+			...new Set(
+				unitKeywords.flatMap(({ keyword }) =>
+					keyword ? toPlainText(keyword).toUpperCase() : [],
+				),
+			),
+		];
+		const read = importAbilities(unitAbilities, abilityNames, {
+			loadout: toPlainText(row.loadout ?? ""),
+			weapons,
+			models: unitModels,
+			keywords: unitKeywordNames,
+		});
+		// Wargear that only changes the models that have it comes before drones and the like.
+		const unitWargear = [
+			...importCarriedWargear(
+				read.carried,
+				options.get(id) ?? [],
+				row.loadout ?? "",
+				unitModels,
+				weapons,
+			),
+			...extra.wargear,
+		];
 
 		const list = factions.get(row.faction_id ?? "") ?? "";
 		const faction = getFaction(list, source);
@@ -68,24 +112,15 @@ export function buildCatalogue(tables: Tables): Catalogue {
 			faction,
 			...getArmies(faction, list, [...factions.values()]),
 			points: importPoints(points.get(id) ?? []),
-			...(source?.name?.includes("Legends") && { legends: true }),
-			keywords: [
-				...new Set(
-					unitKeywords.flatMap(({ keyword }) =>
-						keyword ? toPlainText(keyword).toUpperCase() : [],
-					),
-				),
-			],
+			keywords: unitKeywordNames,
 			models: unitModels,
-			weapons,
+			// Weapons that come with wargear go last, so that the others keep their places.
+			weapons: [...weapons, ...extra.weapons],
 			abilities: [
-				...importAbilities(unitAbilities, abilityNames, {
-					loadout: toPlainText(row.loadout ?? ""),
-					weapons: weapons.map(({ name }) => name),
-					models: unitModels.reduce((sum, { maxCount }) => sum + maxCount, 0),
-				}),
+				...read.abilities,
 				...readAbility("Damaged", toPlainText(row.damaged_description ?? "")),
 			],
+			...(unitWargear.length > 0 && { wargear: unitWargear }),
 			leads: (leads.get(id) ?? []).flatMap((lead) => lead.attached_id ?? []),
 			stratagems: (links.get(id) ?? []).flatMap(({ stratagem_id = "" }) =>
 				stratagemIds.has(stratagem_id) ? stratagem_id : [],

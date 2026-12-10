@@ -7,9 +7,11 @@ import type {
 	BattlePart,
 	BattleStratagem,
 	BattleUnit,
+	BattleWargear,
 	BattleWeapon,
 } from "@/battle/types";
 import { getDatasheetAbilities, groupByPart } from "@/battle/unit";
+import { getWargearChoices } from "@/battle/wargear";
 import { Choice } from "@/components/ui/toggle";
 import type { AttackType, Situation } from "@/simulation/types";
 import { Abilities } from "./abilities";
@@ -17,6 +19,7 @@ import { UnitSize } from "./models";
 import { Modifiers } from "./modifiers";
 import { PanelSection } from "./panel-section";
 import { SituationToggles } from "./situation-toggles";
+import { Wargear } from "./wargear";
 import { Weapons } from "./weapons";
 
 interface AttackerProps {
@@ -50,6 +53,10 @@ export function Attacker({
 	const abilities = getDatasheetAbilities(unit, "attack", attackType);
 	const weaponGroups = groupByPart(unit.parts, unit.weapons);
 	const abilityGroups = groupByPart(unit.parts, abilities);
+	const wargearGroups = groupByPart(
+		unit.parts,
+		getWargearChoices(unit, "attack", attackType),
+	);
 	// With characters, each part has its own weapons and abilities under its name.
 	const isLed = unit.parts.length > 1;
 	const parts = weaponGroups.map(({ part, items }, index) => (
@@ -59,6 +66,7 @@ export function Attacker({
 			part={isLed ? part : undefined}
 			weapons={items}
 			abilities={abilityGroups[index]?.items ?? []}
+			wargear={wargearGroups[index]?.items ?? []}
 			type={attackType}
 			colors={colors}
 			onChange={onChange}
@@ -102,17 +110,19 @@ interface PartSettingsProps {
 	part?: BattlePart;
 	weapons: BattleWeapon[];
 	abilities: BattleAbility[];
+	wargear: BattleWargear[];
 	type: AttackType;
 	colors: ColorSlots;
 	onChange: (unit: BattleUnit) => void;
 }
 
-/** The weapons and abilities of the unit, or of one of its characters. */
+/** The weapons, abilities and wargear of the unit, or of one of its characters. */
 function PartSettings({
 	unit,
 	part,
 	weapons,
 	abilities,
+	wargear,
 	type,
 	colors,
 	onChange,
@@ -137,6 +147,11 @@ function PartSettings({
 				{abilities.length > 0 && (
 					<PanelSection title="Abilities">
 						<Abilities unit={unit} abilities={abilities} onChange={onChange} />
+					</PanelSection>
+				)}
+				{wargear.length > 0 && (
+					<PanelSection title="Wargear">
+						<Wargear unit={unit} wargear={wargear} onChange={onChange} />
 					</PanelSection>
 				)}
 			</div>

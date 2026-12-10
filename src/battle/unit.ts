@@ -1,4 +1,4 @@
-import type { Amount, Unit } from "@/catalogue/types";
+import type { Unit } from "@/catalogue/types";
 import {
 	type Effect,
 	isSubstitute,
@@ -6,14 +6,24 @@ import {
 } from "@/simulation/effects";
 import { isSimulated, parseKeyword } from "@/simulation/keywords";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
+import { getModelId, getPartSize, sumAmounts } from "./amounts";
 import { describeEffect } from "./describe";
 import type {
 	BattleAbility,
 	BattleModel,
 	BattlePart,
 	BattleUnit,
+	BattleWargear,
 	BattleWeapon,
 } from "./types";
+import {
+	changeWargearCount,
+	getMaxWargearCount,
+	getStandardCount,
+	getWargearCount,
+	getWargearCounts,
+	getWeaponWargear,
+} from "./wargear";
 
 const CUSTOM_PROFILE: WeaponProfile = {
 	attacks: "1",
@@ -61,22 +71,26 @@ export function attachUnit(unit: BattleUnit, attached: Unit): BattleUnit {
 		partId,
 		active: !ability.optional,
 	}));
+	const wargear = (attached.wargear ?? []).map((item, index) => ({
+		...item,
+		id: `${partId}-wargear-${index}`,
+		partId,
+		extra: 0,
+	}));
 
 	// Most players sacrifice the regular models before the special ones.
 	models.sort((a, b) => b.count - a.count);
 
-	return {
-		...unit,
-		parts: [...unit.parts, { id: partId, name, keywords, points }],
-		models: sortModels([...unit.models, ...models]),
-		weapons: [...unit.weapons, ...weapons],
-		abilities: [...unit.abilities, ...abilities],
-	};
-}
-
-/** The datasheets refer to models by their place in the unit. */
-function getModelId(partId: string, index: number): string {
-	return `${partId}-model-${index}`;
+	return withWargear(
+		{
+			...unit,
+			parts: [...unit.parts, { id: partId, name, keywords, points }],
+			models: sortModels([...unit.models, ...models]),
+			weapons: [...unit.weapons, ...weapons],
+			abilities: [...unit.abilities, ...abilities],
+		},
+		[...(unit.wargear ?? []), ...wargear],
+	);
 }
 
 /**
@@ -85,24 +99,40 @@ function getModelId(partId: string, index: number): string {
  */
 export function joinUnit(character: BattleUnit, datasheet: Unit): BattleUnit {
 	const unit = createUnit(datasheet, character.army);
-	return {
-		...unit,
-		parts: [...unit.parts, ...character.parts],
-		models: sortModels([...unit.models, ...character.models]),
-		weapons: [...unit.weapons, ...character.weapons],
-		abilities: [...unit.abilities, ...character.abilities],
-	};
+	return withWargear(
+		{
+			...unit,
+			parts: [...unit.parts, ...character.parts],
+			models: sortModels([...unit.models, ...character.models]),
+			weapons: [...unit.weapons, ...character.weapons],
+			abilities: [...unit.abilities, ...character.abilities],
+		},
+		[...(unit.wargear ?? []), ...(character.wargear ?? [])],
+	);
 }
 
 export function detachUnit(unit: BattleUnit, partId: string): BattleUnit {
 	const isLeft = (item: { partId: string }) => item.partId !== partId;
-	return {
-		...unit,
-		parts: unit.parts.filter(({ id }) => id !== partId),
-		models: unit.models.filter(isLeft),
-		weapons: unit.weapons.filter(isLeft),
-		abilities: unit.abilities.filter(isLeft),
-	};
+	return withWargear(
+		{
+			...unit,
+			parts: unit.parts.filter(({ id }) => id !== partId),
+			models: unit.models.filter(isLeft),
+			weapons: unit.weapons.filter(isLeft),
+			abilities: unit.abilities.filter(isLeft),
+		},
+		(unit.wargear ?? []).filter(isLeft),
+	);
+}
+
+/** Gives a unit its wargear, which is left out if there's none, like on datasheets. */
+export function withWargear(
+	unit: BattleUnit,
+	wargear: BattleWargear[],
+): BattleUnit {
+	if (wargear.length > 0) return { ...unit, wargear };
+	const { wargear: _none, ...rest } = unit;
+	return rest;
 }
 
 /** A unit without a datasheet, ready to be filled in. */
@@ -381,6 +411,10 @@ export function getWeaponName(unit: BattleUnit, weapon: BattleWeapon): string {
 
 export function getWeaponCount(unit: BattleUnit, weapon: BattleWeapon): number {
 	if (weapon.custom) return getChosenCount(unit, weapon);
+	if (weapon.wargear !== undefined) {
+		const wargear = getWeaponWargear(unit, weapon);
+		return wargear ? getWargearCount(unit, wargear) : 0;
+	}
 	return (
 		getGroupCounts(unit, getInterchangeable(unit, weapon)).get(weapon.id) ?? 0
 	);
@@ -388,13 +422,18 @@ export function getWeaponCount(unit: BattleUnit, weapon: BattleWeapon): number {
 
 /**
  * Returns the most of a weapon that the models can have: in their free hands, and instead of the
- * weapons that it replaces. Custom weapons have no limit.
+ * weapons that it replaces. Those that come with wargear, such as gun drones, have their own limit.
+ * Custom weapons have none.
  */
 export function getMaxWeaponCount(
 	unit: BattleUnit,
 	weapon: BattleWeapon,
 ): number {
 	if (weapon.custom) return Number.POSITIVE_INFINITY;
+	if (weapon.wargear !== undefined) {
+		const wargear = getWeaponWargear(unit, weapon);
+		return wargear ? getMaxWargearCount(unit, wargear) : 0;
+	}
 
 	const group = getInterchangeable(unit, weapon);
 	const counts = getGroupCounts(unit, group);
@@ -403,7 +442,7 @@ export function getMaxWeaponCount(
 	const replaced = group.filter(({ name }) => weapon.replaces.includes(name));
 	return Math.min(
 		getWeaponCap(unit, weapon),
-		getSlots(unit, group) - sum(group) + sum([weapon, ...replaced]),
+		getRoomFor(unit, weapon, group) + sum([weapon, ...replaced]),
 	);
 }
 
@@ -423,28 +462,6 @@ function getWeaponCap(unit: BattleUnit, weapon: BattleWeapon): number {
 	return Math.max(
 		getDefaultCount(unit, weapon),
 		limit.unique ? Math.min(cap, getPartSize(unit, partId)) : cap,
-	);
-}
-
-/** Works out numbers such as "1 for every 5 models in the unit", for a part of the unit. */
-function sumAmounts(unit: BattleUnit, partId: string, amounts: Amount[]) {
-	return amounts.reduce((sum, { count, per, model }) => {
-		if (model !== undefined) {
-			const id = getModelId(partId, model);
-			return (
-				sum + count * (unit.models.find((other) => other.id === id)?.count ?? 0)
-			);
-		}
-		return (
-			sum + count * (per ? Math.floor(getPartSize(unit, partId) / per) : 1)
-		);
-	}, 0);
-}
-
-function getPartSize(unit: BattleUnit, partId: string): number {
-	return unit.models.reduce(
-		(sum, model) => (model.partId === partId ? sum + model.count : sum),
-		0,
 	);
 }
 
@@ -488,21 +505,130 @@ function getGroupCounts(
  */
 function getSlots(unit: BattleUnit, group: BattleWeapon[]): number {
 	const partId = group[0]?.partId ?? "";
+	const isAdded = group.some(({ added = [] }) => added.length > 0);
+	const extra = getAddedSlots(unit, group);
+	const sum = (count: (weapon: BattleWeapon) => number) =>
+		group.reduce((total, weapon) => total + count(weapon), 0);
+
+	// What the models have taken instead of these weapons, such as paired krumpas, takes their room.
+	const taken = getTakenInPlace(unit, group);
+
+	const used = sum((weapon) => getDefaultCount(unit, weapon));
+	if (used > 0) return used + extra - taken;
+	const carried = sum((weapon) => getCarriedCount(unit, weapon));
+	if (carried > 0 || isAdded) return carried + extra - taken;
+	// Without any of that, no option for these weapons was understood.
+	return getPartSize(unit, partId) - taken;
+}
+
+/** How many more weapons of a group the options that give models more weapons than they give up allow. */
+function getAddedSlots(unit: BattleUnit, group: BattleWeapon[]): number {
 	const additions = new Map(
 		group.flatMap(({ added = [] }) =>
 			added.map(({ option, amount }) => [option, amount]),
 		),
 	);
-	const extra = sumAmounts(unit, partId, [...additions.values()]);
-	const sum = (count: (weapon: BattleWeapon) => number) =>
-		group.reduce((total, weapon) => total + count(weapon), 0);
+	return sumAmounts(unit, group[0]?.partId ?? "", [...additions.values()]);
+}
 
-	const used = sum((weapon) => getDefaultCount(unit, weapon));
-	if (used > 0) return used + extra;
-	const carried = sum((weapon) => getCarriedCount(unit, weapon));
-	if (carried > 0 || additions.size > 0) return carried + extra;
-	// Without any of that, no option for these weapons was understood.
-	return getPartSize(unit, partId);
+/** How many weapons of a group the models could still take without giving any up. */
+function getFreeSlots(unit: BattleUnit, group: BattleWeapon[]): number {
+	return group.reduce(
+		(sum, other) => sum - getWeaponCount(unit, other),
+		getSlots(unit, group),
+	);
+}
+
+/**
+ * How many weapons of a group the models could still take in place of those that they've given up. The room of
+ * options that give models more weapons than they give up, such as a second storm bolter, is left out: only the
+ * weapons that those options add can use it.
+ */
+function getFreeHands(unit: BattleUnit, group: BattleWeapon[]): number {
+	const free = getFreeSlots(unit, group);
+	const room = getAddedSlots(unit, group);
+	if (room === 0) return free;
+
+	const added = group.reduce(
+		(sum, weapon) =>
+			weapon.added?.length
+				? sum +
+					Math.max(
+						0,
+						getWeaponCount(unit, weapon) - getDefaultCount(unit, weapon),
+					)
+				: sum,
+		0,
+	);
+	return free - room + Math.min(room, added);
+}
+
+/** How many more of a weapon the models can take without giving up the weapons that it replaces. */
+function getRoomFor(
+	unit: BattleUnit,
+	weapon: BattleWeapon,
+	group: BattleWeapon[],
+): number {
+	return weapon.added?.length
+		? getFreeSlots(unit, group)
+		: getFreeHands(unit, group);
+}
+
+/**
+ * Returns how many places of a group's weapons the models have filled with something else: wargear, such as
+ * paired krumpas instead of kustom shootas, and weapons of another type, such as a big choppa instead of a
+ * kustom krumpa and a kustom shoota. What they have from the start doesn't count, because the weapons that
+ * they have from the start leave room for it already.
+ */
+function getTakenInPlace(unit: BattleUnit, group: BattleWeapon[]): number {
+	const [first] = group;
+	if (!first) return 0;
+	const names = group.map(({ name }) => name);
+	const isInPlace = (replaced: string[]) =>
+		replaced.some((name) => names.includes(name));
+
+	const weapons = unit.weapons.filter(
+		(other) =>
+			other.partId === first.partId &&
+			other.type !== first.type &&
+			!other.custom &&
+			other.wargear === undefined &&
+			isInPlace(getOtherReplaced(unit, other)),
+	);
+	const wargear = (unit.wargear ?? []).filter(
+		(other) => other.partId === first.partId && isInPlace(other.replaces ?? []),
+	);
+	const counts = wargear.length > 0 ? getWargearCounts(unit) : new Map();
+	// Chosen counts, because the counts of weapons depend on this.
+	const taken = weapons.reduce(
+		(sum, other) =>
+			sum +
+			Math.max(
+				0,
+				Math.min(getChosenCount(unit, other), getWeaponCap(unit, other)) -
+					getDefaultCount(unit, other),
+			),
+		0,
+	);
+	return wargear.reduce(
+		(sum, other) =>
+			sum +
+			Math.max(0, (counts.get(other.id) ?? 0) - getStandardCount(unit, other)),
+		taken,
+	);
+}
+
+/** The weapons of other types that a model gives up to take a weapon, such as the kustom shoota of a big choppa. */
+function getOtherReplaced(unit: BattleUnit, weapon: BattleWeapon): string[] {
+	return weapon.replaces.filter(
+		(name) =>
+			!unit.weapons.some(
+				(other) =>
+					other.partId === weapon.partId &&
+					other.type === weapon.type &&
+					other.name === name,
+			),
+	);
 }
 
 function getDefaultCount(unit: BattleUnit, { usedBy }: BattleWeapon): number {
@@ -523,10 +649,171 @@ function countByModel(unit: BattleUnit, counts: Record<string, number>) {
 
 /**
  * Changes how many of a weapon are used, but never to more than the models can have. A model that takes
- * a new weapon gives up its old one, unless it has a free hand for it. Custom weapons are removed when
- * none are left.
+ * a new weapon gives up its old one, unless it has a free hand for it. Weapons of wargear, such as those
+ * of gun drones, change how much of it the models have, and wargear that comes with a weapon, such as the
+ * storm shield of a thunder hammer, goes with it. Custom weapons are removed when none are left.
  */
 export function setWeaponCount(
+	unit: BattleUnit,
+	weapon: BattleWeapon,
+	wanted: number,
+): BattleUnit {
+	if (weapon.wargear !== undefined) {
+		const wargear = getWeaponWargear(unit, weapon);
+		return wargear ? setWargearCount(unit, wargear, wanted) : unit;
+	}
+
+	const changed = changeWeaponCount(unit, weapon, wanted);
+	const fresh = changed.weapons.find(({ id }) => id === weapon.id);
+	if (!fresh) return changed;
+	const change = getWeaponCount(changed, fresh) - getWeaponCount(unit, weapon);
+	if (change === 0) return changed;
+
+	// Weapons that come with it, such as the power fist of an assault cannon, go with it.
+	const armed = (weapon.comesWith ?? []).reduce((result, name) => {
+		const other = findWeapon(result, weapon.partId, name);
+		if (!other) return result;
+		const count = getWeaponCount(result, other) + change;
+		return changeWeaponCount(result, other, count);
+	}, changed);
+	// So does wargear that comes with it, such as the storm shield of a thunder hammer.
+	return (armed.wargear ?? [])
+		.filter(
+			({ partId, comesWith = [] }) =>
+				partId === weapon.partId && comesWith.includes(weapon.name),
+		)
+		.reduce((equipped, { id }) => {
+			const wargear = equipped.wargear?.find((other) => other.id === id);
+			if (!wargear) return equipped;
+			const count = getWargearCount(equipped, wargear) + change;
+			return swapForWargear(equipped, wargear, count);
+		}, armed);
+}
+
+/** Finds a weapon of the datasheet of a part by its name. */
+function findWeapon(
+	unit: BattleUnit,
+	partId: string,
+	name: string,
+): BattleWeapon | undefined {
+	return unit.weapons.find(
+		(weapon) =>
+			weapon.partId === partId &&
+			weapon.name === name &&
+			!weapon.custom &&
+			weapon.wargear === undefined,
+	);
+}
+
+/**
+ * Changes how many pieces of a wargear the models have, but never to more than they can have. They give up
+ * what it replaces to make room for it, such as their slabshields for brute shields or their kustom shootas
+ * for paired krumpas, and take the weapons that come with it, such as the thunder hammer of a storm shield.
+ * When they give the wargear up, they take back what they gave up for it.
+ */
+export function setWargearCount(
+	unit: BattleUnit,
+	wargear: BattleWargear,
+	wanted: number,
+): BattleUnit {
+	const swapped = swapForWargear(unit, wargear, wanted);
+	const change =
+		getWargearCount(swapped, wargear) - getWargearCount(unit, wargear);
+	if (change === 0) return swapped;
+
+	// The weapons that come with it take the place of what they replace themselves.
+	const names = wargear.comesWith ?? [];
+	return names.reduce((armed, name) => {
+		const weapon = findWeapon(armed, wargear.partId, name);
+		if (!weapon) return armed;
+		return changeWeaponCount(
+			armed,
+			weapon,
+			getWeaponCount(armed, weapon) + change,
+		);
+	}, swapped);
+}
+
+/**
+ * Changes how many pieces of a wargear the models have, and gives up the weapons that it replaces, such as
+ * the kustom shoota of paired krumpas, or takes them back when the models give some of it up.
+ */
+function swapForWargear(
+	unit: BattleUnit,
+	wargear: BattleWargear,
+	wanted: number,
+): BattleUnit {
+	const changed = changeWargearCount(unit, wargear, wanted);
+	const change =
+		getWargearCount(changed, wargear) - getWargearCount(unit, wargear);
+	const names = wargear.replaces ?? [];
+	return giveUp(
+		changed,
+		getSwapsInPlace(unit, changed, wargear.partId, names, change),
+	);
+}
+
+/** Gives up as many of each weapon, by its id, as the swaps say, or takes them back. */
+function giveUp(unit: BattleUnit, swaps: Map<string, number>): BattleUnit {
+	if (swaps.size === 0) return unit;
+	return {
+		...unit,
+		weapons: unit.weapons.map((weapon) => {
+			const given = swaps.get(weapon.id);
+			return given ? { ...weapon, extra: weapon.extra - given } : weapon;
+		}),
+	};
+}
+
+/**
+ * Returns how many of the weapons that something replaces the models give up when they take more of it, by
+ * their ids, such as the kustom shoota of paired krumpas or of a big choppa. Models with a free hand don't
+ * need to give anything up. Returns how many they take back, as negative numbers, when they give some of it
+ * up: what it replaced comes back where there is room for it once it's gone, which there isn't if the
+ * models had something else instead, such as a kombi-rokkit.
+ */
+function getSwapsInPlace(
+	unit: BattleUnit,
+	changed: BattleUnit,
+	partId: string,
+	names: string[],
+	change: number,
+): Map<string, number> {
+	const swaps = new Map<string, number>();
+	if (change === 0 || names.length === 0) return swaps;
+
+	const replaced = unit.weapons.filter(
+		(weapon) =>
+			weapon.partId === partId &&
+			!weapon.custom &&
+			weapon.wargear === undefined &&
+			names.includes(weapon.name),
+	);
+	for (const weapon of replaced) {
+		if (change > 0) {
+			const free = getFreeHands(unit, getInterchangeable(unit, weapon));
+			const given = Math.min(
+				getWeaponCount(unit, weapon),
+				change - Math.max(0, free),
+			);
+			if (given > 0) swaps.set(weapon.id, given);
+			continue;
+		}
+		const current =
+			changed.weapons.find(({ id }) => id === weapon.id) ?? weapon;
+		const free = getFreeHands(changed, getInterchangeable(changed, current));
+		// Models only take back the weapons that they gave up.
+		const taken = Math.min(-change, -weapon.extra, free);
+		if (taken > 0) swaps.set(weapon.id, -taken);
+	}
+	return swaps;
+}
+
+/**
+ * Changes how many of a weapon are used, as setWeaponCount() does, but leaves the wargear that comes with it
+ * as it is.
+ */
+function changeWeaponCount(
 	unit: BattleUnit,
 	weapon: BattleWeapon,
 	wanted: number,
@@ -539,10 +826,11 @@ export function setWeaponCount(
 		};
 	}
 
-	const swaps = getSwaps(unit, weapon, count - getWeaponCount(unit, weapon));
+	const change = count - getWeaponCount(unit, weapon);
+	const swaps = getSwaps(unit, weapon, change);
 	const swapped = [...swaps.values()].reduce((sum, given) => sum + given, 0);
 
-	return {
+	const changed: BattleUnit = {
 		...unit,
 		weapons: unit.weapons.map((other) => {
 			if (other.id === weapon.id) {
@@ -559,6 +847,12 @@ export function setWeaponCount(
 			return other;
 		}),
 	};
+	// Weapons of other types that it replaces, such as the kustom shoota of a big choppa, are given up too.
+	const names = getOtherReplaced(unit, weapon);
+	return giveUp(
+		changed,
+		getSwapsInPlace(unit, changed, weapon.partId, names, change),
+	);
 }
 
 /**
@@ -578,11 +872,7 @@ function getSwaps(
 			weapon.replaces.includes(other.name),
 	);
 	// The models have a free hand if they've given up some of these weapons without taking others.
-	const group = getInterchangeable(unit, weapon);
-	const free = group.reduce(
-		(sum, other) => sum - getWeaponCount(unit, other),
-		getSlots(unit, group),
-	);
+	const free = getRoomFor(unit, weapon, getInterchangeable(unit, weapon));
 
 	if (change > 0) {
 		let needed = change - Math.max(0, free);
@@ -613,8 +903,12 @@ function getInterchangeable(
 	unit: BattleUnit,
 	weapon: BattleWeapon,
 ): BattleWeapon[] {
+	// Weapons that come with wargear don't take anyone's hands.
 	const candidates = unit.weapons.filter(
-		(other) => other.partId === weapon.partId && other.type === weapon.type,
+		(other) =>
+			other.partId === weapon.partId &&
+			other.type === weapon.type &&
+			other.wargear === undefined,
 	);
 	const group = [weapon];
 	for (let index = 0; index < group.length; index++) {

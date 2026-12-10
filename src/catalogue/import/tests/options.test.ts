@@ -70,22 +70,29 @@ describe("wargear options", () => {
 
 	test("are limited to the models that can take them", () => {
 		const weapons = importLimits(
-			["Pistol", "Rifle", "Plasma pistol", "Plasma gun", "Heavy bolter"].map(
-				ranged,
-			),
+			[
+				"Pistol",
+				"Rifle",
+				"Plasma pistol",
+				"Plasma gun",
+				"Heavy bolter",
+				"Hand flamer",
+			].map(ranged),
 			"Every model is equipped with: pistol; rifle.",
 			[
 				"The Sergeant’s pistol can be replaced with 1 plasma pistol.",
 				"For every 5 models in this unit, 1 Trooper’s rifle can be replaced with 1 plasma gun.",
 				"Up to 2 Troopers can each have their rifle replaced with 1 heavy bolter.",
+				"All of the models in this unit can each have their pistol replaced with 1 hand flamer.",
 			],
 			[createModel("Sergeant", 1), createModel("Trooper", 4, 9)],
 		);
 		const getOffered = (name: string) => weapons.get(name)?.limit?.offered;
 
 		expect(getOffered("Plasma pistol")).toEqual([{ count: 1, model: 0 }]);
-		expect(getOffered("Plasma gun")).toEqual([{ count: 1, per: 5 }]);
+		expect(getOffered("Plasma gun")).toEqual([{ count: 1, per: 5, model: 1 }]);
 		expect(getOffered("Heavy bolter")).toEqual([{ count: 2 }]);
+		expect(getOffered("Hand flamer")).toEqual([{ count: 1, per: 1 }]);
 	});
 
 	test("can be taken once per unit when duplicates aren't allowed", () => {
@@ -154,5 +161,174 @@ describe("wargear options", () => {
 		expect(weapons.get("Missile pod")?.added).toEqual([
 			{ option: 0, amount: { count: 2, per: 1 } },
 		]);
+	});
+});
+
+/** Returns what each weapon replaces, which option adds it, and what comes with it, by its name. */
+function importSwaps(wargear: Row[], loadout: string, options: string[]) {
+	const rows = options.map((description) => ({ description, button: "•" }));
+	const weapons = importWeapons(wargear, rows, loadout, [
+		createModel("Trooper", 5, 10),
+	]);
+	return new Map(
+		weapons.map(({ name, replaces, added, comesWith }) => [
+			name,
+			{ replaces, options: added?.map(({ option }) => option), comesWith },
+		]),
+	);
+}
+
+describe("the choices of wargear options", () => {
+	test("swap one weapon for another, even if another choice adds one", () => {
+		const weapons = importSwaps(
+			[
+				ranged("Storm bolter"),
+				ranged("Assault cannon"),
+				ranged("Cyclone missile launcher"),
+				melee("Power fist"),
+			],
+			"Every model is equipped with: power fist; storm bolter.",
+			[
+				"Up to 3 Troopers can each have their storm bolter replaced with one of the following:<ul><li>1 assault cannon</li><li>1 cyclone missile launcher and 1 storm bolter</li></ul>",
+			],
+		);
+
+		// Only the missile launcher uses the room of the option, which keeps the storm bolter.
+		expect(weapons.get("Assault cannon")).toEqual({
+			replaces: ["Storm bolter"],
+		});
+		expect(weapons.get("Cyclone missile launcher")).toEqual({
+			replaces: [],
+			options: [0],
+		});
+		expect(weapons.get("Storm bolter")).toEqual({ replaces: [] });
+	});
+
+	test("swap a weapon for a set of weapons, which come together", () => {
+		const weapons = importSwaps(
+			[
+				ranged("Flamestorm gauntlets"),
+				ranged("Boltstorm gauntlets"),
+				ranged("Fragstorm grenade launcher"),
+				melee("Power fists"),
+			],
+			"Every model is equipped with: 1 flamestorm gauntlets; 1 power fists.",
+			[
+				"All models in this unit can each have their flamestorm gauntlets replaced with 1 boltstorm gauntlets and 1 fragstorm grenade launcher.",
+			],
+		);
+
+		// The second weapon takes the room that the option adds.
+		expect(weapons.get("Boltstorm gauntlets")).toEqual({
+			replaces: ["Flamestorm gauntlets"],
+			comesWith: ["Fragstorm grenade launcher"],
+		});
+		expect(weapons.get("Fragstorm grenade launcher")).toEqual({
+			replaces: [],
+			options: [0],
+			comesWith: ["Boltstorm gauntlets"],
+		});
+	});
+
+	test("give up weapons of other types for the first weapon of a choice", () => {
+		const weapons = importSwaps(
+			[
+				ranged("Shoota"),
+				ranged("Skorcha"),
+				melee("Krumpa"),
+				melee("Choppa"),
+				melee("Big choppa"),
+			],
+			"Every model is equipped with: 1 krumpa; 1 shoota.",
+			[
+				"For every 5 models in this unit, 1 model can have their krumpa and shoota replaced with 1 skorcha and 1 choppa.",
+				"For every 5 models in this unit, 1 model can have their krumpa and shoota replaced with 1 big choppa.",
+			],
+		);
+
+		expect(weapons.get("Big choppa")).toEqual({
+			replaces: ["Krumpa", "Shoota"],
+		});
+		// Each weapon of a set replaces those of its own type.
+		expect(weapons.get("Skorcha")).toEqual({
+			replaces: ["Shoota"],
+			comesWith: ["Choppa"],
+		});
+		expect(weapons.get("Choppa")).toEqual({
+			replaces: ["Krumpa"],
+			comesWith: ["Skorcha"],
+		});
+	});
+
+	test("count the weapons that models give up and take", () => {
+		const weapons = importSwaps(
+			[ranged("Missile launcher"), ranged("Cannon")],
+			"Every model is equipped with: 2 missile launchers; cannon.",
+			[
+				"Any number of Troopers can each have their 2 missile launchers and cannon replaced with 1 missile launcher and 2 cannons.",
+			],
+		);
+
+		// Three weapons for three, so nothing is added.
+		expect(weapons.get("Cannon")).toEqual({ replaces: ["Missile launcher"] });
+		expect(weapons.get("Missile launcher")).toEqual({ replaces: [] });
+	});
+
+	test("keep the names of weapons with an and in them whole", () => {
+		const weapons = importSwaps(
+			[ranged("Boltgun"), ranged("Shotgun"), melee("Knives and fists")],
+			"Every model is equipped with: boltgun; close combat weapon.",
+			[
+				"Any number of Troopers can each have their boltgun replaced with 1 shotgun and 1 knives and fists.",
+			],
+		);
+
+		expect(weapons.get("Shotgun")).toEqual({
+			replaces: ["Boltgun"],
+			comesWith: ["Knives and fists"],
+		});
+	});
+
+	test("give up one weapon or another", () => {
+		const weapons = importSwaps(
+			[ranged("Autocannon"), ranged("Lascannon"), ranged("Heavy bolter")],
+			"Every model is equipped with: autocannon.",
+			[
+				"Any number of Troopers can each have their autocannon or lascannon replaced with one of the following:<ul><li>1 autocannon</li><li>1 heavy bolter</li><li>1 lascannon</li></ul>",
+			],
+		);
+
+		expect(weapons.get("Autocannon")).toEqual({ replaces: ["Lascannon"] });
+		expect(weapons.get("Heavy bolter")).toEqual({
+			replaces: ["Autocannon", "Lascannon"],
+		});
+	});
+
+	test("are read loosely if they are a list of swaps", () => {
+		const weapons = importSwaps(
+			[ranged("Blaster"), ranged("Flamer"), ranged("Rail rifle")],
+			"Every model is equipped with: blaster.",
+			[
+				"If this unit contains 10 models:<ul><li>1 Trooper can replace its blaster with 1 flamer</li><li>1 Trooper can replace its blaster with 1 rail rifle</li></ul>",
+			],
+		);
+
+		expect(weapons.get("Flamer")).toEqual({ replaces: ["Blaster"] });
+		expect(weapons.get("Rail rifle")).toEqual({ replaces: ["Blaster"] });
+	});
+
+	test("can swap a weapon or add another", () => {
+		const weapons = importSwaps(
+			[ranged("Combi-bolter"), ranged("Combi-weapon"), ranged("Meltagun")],
+			"Every model is equipped with: combi-bolter.",
+			[
+				"Up to 2 Troopers can each have their combi-bolter replaced with 1 combi-weapon, or can be equipped with one of the following:<ul><li>1 meltagun</li></ul>",
+			],
+		);
+
+		expect(weapons.get("Combi-weapon")).toEqual({
+			replaces: ["Combi-bolter"],
+		});
+		expect(weapons.get("Meltagun")).toEqual({ replaces: [], options: [1] });
 	});
 });

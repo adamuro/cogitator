@@ -2,12 +2,19 @@ import { averageDice, isDice, parseDice } from "@/simulation/dice";
 import { getWoundRoll } from "@/simulation/resolve";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
 import type { ModelProfile, Weapon } from "../types";
-import { getAdditions, getLimit, parseOptions, SWAP } from "./options";
+import {
+	type ChoiceSwap,
+	getAdditions,
+	getChoiceSwaps,
+	getLimit,
+	parseOptions,
+	SWAP,
+} from "./options";
 import type { Row } from "./tables";
 import { capitalise, findNames, normaliseName, toPlainText } from "./text";
 
 /** Models that carry the same weapons. */
-interface Loadout {
+export interface Loadout {
 	/** The share of each type of model that has this loadout, from 0 to 1. */
 	shares: number[];
 	items: { name: string; count: number }[];
@@ -62,21 +69,48 @@ export function importWeapons(
 	const parsed = parseOptions(options, models);
 	return shared.map(({ used, carried, ...weapon }) => {
 		const limit = getLimit(weapon, shared, parsed, carried.some(Boolean));
-		const added = getAdditions(weapon, shared, parsed);
+		const choices = getChoiceSwaps(weapon, shared, parsed);
+		// Only the weapons that options add use the room that they give, not those that replace others.
+		const added = getAdditions(weapon, shared, parsed).filter(({ option }) =>
+			choices.some((choice) => choice.option === option && choice.isAdded),
+		);
+		const comesWith = getShared(choices, ({ comesWith }) => comesWith);
 		return {
 			...weapon,
 			used,
 			// Most models use everything they carry, so it's only kept if it's different.
 			...(carried.some((count, index) => count !== used[index]) && { carried }),
-			replaces: getReplaced(weapon, shared, swaps),
+			replaces: [
+				...new Set([
+					...choices.flatMap(({ replaces }) => replaces),
+					...getShared(choices, ({ others }) => others),
+				]),
+			],
 			...(limit && { limit }),
 			...(added.length > 0 && { added }),
+			...(comesWith.length > 0 && { comesWith }),
 		};
 	});
 }
 
+/**
+ * Returns what every choice that gives a weapon agrees on, such as the weapons that come with it. If the
+ * choices disagree, such as a shuriken pistol with a diresword or with a power glaive, it isn't known which.
+ */
+function getShared(
+	choices: ChoiceSwap[],
+	get: (choice: ChoiceSwap) => string[],
+): string[] {
+	const [first, ...others] = choices.map((choice) => [...get(choice)].sort());
+	const isSame = (other: string[]) =>
+		JSON.stringify(other) === JSON.stringify(first);
+	return first && others.every(isSame) ? first : [];
+}
+
 /** Combines the profiles of weapons such as "Plasma Pistol - Standard" into one weapon. */
-function groupProfiles(wargear: Row[]): Omit<Weapon, "used" | "replaces">[] {
+export function groupProfiles(
+	wargear: Row[],
+): Omit<Weapon, "used" | "replaces">[] {
 	const weapons: Omit<Weapon, "used" | "replaces">[] = [];
 	for (const row of wargear) {
 		const profile = importProfile(row);
@@ -120,26 +154,36 @@ function importProfile(row: Row): WeaponProfile | null {
 }
 
 /** Reads texts such as "Every model is equipped with: bolt pistol; boltgun." */
-function parseLoadouts(html: string, models: ModelProfile[]): Loadout[] {
+export function parseLoadouts(html: string, models: ModelProfile[]): Loadout[] {
+	// How much of each type of model the lines so far equip, for a line that equips "every other model".
+	const equipped = models.map(() => 0);
 	// A list can continue on the next line.
 	return html.split(/(?<!;)<br\s*\/?>/).flatMap((line) => {
 		const match = toPlainText(line).match(
-			/^(.+?) (?:is|are)(?: both| additionally)? equipped with:? ?(.+?)\.?$/,
+			/^(.+?) (?:is|are)( both| additionally)? equipped with:? ?(.+?)\.?$/,
 		);
 		if (!match) return [];
 
-		const [, owner = "", equipment = ""] = match;
+		const [, owner = "", additionally, equipment = ""] = match;
 		const owners = findNames(
 			owner,
 			models.map(({ name }) => name),
 		);
-		const count = Number.parseInt(owner, 10);
+		const count = readCount(owner);
+		const isRest = !count && /\b(?:other|remaining)\b/i.test(owner);
+		const shares = models.map((model, index) => {
+			if (owners.length > 0 && !owners.includes(model.name)) return 0;
+			if (isRest) return Math.max(0, 1 - (equipped[index] ?? 0));
+			return count ? Math.min(1, count / Math.max(1, model.count)) : 1;
+		});
+		if (!additionally) {
+			for (const [index, share] of shares.entries()) {
+				equipped[index] = (equipped[index] ?? 0) + share;
+			}
+		}
 
 		return {
-			shares: models.map((model) => {
-				if (owners.length > 0 && !owners.includes(model.name)) return 0;
-				return count ? Math.min(1, count / Math.max(1, model.count)) : 1;
-			}),
+			shares,
 			items: equipment.split(/[;,] ?/).map((item) => ({
 				// Some loadouts mention a profile too, such as "Kannon - Shell".
 				name: item.split(" - ")[0] ?? item,
@@ -147,6 +191,22 @@ function parseLoadouts(html: string, models: ModelProfile[]): Loadout[] {
 			})),
 		};
 	});
+}
+
+const NUMBERS: Record<string, number> = {
+	a: 1,
+	an: 1,
+	one: 1,
+	two: 2,
+	three: 3,
+	four: 4,
+	five: 5,
+};
+
+/** Reads how many models a line of a loadout is about, such as "1 Gun Servitor" or "One Navis Armsman". */
+function readCount(owner: string): number {
+	const [first = ""] = owner.toLowerCase().split(" ");
+	return Number.parseInt(first, 10) || NUMBERS[first] || 0;
 }
 
 /**
@@ -226,22 +286,6 @@ function parseSwap({ description = "" }: Row): Swap {
 	const text = toPlainText(description);
 	const match = text.match(SWAP);
 	return { given: match?.[1] ?? "", taken: match?.[2] ?? text };
-}
-
-function getReplaced(
-	weapon: Pick<Weapon, "name" | "type">,
-	weapons: Pick<Weapon, "name" | "type">[],
-	swaps: Swap[],
-): string[] {
-	const names = weapons.map(({ name }) => name);
-	const alternatives = weapons
-		.filter(({ type, name }) => type === weapon.type && name !== weapon.name)
-		.map(({ name }) => name);
-
-	const replaced = swaps
-		.filter(({ taken }) => findNames(taken, names).includes(weapon.name))
-		.flatMap(({ given }) => findNames(given, alternatives));
-	return [...new Set(replaced)];
 }
 
 /** Some texts mention a "las pistol" instead of a "laspistol". */

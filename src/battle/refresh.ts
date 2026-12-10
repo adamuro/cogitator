@@ -1,7 +1,14 @@
 import type { Stratagem, Unit } from "@/catalogue/types";
 import { getUnitStratagems, refreshStratagem } from "./stratagems";
-import type { Battle, BattleStratagem, BattleUnit, Side } from "./types";
-import { createUnit, fitModels } from "./unit";
+import type {
+	Battle,
+	BattleStratagem,
+	BattleUnit,
+	BattleWargear,
+	BattleWeapon,
+	Side,
+} from "./types";
+import { createUnit, fitModels, withWargear } from "./unit";
 
 /** A model, weapon or ability, which comes from a datasheet unless the player added it. */
 interface Item {
@@ -56,9 +63,9 @@ function isStratagem(value: unknown): value is BattleStratagem {
 
 /**
  * Brings a saved unit up to date with its datasheets, whose rules can change after it was saved: their
- * points and keywords, how many models and weapons they allow, and their abilities. Whatever the player
- * can change stays as it is. If a datasheet has other models or weapons now, the unit keeps the old ones,
- * because the choices of the player are about them.
+ * points and keywords, how many models and weapons they allow, and their abilities and wargear. Whatever
+ * the player can change stays as it is. If a datasheet has other models or weapons now, the unit keeps the
+ * old ones, because the choices of the player are about them.
  */
 export function refreshUnit(
 	unit: BattleUnit,
@@ -79,13 +86,14 @@ function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
 		fresh.models,
 		(model, other) => model.name === other.name,
 	);
-	// The weapons refer to the models, so they're only up to date if the models are the same too.
+	// The weapons refer to the models, so they're only up to date if the models are the same too. Those of
+	// wargear only depend on the wargear, and units that were saved before it had any don't have them.
 	const hasSameWeapons =
 		hasSameModels &&
 		hasSameItems(
 			id,
-			unit.weapons,
-			fresh.weapons,
+			unit.weapons.filter((weapon) => !isFromWargear(weapon)),
+			fresh.weapons.filter((weapon) => !isFromWargear(weapon)),
 			(weapon, other) =>
 				weapon.name === other.name && weapon.type === other.type,
 		);
@@ -102,17 +110,22 @@ function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
 			}))
 		: unit.models;
 	const weapons = hasSameWeapons
-		? takeRules(
+		? refreshWargearWeapons(
 				id,
-				unit.weapons,
+				takeRules(
+					id,
+					unit.weapons,
+					fresh.weapons,
+					({ usedBy, carriedBy, replaces, limit, added, comesWith }) => ({
+						usedBy,
+						carriedBy,
+						replaces,
+						limit,
+						added,
+						comesWith,
+					}),
+				),
 				fresh.weapons,
-				({ usedBy, carriedBy, replaces, limit, added }) => ({
-					usedBy,
-					carriedBy,
-					replaces,
-					limit,
-					added,
-				}),
 			)
 		: unit.weapons;
 	// The player can only switch abilities on and off.
@@ -124,12 +137,78 @@ function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
 			other.name === ability.name ? { ...other, active: ability.active } : {},
 	);
 
+	const own = unit.wargear ?? [];
+	const wargear = refreshWargear(id, own, fresh.wargear ?? []);
+
 	const isSame =
 		parts === unit.parts &&
 		models === unit.models &&
 		weapons === unit.weapons &&
-		abilities === unit.abilities;
-	return isSame ? unit : { ...unit, parts, models, weapons, abilities };
+		abilities === unit.abilities &&
+		wargear === own;
+	return isSame
+		? unit
+		: withWargear({ ...unit, parts, models, weapons, abilities }, wargear);
+}
+
+/**
+ * Gives the wargear of a datasheet its latest rules, and keeps how much of it the player chose. The unit
+ * gets the wargear that it lacks, such as drones if it was saved before there were any, and loses what
+ * the datasheet no longer has.
+ */
+function refreshWargear(
+	partId: string,
+	items: BattleWargear[],
+	fresh: BattleWargear[],
+): BattleWargear[] {
+	const refreshed = items.flatMap((item) => {
+		if (item.partId !== partId) return [item];
+		const other = fresh.find((candidate) => isSameItem(item, candidate));
+		if (!other) return [];
+		const { abilities, limit, standard, replaces, comesWith } = other;
+		// Saved fights can be older than the pieces that the models have from the start.
+		const extra = Number.isFinite(item.extra) ? item.extra : 0;
+		return [
+			update(item, { abilities, limit, standard, replaces, comesWith, extra }),
+		];
+	});
+	const added = fresh.filter(
+		(other) => !items.some((item) => isSameItem(item, other)),
+	);
+	return keepIfSame([...refreshed, ...added], items);
+}
+
+/**
+ * Gives a datasheet's part of the unit the weapons of its wargear, such as those of gun drones, if it
+ * lacks them, and leaves out those of wargear that the datasheet no longer has.
+ */
+function refreshWargearWeapons(
+	partId: string,
+	weapons: BattleWeapon[],
+	fresh: BattleWeapon[],
+): BattleWeapon[] {
+	const armed = fresh.filter(isFromWargear);
+	const kept = weapons.filter(
+		(weapon) =>
+			!isFrom(partId, weapon) ||
+			!isFromWargear(weapon) ||
+			armed.some((other) => isSameItem(weapon, other)),
+	);
+	const added = armed.filter(
+		(other) => !weapons.some((weapon) => isSameItem(weapon, other)),
+	);
+	return keepIfSame([...kept, ...added], weapons);
+}
+
+function isFromWargear(weapon: BattleWeapon): boolean {
+	return weapon.wargear !== undefined;
+}
+
+function isSameItem(
+	item: { id: string; name: string },
+	other: { id: string; name: string },
+): boolean {
+	return item.id === other.id && item.name === other.name;
 }
 
 /** Whether a datasheet has the same items as the copy that the unit has of it. */
@@ -182,5 +261,8 @@ function update<T extends object>(item: T, rules: Partial<T>): T {
 
 /** Keeps the old list if none of its items changed, so that the fight isn't simulated again. */
 function keepIfSame<T>(items: T[], old: T[]): T[] {
-	return items.every((item, index) => item === old[index]) ? old : items;
+	return items.length === old.length &&
+		items.every((item, index) => item === old[index])
+		? old
+		: items;
 }

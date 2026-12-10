@@ -46,6 +46,16 @@ export function parseTable(text: string): Row[] {
 	return rows;
 }
 
+/** The datasheets of the regular game, without those of Warhammer Legends. */
+export function getCurrentDatasheets({ Datasheets, Source }: Tables): Row[] {
+	const legends = new Set(
+		Source.filter(({ name }) => name?.includes("Legends")).map(
+			({ id }) => id ?? "",
+		),
+	);
+	return Datasheets.filter(({ source_id }) => !legends.has(source_id ?? ""));
+}
+
 /** Collects the rows that belong to the same datasheet. */
 export function groupBy(rows: Row[], column: string): Map<string, Row[]> {
 	const groups = new Map<string, Row[]>();

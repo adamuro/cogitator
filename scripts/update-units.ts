@@ -6,22 +6,54 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { buildCatalogue } from "@/catalogue/import";
 import { parseTable, TABLES, type Tables } from "@/catalogue/import/tables";
+import { normaliseName, toPlainText } from "@/catalogue/import/text";
+import {
+	type FactionWargear,
+	findUndescribedWargear,
+	readFactionWargear,
+} from "@/catalogue/import/wargear";
 
 const EXPORT_URL = "https://wahapedia.ru/wh40k11ed";
 const OUTPUT_FILE = "public/units.json";
 
-async function downloadTable(name: string) {
-	const response = await fetch(`${EXPORT_URL}/${name}.csv`);
+async function download(url: string) {
+	const response = await fetch(url);
 	if (!response.ok) {
-		throw new Error(`Could not download ${name}: ${response.status}`);
+		throw new Error(`Could not download ${url}: ${response.status}`);
 	}
-	return parseTable(await response.text());
+	return response.text();
 }
 
 const tables = {} as Tables;
-for (const name of TABLES) tables[name] = await downloadTable(name);
+for (const name of TABLES) {
+	tables[name] = parseTable(await download(`${EXPORT_URL}/${name}.csv`));
+}
 
-const catalogue = buildCatalogue(tables);
+// The export leaves out wargear that a faction describes once for all of its units, such as the drones of
+// the T'au Empire, so it's read from the faction's page.
+const wargear: FactionWargear[] = [];
+for (const [faction, names] of findUndescribedWargear(tables)) {
+	const row = tables.Factions.find(({ id }) => id === faction);
+	if (!row?.link) continue;
+
+	let page: string;
+	try {
+		page = await download(row.link);
+	} catch (error) {
+		console.warn(`${String(error)}. Its wargear is left out.`);
+		continue;
+	}
+	const found = readFactionWargear(page, faction).filter(({ name }) =>
+		names.includes(normaliseName(name)),
+	);
+	wargear.push(...found);
+	if (found.length > 0) {
+		const list = found.map(({ name }) => name.toLowerCase()).join(", ");
+		console.log(`Read ${list} from ${toPlainText(row.name ?? "")}.`);
+	}
+}
+
+const catalogue = buildCatalogue(tables, wargear);
 if (catalogue.units.length === 0) throw new Error("The export has no units.");
 
 await mkdir(dirname(OUTPUT_FILE), { recursive: true });

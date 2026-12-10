@@ -29,18 +29,16 @@ export function getArmies(units: Unit[]): Map<string, number> {
 /** Returns every unit that an army can take, grouped by what they are. */
 export function getArmyUnits(units: Unit[], army: string): UnitGroup[] {
 	const own = units.filter(({ armies }) => armies.includes(army));
-	const current = own.filter(({ legends }) => !legends);
 	const getRole = ({ keywords }: Unit) =>
 		ROLES.find(([, known]) => known.some((role) => keywords.includes(role)));
 
 	return [
 		...ROLES.map((role) => ({
 			title: role[0],
-			units: current.filter((unit) => getRole(unit) === role),
+			units: own.filter((unit) => getRole(unit) === role),
 		})),
-		{ title: "Other units", units: current.filter((unit) => !getRole(unit)) },
+		{ title: "Other units", units: own.filter((unit) => !getRole(unit)) },
 		{ title: "Allies", units: units.filter((unit) => isAlly(unit, army)) },
-		{ title: "Legends", units: own.filter(({ legends }) => legends) },
 	].filter((group) => group.units.length > 0);
 }
 
@@ -83,10 +81,7 @@ function findUnits(units: Unit[], query: string): Unit[] {
 			return {
 				unit,
 				isMatch: words.every((word) => fullText.includes(word)),
-				score:
-					(name === text ? 4 : 0) +
-					(name.startsWith(text) ? 2 : 0) +
-					(unit.legends ? 0 : 1),
+				score: (name === text ? 2 : 0) + (name.startsWith(text) ? 1 : 0),
 			};
 		})
 		.filter(({ isMatch }) => isMatch)

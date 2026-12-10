@@ -3,6 +3,7 @@ import type {
 	ModelProfile,
 	Stratagem,
 	Unit,
+	Wargear,
 	Weapon,
 } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
@@ -38,6 +39,17 @@ export interface BattleAbility extends Ability {
 	custom?: boolean;
 }
 
+/** Wargear such as drones or shield generators, which the models can take as well as their weapons. */
+export interface BattleWargear extends Wargear {
+	id: string;
+	partId: string;
+	/**
+	 * How many more or fewer pieces the player chose than the models have from the start, which can be more
+	 * than they have room for.
+	 */
+	extra: number;
+}
+
 /** A datasheet that a unit consists of. */
 export interface BattlePart {
 	id: string;
@@ -62,6 +74,8 @@ export interface BattleUnit {
 	/** In the order in which they attack. */
 	weapons: BattleWeapon[];
 	abilities: BattleAbility[];
+	/** Left out if the models can't take any. */
+	wargear?: BattleWargear[];
 }
 
 /** A stratagem that's used in the fight. */

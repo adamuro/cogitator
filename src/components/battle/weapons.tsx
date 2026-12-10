@@ -94,13 +94,11 @@ export function Weapons({
 				placeholder="Search weapons"
 				groups={[
 					{
-						options: unused.map((weapon) => ({
-							label: weapon.name,
-							onSelect: () => onChange(setWeaponCount(unit, weapon, 1)),
-						})),
-					},
-					{
 						options: [
+							...unused.map((weapon) => ({
+								label: weapon.name,
+								onSelect: () => onChange(setWeaponCount(unit, weapon, 1)),
+							})),
 							{
 								label: "Custom weapon",
 								onSelect: () =>

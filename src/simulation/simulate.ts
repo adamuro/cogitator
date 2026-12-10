@@ -30,7 +30,20 @@ export function getRuns(
 	return Math.min(wanted, Math.max(MIN_RUNS, affordable));
 }
 
-/** Plays out the same activation many times and summarises what happened. */
+/** The steps that are counted for each weapon, apart from the slain models. */
+const WEAPON_STEPS = [
+	"attacks",
+	"hits",
+	"wounds",
+	"unsaved",
+	"damage",
+	"wasted",
+] as const;
+
+/**
+ * Plays out the same activation many times and summarises what happened. Shares of one weapon, which have
+ * its id, are summarised together.
+ */
 export function simulate(
 	fight: Fight,
 	wanted = DEFAULT_RUNS,
@@ -38,8 +51,12 @@ export function simulate(
 	const { attack, target } = fight;
 	const runs = getRuns(fight, wanted);
 	const random = createRandom(SEED);
-	const weapons = attack.weapons.map((weapon) => ({
-		resolved: resolveWeapon(weapon, attack.situation, target),
+	const resolved = attack.weapons.map((weapon) =>
+		resolveWeapon(weapon, attack.situation, target),
+	);
+	const ids = [...new Set(attack.weapons.map(({ id }) => id))];
+	const weapons = ids.map((id) => ({
+		id,
 		attacks: new Tally(),
 		hits: new Tally(),
 		wounds: new Tally(),
@@ -49,7 +66,9 @@ export function simulate(
 		slain: new Tally(),
 		idle: 0,
 	}));
-	const activation = new Activation(weapons.map(({ resolved }) => resolved));
+	// Where each weapon is summarised, by its place among the weapons.
+	const places = attack.weapons.map(({ id }) => ids.indexOf(id));
+	const activation = new Activation(resolved);
 	const groups = target.groups.map((group) => ({
 		group,
 		slain: new Tally(),
@@ -71,22 +90,39 @@ export function simulate(
 		const total = { attacks: 0, hits: 0, wounds: 0, unsaved: 0 };
 		activation.reset();
 
-		for (const weapon of weapons) {
-			if (unit.isDestroyed) weapon.idle++;
+		const sums = weapons.map(() => ({
+			attacks: 0,
+			hits: 0,
+			wounds: 0,
+			unsaved: 0,
+			damage: 0,
+			wasted: 0,
+			slain: 0,
+			started: false,
+		}));
+		for (const [index, weapon] of resolved.entries()) {
+			const place = places[index] ?? 0;
+			const sum = sums[place];
+			const summary = weapons[place];
+			if (!sum || !summary) continue;
+			// A weapon is idle if the target was destroyed before its first share attacked.
+			if (!sum.started && unit.isDestroyed) summary.idle++;
+			sum.started = true;
 
 			const slainBefore = unit.modelsLost;
-			const result = attackWith(weapon.resolved, unit, activation, random);
-			weapon.attacks.add(result.attacks);
-			weapon.hits.add(result.hits);
-			weapon.wounds.add(result.wounds);
-			weapon.unsaved.add(result.unsaved);
-			weapon.damage.add(result.damage);
-			weapon.wasted.add(result.wasted);
-			weapon.slain.add(unit.modelsLost - slainBefore);
+			const result = attackWith(weapon, unit, activation, random);
+			for (const step of WEAPON_STEPS) sum[step] += result[step];
+			sum.slain += unit.modelsLost - slainBefore;
 			total.attacks += result.attacks;
 			total.hits += result.hits;
 			total.wounds += result.wounds;
 			total.unsaved += result.unsaved;
+		}
+		for (const [index, weapon] of weapons.entries()) {
+			const sum = sums[index];
+			if (!sum) continue;
+			for (const step of WEAPON_STEPS) weapon[step].add(sum[step]);
+			weapon.slain.add(sum.slain);
 		}
 		totals.attacks.add(total.attacks);
 		totals.hits.add(total.hits);
@@ -113,7 +149,7 @@ export function simulate(
 		damage: damage.getDistribution(),
 		destroyed: destroyed / runs,
 		weapons: weapons.map((weapon) => ({
-			id: weapon.resolved.id,
+			id: weapon.id,
 			attacks: weapon.attacks.getDistribution(),
 			hits: weapon.hits.getDistribution(),
 			wounds: weapon.wounds.getDistribution(),
