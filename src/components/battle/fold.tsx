@@ -25,8 +25,11 @@ export function Fold({ id, isFolded, isAnimated, children }: FoldProps) {
 					"transition-[grid-template-rows] duration-300 ease-in-out motion-reduce:transition-none",
 			)}
 		>
-			{/* Clipped only from below, so that rings around buttons still show at the sides. */}
-			<div className="min-h-0 overflow-y-clip">{children}</div>
+			{/*
+			 * Clipped only from below, so that rings around buttons still show at the sides. As narrow as the panel, so
+			 * that long names, such as those of several detachments, are cut short rather than widening it.
+			 */}
+			<div className="min-h-0 min-w-0 overflow-y-clip">{children}</div>
 		</div>
 	);
 }

@@ -14,6 +14,7 @@ import type {
 	TargetGroup,
 } from "@/simulation/types";
 import { getModelId } from "./amounts";
+import { addDetachments, NO_DETACHMENTS } from "./detachments";
 import { addStratagem } from "./stratagems";
 import type {
 	Battle,
@@ -72,15 +73,26 @@ export function getFight({
 	attackType,
 	situation,
 	stratagems,
+	detachments = NO_DETACHMENTS,
 }: Battle): Fight | null {
 	if (!attacker || !defender) return null;
 
 	const weapons = getAttackingWeapons(
-		addStratagem(attacker, stratagems.attacker, "attacker", attackType),
+		addStratagem(
+			addDetachments(attacker, detachments.attacker),
+			stratagems.attacker,
+			"attacker",
+			attackType,
+		),
 		attackType,
 	);
 	const target = getTarget(
-		addStratagem(defender, stratagems.defender, "defender", attackType),
+		addStratagem(
+			addDetachments(defender, detachments.defender),
+			stratagems.defender,
+			"defender",
+			attackType,
+		),
 	);
 	return weapons.length > 0 && target.groups.length > 0
 		? { attack: { weapons, situation }, target }

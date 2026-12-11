@@ -1,5 +1,6 @@
 import type {
 	Ability,
+	Detachment,
 	ModelProfile,
 	Stratagem,
 	Unit,
@@ -84,6 +85,12 @@ export interface BattleStratagem extends Stratagem {
 	version: number;
 }
 
+/** A detachment that the army of a side is organised in, whose rules its units with their keywords have. */
+export interface BattleDetachment extends Detachment {
+	/** The rules that the player switched on or off, by their index, where that isn't how they start. */
+	switched?: Record<number, boolean>;
+}
+
 export type Side = "attacker" | "defender";
 
 export interface Battle {
@@ -93,4 +100,6 @@ export interface Battle {
 	situation: Situation;
 	/** What each side uses in this fight, which ends with it. A unit can only be targeted with one. */
 	stratagems: Record<Side, BattleStratagem | null>;
+	/** What each side's army is organised in, which can be several detachments. */
+	detachments: Record<Side, BattleDetachment[]>;
 }

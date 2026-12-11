@@ -76,3 +76,15 @@ const NO_DETACHMENTS: Detachment[] = [];
 export function useDetachments(): Detachment[] {
 	return useCatalogue().data?.detachments ?? NO_DETACHMENTS;
 }
+
+/** The detachments of the catalogue by their ids. Empty until the catalogue has loaded. */
+export function useDetachmentsById(): ReadonlyMap<string, Detachment> {
+	const { data } = useCatalogue();
+	return useMemo(
+		() =>
+			new Map(
+				data?.detachments.map((detachment) => [detachment.id, detachment]),
+			),
+		[data],
+	);
+}

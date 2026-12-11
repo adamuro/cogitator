@@ -1,8 +1,14 @@
-import type { Stratagem, Unit } from "@/catalogue/types";
-import { getUnitStratagems, refreshStratagem } from "./stratagems";
+import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
+import { NO_DETACHMENTS, refreshDetachments } from "./detachments";
+import {
+	getDetachments,
+	getUnitStratagems,
+	refreshStratagem,
+} from "./stratagems";
 import type {
 	Battle,
 	BattleAbility,
+	BattleDetachment,
 	BattleStratagem,
 	BattleUnit,
 	BattleWargear,
@@ -19,14 +25,15 @@ interface Item {
 }
 
 /**
- * Saved fights have their own copies of the datasheets and stratagems, which get the latest rules once the
- * catalogue has loaded. Their models are then brought within the limits, which can be lower than before,
- * and a stratagem that its unit can no longer use is left out.
+ * Saved fights have their own copies of the datasheets, stratagems and detachments, which get the latest rules
+ * once the catalogue has loaded. Their models are then brought within the limits, which can be lower than
+ * before, and a stratagem or detachment that its unit can no longer use is left out.
  */
 export function fitBattle(
 	battle: Battle,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
+	detachments: ReadonlyMap<string, Detachment> = new Map(),
 ): Battle {
 	const fitUnit = (unit: BattleUnit | null) =>
 		unit && fitModels(refreshUnit(unit, datasheets));
@@ -49,17 +56,57 @@ export function fitBattle(
 		defender: fitStratagem("defender", defender),
 	};
 
+	// Fights that were saved before armies had detachments have none.
+	const organised: Partial<Record<Side, unknown>> | undefined =
+		battle.detachments;
+	const fitDetachments = (side: Side, unit: BattleUnit | null) => {
+		const value = organised?.[side];
+		const chosen = Array.isArray(value)
+			? value.every(isDetachment)
+				? value
+				: value.filter(isDetachment)
+			: NO_DETACHMENTS[side];
+		if (detachments.size === 0 || datasheets.size === 0) return chosen;
+
+		const usable = unit
+			? getDetachments(unit, datasheets, [...detachments.values()])
+			: [];
+		return refreshDetachments(chosen, usable);
+	};
+	const fitted = {
+		attacker: fitDetachments("attacker", attacker),
+		defender: fitDetachments("defender", defender),
+	};
+
 	return attacker === battle.attacker &&
 		defender === battle.defender &&
 		used.attacker === saved?.attacker &&
-		used.defender === saved?.defender
+		used.defender === saved?.defender &&
+		fitted.attacker === organised?.attacker &&
+		fitted.defender === organised?.defender
 		? battle
-		: { ...battle, attacker, defender, stratagems: used };
+		: {
+				...battle,
+				attacker,
+				defender,
+				stratagems: used,
+				detachments: fitted,
+			};
 }
 
 /** Whether a saved value is a stratagem, rather than nothing or a list of them. */
 function isStratagem(value: unknown): value is BattleStratagem {
 	return typeof value === "object" && value !== null && "versions" in value;
+}
+
+function isDetachment(value: unknown): value is BattleDetachment {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"id" in value &&
+		"abilities" in value &&
+		Array.isArray(value.abilities)
+	);
 }
 
 /**

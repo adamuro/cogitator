@@ -59,6 +59,8 @@ function createTables(tables: Partial<Tables> = {}): Tables {
 		Datasheets_keywords: [{ datasheet_id: "1", keyword: "Infantry" }],
 		Datasheets_leader: [],
 		Detachments: [],
+		Detachment_abilities: [],
+		Enhancements: [],
 		Stratagems: [],
 		Datasheets_stratagems: [],
 		...tables,
@@ -354,7 +356,7 @@ test("units can use the stratagems that change their attacks", () => {
 		}),
 	);
 
-	expect(catalogue.detachments).toEqual([
+	expect(catalogue.detachments).toMatchObject([
 		{ id: "gladius", name: "Gladius", army: "Space Marines" },
 	]);
 	expect(catalogue.stratagems.map(({ id }) => id)).toEqual(["fire"]);

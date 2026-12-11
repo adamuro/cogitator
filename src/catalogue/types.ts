@@ -158,12 +158,49 @@ export interface Unit {
 	dice?: string;
 }
 
-/** A way of organising an army, which comes with its own stratagems. */
+/** A way of organising an army, which comes with its own rule, stratagems and enhancements. */
 export interface Detachment {
 	id: string;
 	name: string;
 	/** The army that can use it, such as "Space Marines". */
 	army: string;
+	/** What its rule does to the attacks of the army's units, and to those that target them. */
+	abilities: UnitAbility[];
+	/** Those that change a fight, for the characters of the army, and upgrades for its other units. */
+	enhancements: Enhancement[];
+	/** Keywords that its rule gives to units, which its abilities, enhancements and stratagems can be for. */
+	grants?: KeywordGrant[];
+}
+
+/**
+ * The units that a rule of an army is for, by their keywords, such as "friendly ADEPTUS ASTARTES VEHICLE units
+ * (excluding WALKER units)". Each keyword is a list of words, in upper case.
+ */
+export interface UnitKeywords {
+	/** A unit needs to have one of these. Missing if the rule is for every unit. */
+	keywords?: string[];
+	/** A unit mustn't have any of these. */
+	excluded?: string[];
+}
+
+/** An ability of a detachment's rule, which only the units with its keywords have. */
+export type UnitAbility = Ability & UnitKeywords;
+
+/** A keyword that a detachment gives to the units with other keywords, as in "friendly KELERMORPH models have KILLER". */
+export interface KeywordGrant extends UnitKeywords {
+	keyword: string;
+}
+
+/** What a character model of the army can take, or a unit if it's an upgrade, for points. */
+export interface Enhancement extends UnitKeywords {
+	id: string;
+	name: string;
+	/** What it costs in points. */
+	cost: number;
+	/** Given to a unit that isn't a character, which can be done up to three times in an army. */
+	upgrade?: boolean;
+	/** What it does, to the models of the unit with the keywords if an ability has them, as an aura of the bearer. */
+	abilities: UnitAbility[];
 }
 
 /** A stratagem that changes how a unit attacks, or how it's attacked. */

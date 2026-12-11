@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type FightPreview, previewFight } from "@/battle/preview";
 import { fitBattle } from "@/battle/refresh";
 import { openFight } from "@/battle/share";
-import type { Catalogue, Stratagem, Unit } from "@/catalogue/types";
+import type { Catalogue, Detachment, Stratagem, Unit } from "@/catalogue/types";
 
 /** The app's links are much shorter, even with custom units, so longer ones aren't worth unpacking. */
 const MAX_CODE_LENGTH = 4000;
@@ -13,6 +13,7 @@ const MAX_CODE_LENGTH = 4000;
 interface Rules {
 	datasheets: ReadonlyMap<string, Unit>;
 	stratagems: ReadonlyMap<string, Stratagem>;
+	detachments: ReadonlyMap<string, Detachment>;
 }
 
 let rules: Promise<Rules> | undefined;
@@ -28,6 +29,12 @@ function loadRules(): Promise<Rules> {
 				datasheets: new Map(catalogue.units.map((unit) => [unit.id, unit])),
 				stratagems: new Map(
 					catalogue.stratagems.map((stratagem) => [stratagem.id, stratagem]),
+				),
+				detachments: new Map(
+					catalogue.detachments.map((detachment) => [
+						detachment.id,
+						detachment,
+					]),
 				),
 			};
 		},
@@ -50,9 +57,9 @@ export async function getFightPreview(
 	if (code.length > MAX_CODE_LENGTH) return null;
 
 	try {
-		const { datasheets, stratagems } = await loadRules();
-		const battle = await openFight(code, datasheets, stratagems);
-		return previewFight(fitBattle(battle, datasheets, stratagems));
+		const { datasheets, stratagems, detachments } = await loadRules();
+		const battle = await openFight(code, datasheets, stratagems, detachments);
+		return previewFight(fitBattle(battle, datasheets, stratagems, detachments));
 	} catch {
 		return null;
 	}

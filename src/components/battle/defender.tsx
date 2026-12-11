@@ -1,8 +1,9 @@
-import type { BattleUnit } from "@/battle/types";
+import type { BattleDetachment, BattleUnit } from "@/battle/types";
 import { getDatasheetAbilities } from "@/battle/unit";
 import { getWargearChoices, getWargearName } from "@/battle/wargear";
 import type { AttackType, Situation } from "@/simulation/types";
 import { Abilities } from "./abilities";
+import { DetachmentRules } from "./detachments";
 import { Models } from "./models";
 import { Modifiers } from "./modifiers";
 import { PanelSection } from "./panel-section";
@@ -13,16 +14,21 @@ interface DefenderProps {
 	unit: BattleUnit;
 	attackType: AttackType;
 	situation: Situation;
+	/** Those that the army of the unit is organised in. */
+	detachments: BattleDetachment[];
 	onChange: (unit: BattleUnit) => void;
 	onChangeSituation: (situation: Situation) => void;
+	onChangeDetachments: (detachments: BattleDetachment[]) => void;
 }
 
 export function Defender({
 	unit,
 	attackType,
 	situation,
+	detachments,
 	onChange,
 	onChangeSituation,
+	onChangeDetachments,
 }: DefenderProps) {
 	const abilities = getDatasheetAbilities(unit, "defence", attackType);
 	const wargear = getWargearChoices(unit, "defence", attackType);
@@ -45,6 +51,13 @@ export function Defender({
 					<Abilities unit={unit} abilities={abilities} onChange={onChange} />
 				</PanelSection>
 			)}
+			<DetachmentRules
+				unit={unit}
+				side="defence"
+				attackType={attackType}
+				detachments={detachments}
+				onChange={onChangeDetachments}
+			/>
 			<PanelSection title="Modifiers against all attacks">
 				<Modifiers unit={unit} side="defence" onChange={onChange} />
 			</PanelSection>

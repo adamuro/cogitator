@@ -1,9 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import {
-	importDetachments,
-	importStratagems,
-	readStratagem,
-} from "../stratagems";
+import { importStratagems, readStratagem } from "../stratagems";
 
 /** A stratagem used on a unit of the player's army in their Shooting phase. */
 function createRow(effect: string, row: Record<string, string> = {}) {
@@ -228,23 +224,16 @@ describe("versions", () => {
 	});
 });
 
-test("only detachments of the regular game are imported", () => {
-	const armies = new Map([["SM", "Space Marines"]]);
-	const detachments = importDetachments(
-		[
-			{ id: "gladius", faction_id: "SM", name: "Gladius Task Force" },
-			{ id: "boarding", faction_id: "SM", type: "Boarding Actions" },
-		],
-		armies,
-	);
-
-	expect(detachments).toEqual([
-		{ id: "gladius", name: "Gladius Task Force", army: "Space Marines" },
-	]);
-});
-
 test("only stratagems that change attacks are imported", () => {
-	const detachments = [{ id: "gladius", name: "Gladius", army: "SM" }];
+	const detachments = [
+		{
+			id: "gladius",
+			name: "Gladius",
+			army: "SM",
+			abilities: [],
+			enhancements: [],
+		},
+	];
 	const effect = "Your unit's attacks have [LETHAL HITS].";
 	const rows = [
 		createRow(effect, { id: "shooting" }),

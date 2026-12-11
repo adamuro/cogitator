@@ -13,6 +13,8 @@ export const TABLES = [
 	"Datasheets_leader",
 	"Abilities",
 	"Detachments",
+	"Detachment_abilities",
+	"Enhancements",
 	"Stratagems",
 	"Datasheets_stratagems",
 ] as const;

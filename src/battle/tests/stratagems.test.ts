@@ -1,6 +1,7 @@
 import { describe, expect, test } from "@jest/globals";
 import type { Stratagem } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
+import { NO_DETACHMENTS } from "../detachments";
 import { getFight, NO_SITUATION } from "../simulation";
 import {
 	addStratagem,
@@ -61,6 +62,9 @@ const squad = createSquad({ stratagems: ["fire", "wall", "other"] });
 const leader = createLeader({ stratagems: ["leader"] });
 const datasheets = new Map([squad, leader].map((unit) => [unit.id, unit]));
 
+/** A detachment without a rule or enhancements that change a fight. */
+const NO_RULES = { abilities: [], enhancements: [] };
+
 function createSide(): BattleUnit {
 	return createUnit(squad, "Faction");
 }
@@ -68,8 +72,8 @@ function createSide(): BattleUnit {
 describe("units", () => {
 	test("can use the detachments of their army", () => {
 		const detachments = [
-			{ id: "gladius", name: "Gladius", army: "Faction" },
-			{ id: "other", name: "Other", army: "Other army" },
+			{ ...NO_RULES, id: "gladius", name: "Gladius", army: "Faction" },
+			{ ...NO_RULES, id: "other", name: "Other", army: "Other army" },
 		];
 
 		expect(getDetachments(createSide(), datasheets, detachments)).toEqual([
@@ -199,6 +203,7 @@ describe("fights", () => {
 				attacker: { ...fire, version: 0 },
 				defender: { ...wall, version: 0 },
 			},
+			detachments: NO_DETACHMENTS,
 		});
 
 		expect(fight?.attack.weapons[0]?.effects).toEqual([plusOneToHit]);

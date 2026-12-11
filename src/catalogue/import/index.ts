@@ -2,9 +2,10 @@ import type { Catalogue, Unit } from "../types";
 import { importAbilities, readAbility } from "./abilities";
 import { getArmies, shareWithChapters } from "./armies";
 import { mergeCopies } from "./copies";
+import { importDetachments } from "./detachments";
 import { importModels } from "./models";
 import { importPoints } from "./points";
-import { importDetachments, importStratagems } from "./stratagems";
+import { importStratagems } from "./stratagems";
 import { getCurrentDatasheets, groupBy, type Row, type Tables } from "./tables";
 import { toPlainText } from "./text";
 import {
@@ -31,7 +32,12 @@ export function buildCatalogue(
 	const sources = new Map(tables.Source.map((row) => [row.id ?? "", row]));
 	const abilityNames = getAbilityNames(tables.Abilities);
 	const dice = getDice(tables.Abilities, tables.Datasheets_abilities);
-	const detachments = importDetachments(tables.Detachments, factions);
+	const detachments = importDetachments(
+		tables.Detachments,
+		factions,
+		tables.Detachment_abilities,
+		tables.Enhancements,
+	);
 	const stratagems = importStratagems(tables.Stratagems, detachments);
 	const stratagemIds = new Set(stratagems.map(({ id }) => id));
 

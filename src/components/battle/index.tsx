@@ -16,6 +16,7 @@ import {
 	openSaved,
 } from "@/battle/aside";
 import { assignColors, type ColorSlots } from "@/battle/colors";
+import { NO_DETACHMENTS } from "@/battle/detachments";
 import { fitBattle } from "@/battle/refresh";
 import { findSavedFight, type SavedFight } from "@/battle/saved";
 import { describeFight, openFight, rebuildFight } from "@/battle/share";
@@ -25,16 +26,27 @@ import {
 	NO_SITUATION,
 } from "@/battle/simulation";
 import { NO_STRATAGEMS } from "@/battle/stratagems";
-import type { Battle, BattleStratagem, BattleUnit, Side } from "@/battle/types";
+import type {
+	Battle,
+	BattleDetachment,
+	BattleStratagem,
+	BattleUnit,
+	Side,
+} from "@/battle/types";
 import { getUnitName } from "@/battle/unit";
-import type { Stratagem, Unit } from "@/catalogue/types";
+import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { AccountMenu } from "@/components/account-menu";
 import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
 import { Results } from "@/components/results";
 import { Button } from "@/components/ui/button";
 import { useAnalysis } from "@/hooks/analysis";
-import { useCatalogue, useDatasheets, useStratagems } from "@/hooks/catalogue";
+import {
+	useCatalogue,
+	useDatasheets,
+	useDetachmentsById,
+	useStratagems,
+} from "@/hooks/catalogue";
 import { useHideOnScrollDown } from "@/hooks/hide-on-scroll";
 import { SavedFightsProvider, useSavedFights } from "@/hooks/saved-fights";
 import { forgetStoredState, useStoredState } from "@/hooks/stored-state";
@@ -61,6 +73,7 @@ const EMPTY_BATTLE: Battle = {
 	attackType: "ranged",
 	situation: NO_SITUATION,
 	stratagems: NO_STRATAGEMS,
+	detachments: NO_DETACHMENTS,
 };
 
 /** Which panels the player has folded away. */
@@ -123,9 +136,11 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const [aside, setAside] = useState<Aside>(NOTHING_ASIDE);
 	const datasheets = useDatasheets();
 	const stratagems = useStratagems();
+	const detachments = useDetachmentsById();
 	const battle = useMemo(
-		() => fitBattle(stored ?? EMPTY_BATTLE, datasheets, stratagems),
-		[stored, datasheets, stratagems],
+		() =>
+			fitBattle(stored ?? EMPTY_BATTLE, datasheets, stratagems, detachments),
+		[stored, datasheets, stratagems, detachments],
 	);
 	const { attacker, defender, attackType, situation } = battle;
 	const isComplete = Boolean(attacker && defender);
@@ -133,9 +148,9 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const description = useMemo(
 		() =>
 			isComplete && datasheets.size > 0
-				? describeFight(battle, datasheets, stratagems)
+				? describeFight(battle, datasheets, stratagems, detachments)
 				: null,
-		[isComplete, battle, datasheets, stratagems],
+		[isComplete, battle, datasheets, stratagems, detachments],
 	);
 	const { fights: savedFights } = useSavedFights();
 	const savedFight = findSavedFight(savedFights, description);
@@ -149,6 +164,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			}),
 		datasheets,
 		stratagems,
+		detachments,
 	);
 	// Earlier versions remembered the fight that was put aside after the page was closed.
 	useEffect(() => forgetStoredState(OLD_ASIDE_KEY), []);
@@ -156,7 +172,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		if (!stored) return false;
 		let opened: Battle;
 		try {
-			opened = rebuildFight(fight, datasheets, stratagems);
+			opened = rebuildFight(fight, datasheets, stratagems, detachments);
 		} catch {
 			// One of its datasheets is gone from the catalogue.
 			return false;
@@ -209,6 +225,19 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const changeDefender = (unit: BattleUnit) => changeUnit("defender", unit);
 	const changeStratagem = (side: Side, used: BattleStratagem | null) =>
 		change({ stratagems: { ...battle.stratagems, [side]: used } });
+	/** The army can then only use the stratagems of its detachments. */
+	const changeDetachments = (side: Side, chosen: BattleDetachment[]) => {
+		const used = battle.stratagems[side];
+		const isUsable =
+			!used ||
+			chosen.length === 0 ||
+			chosen.some(({ id }) => id === used.detachment);
+		change({
+			detachments: { ...battle.detachments, [side]: chosen },
+			...(!isUsable && { stratagems: { ...battle.stratagems, [side]: null } }),
+		});
+	};
+	/** The armies go with their units, but the stratagems are for the other side of the fight. */
 	const swapSides = () => {
 		if (!attacker || !defender) return;
 		change({
@@ -217,13 +246,17 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			attackType: getAttackType(defender, attackType),
 			situation: NO_SITUATION,
 			stratagems: NO_STRATAGEMS,
+			detachments: {
+				attacker: battle.detachments.defender,
+				defender: battle.detachments.attacker,
+			},
 		});
 	};
 
 	const backLabel = aside.isShared
 		? "Back to shared fight"
 		: "Back to your fight";
-	const shareProps = { battle, datasheets, stratagems };
+	const shareProps = { battle, datasheets, stratagems, detachments };
 	const savedFightsProps = {
 		name: isComplete ? getFightName(battle) : null,
 		fight: description,
@@ -380,9 +413,13 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 											unit={attacker}
 											attackType={attackType}
 											stratagem={battle.stratagems.attacker}
+											detachments={battle.detachments.attacker}
 											onChange={changeAttacker}
 											onChangeStratagem={(used) =>
 												changeStratagem("attacker", used)
+											}
+											onChangeDetachments={(chosen) =>
+												changeDetachments("attacker", chosen)
 											}
 										/>
 										<Attacker
@@ -390,11 +427,15 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 											attackType={attackType}
 											situation={situation}
 											stratagem={battle.stratagems.attacker}
+											detachments={battle.detachments.attacker}
 											colors={colors}
 											onChange={changeAttacker}
 											onChangeType={(type) => change({ attackType: type })}
 											onChangeSituation={(changed) =>
 												change({ situation: changed })
+											}
+											onChangeDetachments={(chosen) =>
+												changeDetachments("attacker", chosen)
 											}
 										/>
 									</div>
@@ -436,18 +477,26 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 											unit={defender}
 											attackType={attackType}
 											stratagem={battle.stratagems.defender}
+											detachments={battle.detachments.defender}
 											onChange={changeDefender}
 											onChangeStratagem={(used) =>
 												changeStratagem("defender", used)
+											}
+											onChangeDetachments={(chosen) =>
+												changeDetachments("defender", chosen)
 											}
 										/>
 										<Defender
 											unit={defender}
 											attackType={attackType}
 											situation={situation}
+											detachments={battle.detachments.defender}
 											onChange={changeDefender}
 											onChangeSituation={(changed) =>
 												change({ situation: changed })
+											}
+											onChangeDetachments={(chosen) =>
+												changeDetachments("defender", chosen)
 											}
 										/>
 									</div>
@@ -515,6 +564,7 @@ function useSharedFight(
 	open: ((battle: Battle) => void) | null,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
+	detachments: ReadonlyMap<string, Detachment>,
 ) {
 	const { isError } = useCatalogue();
 	const [sharing, setSharing] = useState<Sharing>(code ? "opening" : "opened");
@@ -525,7 +575,7 @@ function useSharedFight(
 		if (datasheets.size === 0 && !isError) return;
 
 		isStarted.current = true;
-		openFight(code, datasheets, stratagems)
+		openFight(code, datasheets, stratagems, detachments)
 			.then((battle) => {
 				open(battle);
 				setSharing("opened");
@@ -536,7 +586,7 @@ function useSharedFight(
 				// The title named the shared fight, which the player can change from now on.
 				document.title = SITE_TITLE;
 			});
-	}, [code, open, datasheets, stratagems, isError]);
+	}, [code, open, datasheets, stratagems, detachments, isError]);
 
 	return [sharing, setSharing] as const;
 }

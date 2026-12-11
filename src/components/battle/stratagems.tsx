@@ -9,7 +9,12 @@ import {
 	getUnitStratagems,
 	isUsed,
 } from "@/battle/stratagems";
-import type { BattleStratagem, BattleUnit, Side } from "@/battle/types";
+import type {
+	BattleDetachment,
+	BattleStratagem,
+	BattleUnit,
+	Side,
+} from "@/battle/types";
 import type { Detachment } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,34 +44,40 @@ interface StratagemMenuProps {
 	attackType: AttackType;
 	/** The stratagem that the side uses, which may be for the other type of attack. */
 	used: BattleStratagem | null;
+	/** The detachments of the army, whose stratagems it can use. Without any, it can use those of every one. */
+	chosen: BattleDetachment[];
 	onChange: (used: BattleStratagem | null) => void;
 }
 
 /**
- * Chooses the stratagem that the unit is targeted with, after the detachment that it comes from. While the
- * unit uses one, the menu opens on the stratagems of its detachment, so that it can be changed or cleared.
+ * Chooses the stratagem that the unit is targeted with, after the detachment that it comes from, unless the army
+ * has just one. While the unit uses one, the menu opens on the stratagems of its detachment, so that it can be
+ * changed or cleared.
  */
 export function StratagemMenu({
 	side,
 	unit,
 	attackType,
 	used,
+	chosen,
 	onChange,
 }: StratagemMenuProps) {
-	const detachments = getDetachments(unit, useDatasheets(), useDetachments());
+	const usable = getDetachments(unit, useDatasheets(), useDetachments());
 	const [isOpen, setIsOpen] = useState(false);
 	// The id of the detachment whose stratagems are shown, or null while the player chooses one.
 	const [shown, setShown] = useState<string | null>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
-	if (detachments.length === 0) return null;
+	if (usable.length === 0) return null;
 
+	const detachments: Detachment[] = chosen.length > 0 ? chosen : usable;
+	const [only] = detachments.length === 1 ? detachments : [];
 	const current = isUsed(used, side, attackType) ? used : null;
 	const detachment = detachments.find(({ id }) => id === shown);
 
 	function changeOpen(open: boolean) {
 		setIsOpen(open);
 		// While it closes, the menu keeps showing the same step.
-		if (open) setShown(current?.detachment ?? null);
+		if (open) setShown(current?.detachment ?? only?.id ?? null);
 	}
 
 	return (
@@ -107,7 +118,7 @@ export function StratagemMenu({
 							attackType={attackType}
 							detachment={detachment}
 							used={current}
-							onBack={() => setShown(null)}
+							onBack={only ? undefined : () => setShown(null)}
 							onSelect={(selected) => {
 								onChange(selected);
 								changeOpen(false);
@@ -206,7 +217,8 @@ interface StratagemListProps {
 	attackType: AttackType;
 	detachment: Detachment;
 	used: BattleStratagem | null;
-	onBack: () => void;
+	/** Goes back to the detachments, if there are several to choose from. */
+	onBack?: () => void;
 	/** Gets null if the player chooses the stratagem that the unit already uses. */
 	onSelect: (used: BattleStratagem | null) => void;
 }
@@ -236,16 +248,22 @@ function StratagemList({
 
 	return (
 		<>
-			<button
-				type="button"
-				onClick={onBack}
-				aria-label={`${detachment.name}, change the detachment`}
-				title="Change the detachment"
-				className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:bg-accent"
-			>
-				<ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
-				<span className="truncate">{detachment.name}</span>
-			</button>
+			{onBack ? (
+				<button
+					type="button"
+					onClick={onBack}
+					aria-label={`${detachment.name}, change the detachment`}
+					title="Change the detachment"
+					className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:bg-accent"
+				>
+					<ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
+					<span className="truncate">{detachment.name}</span>
+				</button>
+			) : (
+				<div className="flex h-9 shrink-0 items-center border-b px-3 text-sm text-muted-foreground">
+					<span className="truncate">{detachment.name}</span>
+				</div>
+			)}
 			<Command
 				ref={list}
 				defaultValue={used ? getValue(used.id, used.version) : undefined}

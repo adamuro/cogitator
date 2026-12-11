@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import { simulate } from "@/simulation/simulate";
+import { NO_DETACHMENTS } from "../detachments";
 import { getOutcomes, type Outcome } from "../outcome";
 import { getPointsLost } from "../points";
 import {
@@ -24,6 +25,7 @@ function createBattle(battle: Partial<Battle> = {}): Battle {
 		attackType: "ranged",
 		situation: NO_SITUATION,
 		stratagems: NO_STRATAGEMS,
+		detachments: NO_DETACHMENTS,
 		...battle,
 	};
 }

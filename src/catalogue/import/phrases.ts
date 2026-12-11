@@ -22,6 +22,8 @@ interface Subject {
 	attack?: string;
 	/** "This model" instead of "this unit". */
 	single: boolean;
+	/** Only psychic attacks, as in "each time this model makes a psychic attack". */
+	psychic?: boolean;
 }
 
 const CHARACTERISTICS = {
@@ -107,8 +109,10 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		read: ([, value = ""]) => [{ type: "wounds", value: Number(value) }],
 	},
 	{
-		// "the bearer has the stealth ability", like the core ability of the same name
-		pattern: /(?:the )?stealth ability/g,
+		// "the bearer has the stealth ability" or "this unit has stealth", like the core ability of the same name, but
+		// not "one stealth, ghostkeel or commander shadowsun unit"
+		pattern:
+			/(?<=(?:^|\b(?:has|have|gains?|and):? ))(?:the )?stealth(?: abilit(?:y|ies))?\b(?! drones?| battlesuits?| projectors?)/g,
 		read: () => [{ type: "cover", when: { attack: "ranged" } }],
 	},
 	{
@@ -128,9 +132,10 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		],
 	},
 	{
-		// "improve the armour penetration characteristic of that attack by 1"
+		// "improve the armour penetration characteristic of that attack by 1", "improve the strength characteristic of
+		// this unit's melee weapons by 1"
 		pattern: new RegExp(
-			`(improve|worsen) the ${CHARACTERISTIC_LIST} characteristics? of (?:that attack|such an attack|those attacks|those weapons|([a-z' ]*?weapons equipped by [a-z' ]+?)) by (\\d)`,
+			`(improve|worsen) the ${CHARACTERISTIC_LIST} characteristics? of (?:that attack|such an attack|those attacks|those weapons|([a-z' ]*?weapons equipped by [a-z' ]+?|(?:this unit|this model|the bearer)'?s (?:melee |ranged )?weapons)) by (\\d)`,
 			"g",
 		),
 		read: ([, verb = "", names = "", , value = ""]) =>
@@ -325,7 +330,7 @@ export const CONDITIONS: Phrase<Condition>[] = [
 	},
 	{
 		pattern: new RegExp(
-			`(?:that targets?|if that attack targets|if (?:that|the) target is) (?:a |an )?(?:enemy )?(?:${TARGET_KEYWORDS}(?: units?| models?)?|units? that can (fly))`,
+			`(?:that targets?|if that attack targets|if (?:that|the) target(?: of (?:that|the) attack)? is) (?:a |an )?(?:enemy )?(?:${TARGET_KEYWORDS}(?: units?| models?)?|units? that can (fly))`,
 			"g",
 		),
 		read: ([, names, fly]) => ({ target: toKeywords(names ?? fly ?? "") }),
@@ -335,7 +340,7 @@ export const CONDITIONS: Phrase<Condition>[] = [
 		read: ([, attack]) => ({ attack: attack as Condition["attack"] }),
 	},
 	{
-		pattern: /\bpsychic (?=weapons equipped by)/g,
+		pattern: /\bpsychic (?=weapons equipped by)|,? with an? psychic weapon\b/g,
 		read: () => ({ psychic: true }),
 	},
 	{
@@ -373,7 +378,18 @@ export const SUBJECTS: Phrase<Subject>[] = [
 	},
 	{
 		pattern: new RegExp(
-			`(?:each time |when )?${OWN_UNIT} makes an? (melee |ranged )?attack`,
+			`(?:each time |when )?(?:${OWN_UNIT}|\\bit) makes an? (melee |ranged )?(psychic )?attack`,
+			"g",
+		),
+		read: ([text, attack, psychic]) => ({
+			...readSubject("attack", text, attack),
+			...(psychic && { psychic: true }),
+		}),
+	},
+	{
+		// "each time a model in this unit targets that enemy unit with a ranged attack"
+		pattern: new RegExp(
+			`(?:each time |when )?${OWN_UNIT} targets (?:that|an?|the) (?:enemy )?unit with an? (melee |ranged )?attack`,
 			"g",
 		),
 		read: ([text, attack]) => readSubject("attack", text, attack),
@@ -406,7 +422,7 @@ export const SUBJECTS: Phrase<Subject>[] = [
 	{
 		// "add 1 to the attacks characteristic of the bearer's melee weapons"
 		pattern: new RegExp(
-			`(?:of )?(?:this unit|this model|the bearer)'s (?:(melee |ranged )|${BOTH_WEAPONS})?weapons`,
+			`(?:of )?(?:this unit|this model|the bearer)'?s (?:(melee |ranged )|${BOTH_WEAPONS})?weapons`,
 			"g",
 		),
 		read: ([text = "", attack]) => ({
@@ -421,22 +437,31 @@ export const SUBJECTS: Phrase<Subject>[] = [
 	},
 	{
 		pattern: new RegExp(
-			`(?:^|, |: |and )${OWN_UNIT}:? (?:have|has|can)(?= [|]|$)`,
+			`(?:^|, |: |and )${OWN_UNIT}:? (?:have|has|can):?(?= [|]|$)`,
 			"g",
 		),
 		read: ([text]) => readSubject("attack", text),
 	},
 	{
-		// "each time this model is selected to shoot or fight", which is about the attacks that it makes then
+		// "this unit more than 12" from that enemy unit has stealth", which leaves the distance as a circumstance
 		pattern: new RegExp(
-			`(?:each time|when) ${OWN_UNIT} (?:is selected to )?(shoots?|fights?)(?: or (?:selected to )?fights?)?\\b`,
+			`(?:^|, |: |and )${OWN_UNIT}(?= (?:more than|within) \\d+" (?:of|from) [a-z' ]+? (?:have|has|can):? [|])`,
+			"g",
+		),
+		read: ([text]) => readSubject("attack", text),
+	},
+	{
+		// "each time this model is selected to shoot or fight", which is about the attacks that it makes then, and "when
+		// this unit is selected to attack", which is about both
+		pattern: new RegExp(
+			`(?:each time|when) ${OWN_UNIT} (?:is selected to )?(shoots?|fights?|attacks?)(?: or (?:selected to )?fights?)?\\b`,
 			"g",
 		),
 		read: ([text = "", action = ""]) =>
 			readSubject(
 				"attack",
 				text,
-				/ or /.test(text)
+				/ or /.test(text) || action.startsWith("attack")
 					? undefined
 					: action.startsWith("shoot")
 						? "ranged"

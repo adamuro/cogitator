@@ -1,5 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import type { Stratagem, Unit } from "@/catalogue/types";
+import { NO_DETACHMENTS } from "../detachments";
 import { describeFight, openFight, rebuildFight, shareFight } from "../share";
 import { NO_SITUATION } from "../simulation";
 import { NO_STRATAGEMS } from "../stratagems";
@@ -44,6 +45,7 @@ function createBattle(battle: Partial<Battle> = {}): Battle {
 		attackType: "ranged",
 		situation: NO_SITUATION,
 		stratagems: NO_STRATAGEMS,
+		detachments: NO_DETACHMENTS,
 		...battle,
 	};
 }

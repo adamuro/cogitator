@@ -70,19 +70,6 @@ const REWORDING: [RegExp, string][] = [
 	],
 ];
 
-/** Reads the detachments of the regular game, which leaves out those of Boarding Actions. */
-export function importDetachments(
-	rows: Row[],
-	armies: Map<string, string>,
-): Detachment[] {
-	return rows.flatMap((row) => {
-		const army = armies.get(row.faction_id ?? "");
-		if (!row.id || !army || row.type) return [];
-
-		return { id: row.id, name: toPlainText(row.name ?? ""), army };
-	});
-}
-
 /** Reads the stratagems of these detachments that change attacks, and what they do. */
 export function importStratagems(
 	rows: Row[],

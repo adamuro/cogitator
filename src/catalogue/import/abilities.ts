@@ -25,18 +25,27 @@ interface Sentence {
 	weapon?: string;
 }
 
-const LEADING = /while (?:this (?:model|unit)|the bearer) is leading a unit/;
+const LEADING =
+	/while (?:this (?:model|unit)|the bearer) is leading an? (?:[a-z' -]+ )?unit/;
 /** "That unit" is only this unit's own unit in rules about leading. */
 const LED_UNIT = /that unit|models in that unit|a model in that unit/g;
 const WEAPON =
-	/ with (?:its|their|an?) (?!ranged weapon|melee weapon)([a-z' -]+?)(?= that targets?| against|,)/;
+	/ with (?:its|their|an?) (?!(?:ranged |melee |psychic )?weapons?\b|(?:ranged |melee )?attack)([a-z' -]+?)(?= that targets?| against|,)/;
 /** "Attacks made with this model's kustom krumpa weapon" are this model's attacks with that weapon. */
 const OWN_WEAPON =
 	/attacks made with (this model|the bearer|this unit)'s ([a-z' -]+?) weapons? (?=can|have|has)/;
 
-/** Places where a new sentence starts, even when the full stop is missing. */
+/**
+ * Places where a new sentence starts, even when the full stop is missing. "Add 1 to the Hit roll if this unit is below
+ * its Starting Strength, and add 1 to the Wound roll as well if it is Below Half-strength" is two sentences, so that
+ * each part depends on its own circumstances.
+ */
 const SENTENCE_START =
-	/(?<=[.;]) | and, (?=if )|(?<=\]) (?=This unit's |If |\d-\d: )/;
+	/(?<=[.;]) | and, (?=if )|, and (?=(?:add|subtract|improve|worsen) [^,.;]* if )|(?<=\]) (?=This unit's |If |\d-\d: )/;
+/** A list of abilities to pick one from, in which each sentence with a subject of its own is another choice. */
+const ALTERNATIVES = /\bone of the following\b/i;
+/** What an ability does after "it can use this ability" is up to the player, even where the sentence doesn't say so. */
+const USE = /\b(?:it|you|the bearer) can use this (?:ability|enhancement)\b/i;
 /** Asides that replace or limit the main effect. */
 const ASIDE = /\((?:if|to a maximum) [^)]*\)/g;
 /** "The bearer's Wounds characteristic" is read as "the Wounds characteristic of the bearer". */
@@ -44,7 +53,7 @@ const OWN_CHARACTERISTIC =
 	/\b(the bearer|this model|this unit)'s ([a-z]+) characteristic\b/g;
 /** Words that don't change what a rule does once the known phrases are removed. */
 const FILLER =
-	/\b(?:and|have|has|also|can|you|the|(?:of |for )?(?:that attack|those attacks)|each time|that targets? an enemy unit|is|as well|in addition|an? move characteristic of \d+")|[^a-z0-9"]+/g;
+	/\b(?:and|have|has|also|can|you|the|(?:of |for )?(?:that attack|those attacks)|each time|that targets? an enemy unit|is|as well|in addition|an? move characteristic of \d+"|abilit(?:y|ies)|lone operative|infiltrators|scouts \d+"|deep strike)|[^a-z0-9"]+/g;
 
 /** An aura that reaches the unit of the model that has it, as long as the unit has the keywords. */
 const AURA =
@@ -261,17 +270,24 @@ export function readChoices(
 	const phrases =
 		own && !isAboutOthers ? [...getReplacements(own), ...EFFECTS] : EFFECTS;
 	let previous: Sentence | undefined;
+	let isAlternatives = false;
+	/** The sentence that lets the player use the ability, if there's one. */
+	let use = 0;
 
 	const text = rewriteForOwnUnit(description, own?.keywords);
 	for (const [index, part] of text.split(SENTENCE_START).entries()) {
-		const sentence = readSentence(
+		const read = readSentence(
 			part.toLowerCase(),
 			index + 1,
 			phrases,
 			previous,
+			isAlternatives,
 		);
-		if (!sentence) continue;
+		isAlternatives ||= ALTERNATIVES.test(part);
+		if (!use && USE.test(part)) use = index + 1;
+		if (!read) continue;
 
+		const sentence = use && !read.choice ? { ...read, choice: use } : read;
 		previous = sentence;
 		const { single, leading, choice, weapon } = sentence;
 		for (const effect of sentence.effects) {
@@ -335,11 +351,16 @@ function rewriteForOwnUnit(description: string, keywords?: string[]): string {
 	);
 }
 
+/**
+ * Reads what a sentence does to the attacks.
+ * @param isAlternative Whether the sentence is one of a list of abilities to pick one from.
+ */
 function readSentence(
 	sentence: string,
 	number: number,
 	phrases: typeof EFFECTS,
 	previous?: Sentence,
+	isAlternative = false,
 ): Sentence | null {
 	const isLeading = LEADING.test(sentence);
 	const text = (
@@ -369,6 +390,7 @@ function readSentence(
 	const when: Condition = Object.assign(
 		{ ...context?.when },
 		attack ? { attack } : {},
+		subject?.psychic ? { psychic: true } : {},
 		...conditions.found,
 	);
 
@@ -384,11 +406,12 @@ function readSentence(
 			.map((effect) => addCondition(effect, when)),
 		single: (subject ?? previous)?.single ?? false,
 		leading: isLeading || (context?.leading ?? false),
-		choice: isUnclear
-			? number
-			: context || isOptionalList
-				? (previous?.choice ?? 0)
-				: 0,
+		choice:
+			isUnclear || (isAlternative && subject)
+				? number
+				: context || isOptionalList
+					? (previous?.choice ?? 0)
+					: 0,
 		// The heading of a list, such as "While this unit is empowered:", applies to the whole list.
 		isOptionalList:
 			isOptionalList || (isUnclear && subjects.rest.includes(":")),

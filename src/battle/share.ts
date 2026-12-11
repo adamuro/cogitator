@@ -1,12 +1,17 @@
-import type { Stratagem, Unit } from "@/catalogue/types";
+import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { diff, type Json, patch } from "@/lib/patch";
 import { NO_SITUATION } from "./simulation";
-import type { Battle, BattleStratagem, BattleUnit } from "./types";
+import type {
+	Battle,
+	BattleDetachment,
+	BattleStratagem,
+	BattleUnit,
+} from "./types";
 import { attachUnit } from "./unit";
 
 /**
- * A fight as a link carries it: the datasheets and stratagems that it uses, and what the player changed
- * about them. The rest comes from the catalogue, so that the link stays short.
+ * A fight as a link carries it: the datasheets, stratagems and detachments that it uses, and what the player
+ * changed about them. The rest comes from the catalogue, so that the link stays short.
  */
 export interface SharedFight {
 	/** The version of this format. */
@@ -15,7 +20,9 @@ export interface SharedFight {
 	u: [string[] | null, string[] | null];
 	/** The stratagem that each side uses. */
 	g: [string | null, string | null];
-	/** What's different from the fight that the datasheets and stratagems make on their own. */
+	/** The detachments of each side's army, if either has any. */
+	d?: [string[], string[]];
+	/** What's different from the fight that the datasheets, stratagems and detachments make on their own. */
 	x?: Json;
 }
 
@@ -24,8 +31,11 @@ export async function shareFight(
 	battle: Battle,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
+	detachments: ReadonlyMap<string, Detachment> = new Map(),
 ): Promise<string> {
-	return encode(JSON.stringify(describeFight(battle, datasheets, stratagems)));
+	return encode(
+		JSON.stringify(describeFight(battle, datasheets, stratagems, detachments)),
+	);
 }
 
 /** Opens the fight of a link with the current rules. Throws if the link is broken. */
@@ -33,11 +43,12 @@ export async function openFight(
 	code: string,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
+	detachments: ReadonlyMap<string, Detachment> = new Map(),
 ): Promise<Battle> {
 	const shared: unknown = JSON.parse(await decode(code));
 	if (!isSharedFight(shared)) throw new Error("The link has no fight.");
 
-	return rebuildFight(shared, datasheets, stratagems);
+	return rebuildFight(shared, datasheets, stratagems, detachments);
 }
 
 /** Describes a fight by what's needed to make it again: see SharedFight. */
@@ -45,11 +56,20 @@ export function describeFight(
 	battle: Battle,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
+	detachments: ReadonlyMap<string, Detachment> = new Map(),
 ): SharedFight {
 	const getIds = (unit: BattleUnit | null) =>
 		unit?.parts
 			.filter(({ id, custom }) => !custom && datasheets.has(id))
 			.map(({ id }) => id) ?? null;
+	// Fights saved before armies had detachments have none.
+	const organised: Partial<Battle["detachments"]> = battle.detachments ?? {};
+	const getDetachmentIds = (chosen: BattleDetachment[] = []) =>
+		chosen.filter(({ id }) => detachments.has(id)).map(({ id }) => id);
+	const detachmentIds: [string[], string[]] = [
+		getDetachmentIds(organised.attacker),
+		getDetachmentIds(organised.defender),
+	];
 	const shared: SharedFight = {
 		v: 1,
 		u: [getIds(battle.attacker), getIds(battle.defender)],
@@ -57,8 +77,10 @@ export function describeFight(
 			battle.stratagems.attacker?.id ?? null,
 			battle.stratagems.defender?.id ?? null,
 		],
+		// Left out without any, so that fights from before detachments are described the same.
+		...(detachmentIds.some((ids) => ids.length > 0) && { d: detachmentIds }),
 	};
-	const base = createFight(shared, datasheets, stratagems);
+	const base = createFight(shared, datasheets, stratagems, detachments);
 	const changes = diff(toJson(base), toJson(battle));
 	return changes === undefined ? shared : { ...shared, x: changes };
 }
@@ -68,8 +90,9 @@ export function rebuildFight(
 	shared: SharedFight,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
+	detachments: ReadonlyMap<string, Detachment> = new Map(),
 ): Battle {
-	const base = toJson(createFight(shared, datasheets, stratagems));
+	const base = toJson(createFight(shared, datasheets, stratagems, detachments));
 	// The changes have the same shape as the fight, which the app checks again when it shows it.
 	return (shared.x === undefined
 		? base
@@ -84,14 +107,16 @@ const NO_UNIT: BattleUnit = {
 	abilities: [],
 };
 
-/** The fight that the datasheets and stratagems of a link make, before the player changed anything. */
+/** The fight that the datasheets, stratagems and detachments of a link make, before the player changed anything. */
 function createFight(
 	{
 		u: [attacker, defender],
 		g: [attackerStratagem, defenderStratagem],
+		d: [attackerDetachments, defenderDetachments] = [[], []],
 	}: SharedFight,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
+	detachments: ReadonlyMap<string, Detachment>,
 ): Battle {
 	const createUnit = (ids: string[] | null) => {
 		if (!ids) return null;
@@ -107,6 +132,8 @@ function createFight(
 		const stratagem = id ? stratagems.get(id) : undefined;
 		return stratagem ? { ...stratagem, version: 0 } : null;
 	};
+	const getDetachments = (ids: string[]): BattleDetachment[] =>
+		ids.flatMap((id) => detachments.get(id) ?? []);
 	return {
 		attacker: createUnit(attacker),
 		defender: createUnit(defender),
@@ -115,6 +142,10 @@ function createFight(
 		stratagems: {
 			attacker: getStratagem(attackerStratagem),
 			defender: getStratagem(defenderStratagem),
+		},
+		detachments: {
+			attacker: getDetachments(attackerDetachments),
+			defender: getDetachments(defenderDetachments),
 		},
 	};
 }
@@ -140,7 +171,10 @@ export function isSharedFight(value: unknown): value is SharedFight {
 		"u" in value &&
 		isPair(value.u, isIds) &&
 		"g" in value &&
-		isPair(value.g, (id) => typeof id === "string")
+		isPair(value.g, (id) => typeof id === "string") &&
+		(!("d" in value) ||
+			(isPair(value.d, isIds) &&
+				(value.d as unknown[]).every((ids) => ids !== null)))
 	);
 }
 

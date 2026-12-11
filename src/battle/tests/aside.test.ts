@@ -6,6 +6,7 @@ import {
 	openLink,
 	openSaved,
 } from "../aside";
+import { NO_DETACHMENTS } from "../detachments";
 import { NO_SITUATION } from "../simulation";
 import { NO_STRATAGEMS } from "../stratagems";
 import type { Battle } from "../types";
@@ -22,6 +23,7 @@ function createBattle(attacker: string, defender: string): Battle {
 		attackType: "ranged",
 		situation: NO_SITUATION,
 		stratagems: NO_STRATAGEMS,
+		detachments: NO_DETACHMENTS,
 	};
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import type { Unit, Wargear } from "@/catalogue/types";
 import { simulate } from "@/simulation/simulate";
+import { NO_DETACHMENTS } from "../detachments";
 import { getPointsLost } from "../points";
 import { refreshUnit } from "../refresh";
 import { describeFight, rebuildFight } from "../share";
@@ -381,6 +382,7 @@ describe("defending models", () => {
 			attackType: "ranged",
 			situation: NO_SITUATION,
 			stratagems: NO_STRATAGEMS,
+			detachments: NO_DETACHMENTS,
 		});
 		if (!fight) throw new Error("The fight can't start.");
 
@@ -551,6 +553,7 @@ describe("wargear of some of the models", () => {
 			attackType: "ranged",
 			situation: NO_SITUATION,
 			stratagems: NO_STRATAGEMS,
+			detachments: NO_DETACHMENTS,
 		});
 		if (!fight) throw new Error("The fight can't start.");
 
@@ -946,6 +949,7 @@ describe("shared fights", () => {
 		attackType: "ranged",
 		situation: NO_SITUATION,
 		stratagems: NO_STRATAGEMS,
+		detachments: NO_DETACHMENTS,
 	});
 
 	it("keep the wargear that the player chose", () => {

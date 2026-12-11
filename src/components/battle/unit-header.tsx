@@ -14,6 +14,7 @@ import { formatKeyword } from "@/battle/describe";
 import { UNIT_KEYWORDS } from "@/battle/modifiers";
 import { getPoints } from "@/battle/points";
 import type {
+	BattleDetachment,
 	BattlePart,
 	BattleStratagem,
 	BattleUnit,
@@ -27,6 +28,7 @@ import { NameInput } from "@/components/ui/value-input";
 import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
+import { DetachmentMenu } from "./detachments";
 import { DiceMenu } from "./dice-menu";
 import { FullProfileButton } from "./full-profile";
 import { StratagemMenu } from "./stratagems";
@@ -110,18 +112,23 @@ interface UnitSetupProps {
 	attackType: AttackType;
 	/** The stratagem that the unit is targeted with. */
 	stratagem: BattleStratagem | null;
+	/** Those that the army of the unit is organised in. */
+	detachments: BattleDetachment[];
 	onChange: (unit: BattleUnit) => void;
 	onChangeStratagem: (stratagem: BattleStratagem | null) => void;
+	onChangeDetachments: (detachments: BattleDetachment[]) => void;
 }
 
-/** Which unit was chosen, together with its characters, its stratagem and its dice. */
+/** Which unit was chosen, together with its characters, its army's detachments, its stratagem and its dice. */
 export function UnitSetup({
 	side,
 	unit,
 	attackType,
 	stratagem,
+	detachments,
 	onChange,
 	onChangeStratagem,
+	onChangeDetachments,
 }: UnitSetupProps) {
 	const [main, ...attached] = unit.parts;
 	if (!main) return null;
@@ -180,11 +187,17 @@ export function UnitSetup({
 			) : (
 				<AttachMenu unit={unit} onChange={onChange} />
 			)}
+			<DetachmentMenu
+				unit={unit}
+				chosen={detachments}
+				onChange={onChangeDetachments}
+			/>
 			<StratagemMenu
 				side={side}
 				unit={unit}
 				attackType={attackType}
 				used={stratagem}
+				chosen={detachments}
 				onChange={onChangeStratagem}
 			/>
 			<DiceMenu

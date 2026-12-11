@@ -4,13 +4,14 @@ import { Check, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { shareFight } from "@/battle/share";
 import type { Battle } from "@/battle/types";
-import type { Stratagem, Unit } from "@/catalogue/types";
+import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
 
 interface ShareButtonProps {
 	battle: Battle;
 	datasheets: ReadonlyMap<string, Unit>;
 	stratagems: ReadonlyMap<string, Stratagem>;
+	detachments: ReadonlyMap<string, Detachment>;
 	className?: string;
 }
 
@@ -19,6 +20,7 @@ export function ShareButton({
 	battle,
 	datasheets,
 	stratagems,
+	detachments,
 	className,
 }: ShareButtonProps) {
 	const [isCopied, setCopied] = useState(false);
@@ -30,7 +32,7 @@ export function ShareButton({
 	}, [isCopied]);
 
 	async function share() {
-		const code = await shareFight(battle, datasheets, stratagems);
+		const code = await shareFight(battle, datasheets, stratagems, detachments);
 		const url = `${window.location.origin}/fight/${code}`;
 		if (navigator.share && matchMedia("(pointer: coarse)").matches) {
 			const { attacker, defender } = battle;

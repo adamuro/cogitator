@@ -133,6 +133,148 @@ describe("optional abilities", () => {
 			{ side: "attack", optional: true },
 			{ side: "defence", optional: true },
 		]);
+		expect(
+			read(
+				"At the start of the Fight phase, select one of the following abilities: Each time a model in this unit makes a melee attack, add 1 to the Hit roll. Each time a model in this unit makes a melee attack, add 1 to the Wound roll.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "hitRoll", value: 1, when: { attack: "melee" } }],
+				optional: true,
+			},
+			{
+				side: "attack",
+				effects: [{ type: "woundRoll", value: 1, when: { attack: "melee" } }],
+				optional: true,
+			},
+		]);
+	});
+
+	test("are separate for each circumstance of a sentence", () => {
+		expect(
+			read(
+				"Each time a model in this unit makes an attack, add 1 to the Hit roll if this unit is below its Starting Strength, and add 1 to the Wound roll as well if this unit is Below Half-strength.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "hitRoll", value: 1 }],
+				optional: true,
+			},
+			{
+				side: "attack",
+				effects: [{ type: "woundRoll", value: 1 }],
+				optional: true,
+			},
+		]);
+	});
+
+	test("include everything after the unit can use the ability", () => {
+		expect(
+			read(
+				"Each time this unit is selected to fight, if this unit made a Charge move this turn, it can use this ability. If it does, until the end of the phase: This unit cannot target a unit it was within Engagement Range of at the start of the turn. Improve the Strength and Armour Penetration characteristics of this unit's melee weapons by 1.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "strength", value: 1, when: { attack: "melee" } },
+					{ type: "ap", value: 1, when: { attack: "melee" } },
+				],
+				optional: true,
+			},
+		]);
+	});
+});
+
+describe("attacks", () => {
+	test("that the unit makes, as it can say of itself", () => {
+		expect(
+			read(
+				"While this model has 1-4 wounds remaining, each time it makes an attack, subtract 1 from the Hit roll.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "hitRoll", value: -1 }],
+				optional: true,
+			},
+		]);
+		expect(
+			read(
+				"Each time a model in this unit targets an enemy unit with a melee attack, re-roll a Wound roll of 1.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "rerollWounds", value: "ones", when: { attack: "melee" } },
+				],
+			},
+		]);
+	});
+
+	test("that are psychic attacks", () => {
+		expect(
+			read(
+				"Each time this model makes a Psychic Attack, add 1 to the Wound roll.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "woundRoll", value: 1, when: { psychic: true } }],
+				single: true,
+			},
+		]);
+	});
+
+	test("that target units with a keyword", () => {
+		expect(
+			read(
+				"Each time this model makes an attack, re-roll a Hit roll of 1 and, if the target of that attack is a DAEMON unit, re-roll a Wound roll of 1 as well.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "rerollHits", value: "ones" },
+					{ type: "rerollWounds", value: "ones", when: { target: "DAEMON" } },
+				],
+				single: true,
+			},
+		]);
+	});
+
+	test("with the bearer's weapons, even with a misprint", () => {
+		expect(
+			read(
+				"Improve the Armour Penetration and Damage characteristics of the bearers melee weapons by 1.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "ap", value: 1, when: { attack: "melee" } },
+					{ type: "damage", value: 1, when: { attack: "melee" } },
+				],
+				single: true,
+			},
+		]);
+	});
+
+	test("against the unit that a character leads, whichever it is", () => {
+		expect(
+			read(
+				"While the bearer is leading an Aspect Warriors unit, each time a ranged attack targets that unit, subtract 1 from the Wound roll.",
+			),
+		).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "woundRoll", value: -1, when: { attack: "ranged" } }],
+				leading: true,
+			},
+		]);
 	});
 });
 
@@ -377,6 +519,15 @@ describe("short wordings", () => {
 				single: true,
 			},
 		]);
+		expect(read("This unit has Stealth.")).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "cover", when: { attack: "ranged" } }],
+			},
+		]);
+		expect(
+			read("Select one Stealth, Ghostkeel or Commander Shadowsun unit."),
+		).toEqual([]);
 	});
 });
 

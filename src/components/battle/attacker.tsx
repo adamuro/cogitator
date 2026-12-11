@@ -1,9 +1,11 @@
 import type { ColorSlots } from "@/battle/colors";
 import { ATTACK_TYPES } from "@/battle/describe";
+import { addDetachments } from "@/battle/detachments";
 import { getAttackingWeapons, getRelevantSituation } from "@/battle/simulation";
 import { addStratagem } from "@/battle/stratagems";
 import type {
 	BattleAbility,
+	BattleDetachment,
 	BattlePart,
 	BattleStratagem,
 	BattleUnit,
@@ -15,6 +17,7 @@ import { getWargearChoices } from "@/battle/wargear";
 import { Choice } from "@/components/ui/toggle";
 import type { AttackType, Situation } from "@/simulation/types";
 import { Abilities } from "./abilities";
+import { DetachmentRules } from "./detachments";
 import { UnitSize } from "./models";
 import { Modifiers } from "./modifiers";
 import { PanelSection } from "./panel-section";
@@ -28,10 +31,13 @@ interface AttackerProps {
 	situation: Situation;
 	/** The stratagem that the unit is targeted with. */
 	stratagem: BattleStratagem | null;
+	/** Those that the army of the unit is organised in. */
+	detachments: BattleDetachment[];
 	colors: ColorSlots;
 	onChange: (unit: BattleUnit) => void;
 	onChangeType: (type: AttackType) => void;
 	onChangeSituation: (situation: Situation) => void;
+	onChangeDetachments: (detachments: BattleDetachment[]) => void;
 }
 
 export function Attacker({
@@ -39,14 +45,21 @@ export function Attacker({
 	attackType,
 	situation,
 	stratagem,
+	detachments,
 	colors,
 	onChange,
 	onChangeType,
 	onChangeSituation,
+	onChangeDetachments,
 }: AttackerProps) {
-	// A stratagem can depend on the situation too, such as being within half range.
+	// Stratagems and the rules of detachments can depend on the situation too, such as being within half range.
 	const weapons = getAttackingWeapons(
-		addStratagem(unit, stratagem, "attacker", attackType),
+		addStratagem(
+			addDetachments(unit, detachments),
+			stratagem,
+			"attacker",
+			attackType,
+		),
 		attackType,
 	);
 	const options = getRelevantSituation(weapons, situation);
@@ -88,6 +101,13 @@ export function Attacker({
 				/>
 				{isLed ? <div className="space-y-6">{parts}</div> : parts}
 			</div>
+			<DetachmentRules
+				unit={unit}
+				side="attack"
+				attackType={attackType}
+				detachments={detachments}
+				onChange={onChangeDetachments}
+			/>
 			<PanelSection title="Modifiers for all weapons">
 				<Modifiers unit={unit} side="attack" onChange={onChange} />
 			</PanelSection>
