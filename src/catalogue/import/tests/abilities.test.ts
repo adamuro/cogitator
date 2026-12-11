@@ -1,4 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
+import type { Effect, LimitedRoll } from "@/simulation/effects";
 import { readAbility } from "../abilities";
 import type { Characteristics } from "../phrases";
 
@@ -180,6 +181,76 @@ describe("Damage 0", () => {
 			{
 				side: "defence",
 				effects: [{ type: "zeroFirstUnsavedDamage", value: 1 }],
+			},
+		]);
+	});
+});
+
+describe("limited re-rolls", () => {
+	const reroll = (...rolls: LimitedRoll[]): Effect => ({
+		type: "limitedReroll",
+		value: 1,
+		rolls,
+	});
+
+	test("are one for each roll", () => {
+		expect(
+			read(
+				"Each time this model is selected to shoot or fight, you can re-roll one Hit roll and you can re-roll one Wound roll.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [reroll("hit"), reroll("wound")],
+				single: true,
+			},
+		]);
+		expect(
+			read(
+				"Each time this model is selected to shoot, you can re-roll one Hit roll, you can re-roll one Wound roll and you can re-roll one Damage roll when resolving its attacks.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [reroll("hit"), reroll("wound"), reroll("damage")].map(
+					(effect) => ({ ...effect, when: { attack: "ranged" } }),
+				),
+				single: true,
+			},
+		]);
+	});
+
+	test("are one for either roll when the rule says or", () => {
+		expect(
+			read(
+				"Each time this unit is selected to shoot, you can re-roll one Hit roll or you can re-roll one Wound roll when resolving those attacks.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ ...reroll("hit", "wound"), when: { attack: "ranged" } }],
+			},
+		]);
+		// Rolls that aren't part of an attack, such as saving throws, are left out.
+		expect(
+			read(
+				"This unit's attacks can re-roll one Hit roll, one Wound roll or one saving throw.",
+			),
+		).toEqual([{ side: "attack", effects: [reroll("hit", "wound")] }]);
+	});
+
+	test("can be listed in sentences of their own", () => {
+		expect(
+			read(
+				"This unit's ranged attacks that target a MONSTER or VEHICLE unit can: Re-roll one hit roll. Re-roll one wound roll.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [reroll("hit"), reroll("wound")].map((effect) => ({
+					...effect,
+					when: { attack: "ranged", target: "MONSTER/VEHICLE" },
+				})),
 			},
 		]);
 	});

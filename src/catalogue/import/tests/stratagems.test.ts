@@ -129,6 +129,29 @@ test("can change the Damage of an attack whose saving throw failed to 0", () => 
 	).toEqual([[1, [["defence", [{ type: "zeroUnsavedDamage", value: 1 }]]]]]);
 });
 
+test("can re-roll one roll of each kind", () => {
+	expect(
+		readVersions(
+			"Your unit's ranged attacks can: Re-roll one hit roll. Re-roll one wound roll. Re-roll one damage roll.",
+		),
+	).toEqual([
+		[
+			1,
+			[
+				[
+					"attack",
+					(["hit", "wound", "damage"] as const).map((roll) => ({
+						type: "limitedReroll",
+						value: 1,
+						rolls: [roll],
+						when: { attack: "ranged" },
+					})),
+				],
+			],
+		],
+	]);
+});
+
 describe("versions", () => {
 	test("are the alternatives that the player chooses from", () => {
 		const [lethal, sustained, both] = readVersions(

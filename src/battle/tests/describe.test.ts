@@ -1,6 +1,6 @@
 import { expect, it } from "@jest/globals";
 import type { Effect } from "@/simulation/effects";
-import { describeEffect } from "../describe";
+import { describeEffect, describeEffects } from "../describe";
 
 it.each<[string, Effect]>([
 	["+1 to hit", { type: "hitRoll", value: 1 }],
@@ -24,6 +24,42 @@ it.each<[string, Effect]>([
 		"Damage 0 for the first failed save",
 		{ type: "zeroFirstUnsavedDamage", value: 1 },
 	],
+	["Re-roll one hit roll", { type: "limitedReroll", value: 1, rolls: ["hit"] }],
+	[
+		"Re-roll one hit or wound roll when shooting",
+		{
+			type: "limitedReroll",
+			value: 1,
+			rolls: ["hit", "wound"],
+			when: { attack: "ranged" },
+		},
+	],
+	[
+		"Re-roll 4 hit, wound or damage rolls",
+		{ type: "limitedReroll", value: 4, rolls: ["hit", "wound", "damage"] },
+	],
 ])("describes %s", (description, effect) => {
 	expect(describeEffect(effect)).toBe(description);
+});
+
+it("describes the effects of an ability together", () => {
+	const shooting = { attack: "ranged" } as const;
+
+	expect(
+		describeEffects([
+			{ type: "limitedReroll", value: 1, rolls: ["hit"], when: shooting },
+			{ type: "limitedReroll", value: 1, rolls: ["wound"], when: shooting },
+			{ type: "limitedReroll", value: 1, rolls: ["damage"], when: shooting },
+			{ type: "hitRoll", value: 1 },
+			{ type: "hitRoll", value: 1 },
+		]),
+	).toBe(
+		"Re-roll one hit, one wound and one damage roll when shooting, +1 to hit",
+	);
+	expect(
+		describeEffects([
+			{ type: "limitedReroll", value: 1, rolls: ["hit"] },
+			{ type: "limitedReroll", value: 1, rolls: ["wound"], when: shooting },
+		]),
+	).toBe("Re-roll one hit roll, Re-roll one wound roll when shooting");
 });

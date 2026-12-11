@@ -1,4 +1,4 @@
-import { describeEffect } from "@/battle/describe";
+import { describeEffects } from "@/battle/describe";
 import type { BattleAbility, BattleUnit } from "@/battle/types";
 import { replaceItem } from "@/battle/unit";
 import { Switch } from "@/components/ui/switch";
@@ -26,7 +26,7 @@ export function Abilities({ unit, abilities, onChange }: AbilitiesProps) {
 				>
 					{ability.name}
 					<span className="block text-muted-foreground">
-						{[...new Set(ability.effects.map(describeEffect))].join(", ")}
+						{describeEffects(ability.effects)}
 					</span>
 				</Switch>
 			))}

@@ -1,4 +1,9 @@
-import type { Condition, Effect, Reroll } from "@/simulation/effects";
+import type {
+	Condition,
+	Effect,
+	LimitedRoll,
+	Reroll,
+} from "@/simulation/effects";
 import { isSimulated, parseKeyword } from "@/simulation/keywords";
 import type { AttackType } from "@/simulation/types";
 import type { Ability } from "../types";
@@ -60,7 +65,27 @@ const BOTH_WEAPONS = "(?:ranged and melee|melee and ranged) ";
 const OWN_UNIT =
 	"(?:this unit|this model|the bearer(?:'s unit)?|its unit|models in (?:this|the bearer's) unit|a model in (?:this|the bearer's) unit)(?!'s)";
 
+/** How many rolls "re-roll one hit roll" is about. */
+const COUNTS: Record<string, number> = {
+	one: 1,
+	"a single": 1,
+	two: 2,
+	three: 3,
+};
+const COUNT = `(?:up to )?(?:${Object.keys(COUNTS).join("|")}|\\d)`;
+/** One of the rolls in "re-roll one hit roll, one wound roll or one saving throw". */
+const LIMITED_ROLL = `${COUNT} (?:(?:hit|wound|damage|advance|charge) rolls?|saving throws?)`;
+
 export const EFFECTS: Phrase<Effect[]>[] = [
+	{
+		// "re-roll one hit roll and you can re-roll one wound roll", or "re-roll one hit roll, one wound roll or one
+		// damage roll", which is one re-roll for any of them
+		pattern: new RegExp(
+			`re-roll ${COUNT} (?:hit|wound|damage) rolls?(?:(?:,? and|,? or|,) (?:you can )?(?:re-roll )?${LIMITED_ROLL})*`,
+			"g",
+		),
+		read: ([text = ""]) => readLimitedRerolls(text),
+	},
 	{
 		// "re-roll hit rolls of 1", "add 1 to the hit roll", "-1 to hit rolls and wound rolls"
 		pattern:
@@ -313,6 +338,11 @@ export const CONDITIONS: Phrase<Condition>[] = [
 		pattern: /\bpsychic (?=weapons equipped by)/g,
 		read: () => ({ psychic: true }),
 	},
+	{
+		// "when resolving its attacks" says nothing more, but would otherwise be read as whose attacks they are
+		pattern: /,? ?(?:when|while) resolving (?:those|its|their) attacks/g,
+		read: () => ({}),
+	},
 	{ pattern: /in your shooting phase/g, read: () => ({ attack: "ranged" }) },
 	{ pattern: /in the fight phase/g, read: () => ({ attack: "melee" }) },
 ];
@@ -396,6 +426,23 @@ export const SUBJECTS: Phrase<Subject>[] = [
 		),
 		read: ([text]) => readSubject("attack", text),
 	},
+	{
+		// "each time this model is selected to shoot or fight", which is about the attacks that it makes then
+		pattern: new RegExp(
+			`(?:each time|when) ${OWN_UNIT} (?:is selected to )?(shoots?|fights?)(?: or (?:selected to )?fights?)?\\b`,
+			"g",
+		),
+		read: ([text = "", action = ""]) =>
+			readSubject(
+				"attack",
+				text,
+				/ or /.test(text)
+					? undefined
+					: action.startsWith("shoot")
+						? "ranged"
+						: "melee",
+			),
+	},
 ];
 
 /** Reads every phrase it knows and returns the rest of the text. */
@@ -434,6 +481,33 @@ function readRoll(verb: string, roll = "", onlyOnes = false): Effect[] {
 	if (roll === "hit") return [{ type: "hitRoll", value }];
 	if (roll === "wound") return [{ type: "woundRoll", value }];
 	return [{ type: "damage", value }];
+}
+
+/**
+ * Reads "re-roll one hit roll and one wound roll" as a re-roll for each, and "re-roll one hit roll or one wound
+ * roll" as one for either. Other rolls in the list, such as saving throws, are left out.
+ */
+function readLimitedRerolls(text: string): Effect[] {
+	const items = [
+		...text.matchAll(
+			/(?:up to )?(one|a single|two|three|\d) (hit|wound|damage) roll/g,
+		),
+	].map(([, count = "", roll = ""]) => ({
+		value: COUNTS[count] ?? Number(count),
+		roll: roll as LimitedRoll,
+	}));
+	const [first] = items;
+	if (!first) return [];
+
+	if (/\bor\b/.test(text)) {
+		const rolls = [...new Set(items.map(({ roll }) => roll))];
+		return [{ type: "limitedReroll", value: first.value, rolls }];
+	}
+	return items.map(({ value, roll }) => ({
+		type: "limitedReroll",
+		value,
+		rolls: [roll],
+	}));
 }
 
 function readCritical(roll: string, value: string): Effect[] {

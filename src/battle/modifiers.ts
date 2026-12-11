@@ -6,20 +6,29 @@ export interface ModifierGroup {
 	effects: Effect[];
 }
 
-/** The modifiers that players need most often. */
+/**
+ * The modifiers that players need most often: those that stratagems, army and detachment rules, enhancements and
+ * the auras of other units give most often, which players set by hand.
+ */
 export const COMMON_MODIFIERS: Record<BattleAbility["side"], Effect[]> = {
 	attack: [
 		{ type: "hitRoll", value: 1 },
+		{ type: "rerollHits", value: "ones" },
 		{ type: "rerollHits", value: "failed" },
+		{ type: "limitedReroll", value: 1, rolls: ["hit"] },
 		{ type: "keyword", value: "SUSTAINED HITS 1" },
 		{ type: "keyword", value: "LETHAL HITS" },
+		{ type: "keyword", value: "IGNORES COVER" },
 		{ type: "woundRoll", value: 1 },
+		{ type: "rerollWounds", value: "ones" },
 		{ type: "rerollWounds", value: "failed" },
+		{ type: "limitedReroll", value: 1, rolls: ["wound"] },
 		{ type: "keyword", value: "DEVASTATING WOUNDS" },
 		{ type: "attacks", value: 1 },
 		{ type: "strength", value: 1 },
 		{ type: "ap", value: 1 },
 		{ type: "damage", value: 1 },
+		{ type: "limitedReroll", value: 1, rolls: ["damage"] },
 	],
 	defence: [
 		{ type: "hitRoll", value: -1 },
@@ -45,6 +54,7 @@ export const ATTACK_MODIFIERS: ModifierGroup[] = [
 			{ type: "rerollHits", value: "ones" },
 			{ type: "rerollHits", value: "failed" },
 			{ type: "rerollHits", value: "nonCritical" },
+			{ type: "limitedReroll", value: 1, rolls: ["hit"] },
 			{ type: "keyword", value: "SUSTAINED HITS 1" },
 			{ type: "keyword", value: "SUSTAINED HITS 2" },
 			{ type: "keyword", value: "SUSTAINED HITS D3" },
@@ -67,6 +77,7 @@ export const ATTACK_MODIFIERS: ModifierGroup[] = [
 			{ type: "rerollWounds", value: "ones" },
 			{ type: "rerollWounds", value: "failed" },
 			{ type: "rerollWounds", value: "nonCritical" },
+			{ type: "limitedReroll", value: 1, rolls: ["wound"] },
 			{ type: "keyword", value: "DEVASTATING WOUNDS" },
 			{ type: "keyword", value: "TWIN-LINKED" },
 			{ type: "keyword", value: "LANCE" },
@@ -86,6 +97,7 @@ export const ATTACK_MODIFIERS: ModifierGroup[] = [
 			{ type: "ap", value: 2 },
 			{ type: "damage", value: 1 },
 			{ type: "rerollDamage", value: "failed" },
+			{ type: "limitedReroll", value: 1, rolls: ["damage"] },
 			{ type: "substituteDamage", value: 6 },
 			{ type: "keyword", value: "MELTA 2" },
 			{ type: "keyword", value: "PRECISION" },

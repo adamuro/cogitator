@@ -9,6 +9,7 @@ import {
 import {
 	type Effect,
 	type EffectType,
+	type LimitedRoll,
 	type Reroll,
 	SUBSTITUTES,
 	type SubstitutedRoll,
@@ -45,6 +46,8 @@ export interface ResolvedDefence {
 	mortalFeelNoPain: number;
 	/** The dice that can replace one roll of the activation, like a Miracle dice, by the roll. */
 	substitutes: Partial<Record<SubstitutedRoll, Substitute>>;
+	/** The attacker's limited re-rolls, such as "re-roll one Hit roll", by the rolls that they're for, as in "hit/wound". */
+	rerolls: Record<string, LimitedReroll>;
 	/** How many attacks of the activation the defender can change to Damage 0 once their saves fail. */
 	zeroUnsavedDamage: number;
 	/** How many of the first attacks of the activation whose saves fail get Damage 0. */
@@ -58,6 +61,15 @@ export interface Substitute {
 	/** The unmodified result that the roll counts as. */
 	value: number;
 	/** The wounds that it makes a difference of on average, which decides which weapon it's used for. */
+	gain: number;
+}
+
+/** Re-rolls that the attacker can use a few times in an activation, such as "re-roll one Hit roll or one Wound roll". */
+export interface LimitedReroll {
+	rolls: LimitedRoll[];
+	/** How many rolls of the activation it can re-roll. */
+	count: number;
+	/** The wounds that re-rolling one roll makes a difference of on average, which decides the weapon it's used on. */
 	gain: number;
 }
 
@@ -76,6 +88,8 @@ export interface ResolvedWeapon {
 	damage: Dice;
 	/** Damage up to this number is re-rolled. 0 means there are no re-rolls. */
 	rerollDamageUpTo: number;
+	/** Damage up to this number, below the average, is worth one of the attacker's limited re-rolls. */
+	lowDamage: number;
 	/** In the same order as the target's groups. */
 	defences: ResolvedDefence[];
 }
@@ -126,6 +140,7 @@ export function resolveWeapon(
 			damage,
 			getReroll(attackEffects, "rerollDamage"),
 		),
+		lowDamage: getDamageReroll(damage, "failed"),
 	};
 	const defences = target.groups.map((group) =>
 		resolveDefence(context, group, offence),
@@ -157,6 +172,7 @@ type Offence = Pick<
 	| "devastatingWounds"
 	| "damage"
 	| "rerollDamageUpTo"
+	| "lowDamage"
 >;
 
 function getContext(
@@ -333,12 +349,18 @@ function resolveDefence(
 	};
 	return {
 		...defence,
-		...weighAttack(offence, defence, group.wounds, {
-			hit: getBest(attackEffects, "substituteHit"),
-			wound: getBest(attackEffects, "substituteWound"),
-			damage: getBest(attackEffects, "substituteDamage"),
-			save: getBest(own, "substituteSave"),
-		}),
+		...weighAttack(
+			offence,
+			defence,
+			group.wounds,
+			{
+				hit: getBest(attackEffects, "substituteHit"),
+				wound: getBest(attackEffects, "substituteWound"),
+				damage: getBest(attackEffects, "substituteDamage"),
+				save: getBest(own, "substituteSave"),
+			},
+			getLimitedRerolls(attackEffects),
+		),
 		zeroUnsavedDamage: sumValues(own, "zeroUnsavedDamage"),
 		zeroFirstUnsavedDamage: sumValues(own, "zeroFirstUnsavedDamage"),
 	};
@@ -348,22 +370,25 @@ function resolveDefence(
 type Rolls = Omit<
 	ResolvedDefence,
 	| "substitutes"
+	| "rerolls"
 	| "zeroUnsavedDamage"
 	| "zeroFirstUnsavedDamage"
 	| "unsavedDamage"
 >;
 
 /**
- * Works out what an allocated attack is worth, and the dice that replace rolls, in the wounds that a model loses
- * on average. That decides where each side uses them.
+ * Works out what an allocated attack is worth, and the dice that replace rolls and the limited re-rolls, in the wounds
+ * that a model loses on average. That decides where each side uses them.
  * @param values The value of the die that replaces each roll, or 0 if there's none.
+ * @param limited The attacker's limited re-rolls, without what they're worth.
  */
 function weighAttack(
 	offence: Offence,
 	defence: Rolls,
 	wounds: number,
 	values: Record<SubstitutedRoll, number>,
-): Pick<ResolvedDefence, "substitutes" | "unsavedDamage"> {
+	limited: Map<string, Omit<LimitedReroll, "gain">>,
+): Pick<ResolvedDefence, "substitutes" | "rerolls" | "unsavedDamage"> {
 	const inflict = (damage: number) =>
 		Math.min(
 			wounds,
@@ -411,7 +436,66 @@ function weighAttack(
 			substitutes[roll] = { value, gain: getGained(value) };
 		}
 	}
-	return { substitutes, unsavedDamage: unsaved };
+
+	// A failed roll that's re-rolled is worth as much as a roll of its own.
+	const rerollGains: Record<LimitedRoll, number> = {
+		hit: hitCheck ? getRerollGain(hitCheck, hit, criticalHit) : 0,
+		wound: getRerollGain(defence.wound, danger, criticalWound),
+		damage: getLowDamageGain(offence, inflict),
+	};
+	const rerolls: ResolvedDefence["rerolls"] = {};
+	for (const [key, reroll] of limited) {
+		const gain = Math.max(...reroll.rolls.map((roll) => rerollGains[roll]));
+		rerolls[key] = { ...reroll, gain };
+	}
+	return { substitutes, rerolls, unsavedDamage: unsaved };
+}
+
+const LIMITED_ROLLS: LimitedRoll[] = ["hit", "wound", "damage"];
+
+/** The limited re-rolls of a weapon, by the rolls that they're for. Those for the same rolls add up. */
+function getLimitedRerolls(
+	effects: Effect[],
+): Map<string, Omit<LimitedReroll, "gain">> {
+	const rerolls = new Map<string, Omit<LimitedReroll, "gain">>();
+	for (const effect of effects) {
+		if (effect.type !== "limitedReroll" || effect.value <= 0) continue;
+
+		const rolls = LIMITED_ROLLS.filter((roll) => effect.rolls.includes(roll));
+		const key = rolls.join("/");
+		if (!key) continue;
+		const count = (rerolls.get(key)?.count ?? 0) + effect.value;
+		rerolls.set(key, { rolls, count });
+	}
+	return rerolls;
+}
+
+/** What re-rolling a failed roll gains, or 0 if the failed rolls are all re-rolled anyway. */
+function getRerollGain(check: Check, success: number, critical: number) {
+	if (check.rerollUpTo >= check.minimum - 1) return 0;
+	return getAverage({ ...check, rerollUpTo: 0 }, success, critical);
+}
+
+/**
+ * What re-rolling a damage roll below the average gains, if it wasn't re-rolled already.
+ * @param getValue What a damage roll is worth.
+ */
+function getLowDamageGain(
+	{ damage, rerollDamageUpTo, lowDamage }: Offence,
+	getValue: (damage: number) => number,
+): number {
+	let average = 0;
+	let low = 0;
+	let lowValue = 0;
+	for (const [total, chance] of getTotals(damage)) {
+		const value = getValue(Math.max(1, total));
+		average += chance * value;
+		if (total > rerollDamageUpTo && total <= lowDamage) {
+			low += chance;
+			lowValue += chance * value;
+		}
+	}
+	return low > 0 ? average - lowValue / low : 0;
 }
 
 /** The chance that a lost wound isn't ignored with Feel No Pain. */

@@ -105,6 +105,32 @@ describe("saved units", () => {
 		);
 	});
 
+	it("get the abilities that their datasheets have now", () => {
+		const plan: Ability = {
+			name: "Battle plan",
+			side: "attack",
+			effects: [{ type: "woundRoll", value: 1 }],
+		};
+		const datasheet = { ...after, abilities: [plan, ...after.abilities] };
+		const updated = refreshUnit(saved, getDatasheets(datasheet));
+		const getSwitches = (unit: BattleUnit) =>
+			unit.abilities
+				.filter(({ custom }) => !custom)
+				.map(({ name, active }) => [name, active]);
+
+		// Steady aim stays switched on, even though it's in another place now.
+		expect(getSwitches(updated)).toEqual([
+			["Battle plan", true],
+			["Steady aim", true],
+		]);
+		expect(refreshUnit(updated, getDatasheets(datasheet))).toBe(updated);
+		expect(
+			getSwitches(
+				refreshUnit(saved, getDatasheets({ ...after, abilities: [] })),
+			),
+		).toEqual([]);
+	});
+
 	it("are held to the new limits", () => {
 		const plasma = getWeapon(refreshed, "Plasma gun");
 

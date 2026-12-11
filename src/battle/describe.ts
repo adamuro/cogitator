@@ -1,4 +1,9 @@
-import type { Condition, Effect, Reroll } from "@/simulation/effects";
+import type {
+	Condition,
+	Effect,
+	LimitedRoll,
+	Reroll,
+} from "@/simulation/effects";
 import type { AttackType, Situation } from "@/simulation/types";
 
 export const ATTACK_TYPES: Record<AttackType, string> = {
@@ -39,6 +44,38 @@ const CONDITIONS: Record<NonNullable<Condition["situation"]>, string> = {
 	halfRange: "within half range",
 };
 
+/**
+ * Describes the effects of an ability together, without saying anything twice. Re-rolls of one roll of each kind
+ * that apply at the same time are one description, such as "Re-roll one hit and one wound roll when shooting".
+ */
+export function describeEffects(effects: Effect[]): string {
+	const getKey = (effect: Effect) =>
+		effect.type === "limitedReroll" && effect.rolls.length === 1
+			? JSON.stringify([effect.value, effect.when ?? {}])
+			: undefined;
+	const rerolls = new Map<string, Set<LimitedRoll>>();
+	for (const effect of effects) {
+		const key = getKey(effect);
+		if (key === undefined || effect.type !== "limitedReroll") continue;
+		rerolls.set(key, new Set([...(rerolls.get(key) ?? []), ...effect.rolls]));
+	}
+
+	const descriptions = effects.map((effect) => {
+		const rolls = rerolls.get(getKey(effect) ?? "");
+		if (effect.type !== "limitedReroll" || !rolls || rolls.size < 2) {
+			return describeEffect(effect);
+		}
+		const each = [...rolls].map(
+			(roll) => `${NUMBERS[effect.value] ?? effect.value} ${roll}`,
+		);
+		return [
+			`Re-roll ${each.slice(0, -1).join(", ")} and ${each.at(-1)} ${effect.value === 1 ? "roll" : "rolls"}`,
+			...describeCondition(effect.when),
+		].join(" ");
+	});
+	return [...new Set(descriptions)].join(", ");
+}
+
 /** Describes a modifier in a few words, such as "+1 to hit in melee". */
 export function describeEffect(effect: Effect): string {
 	return [
@@ -76,6 +113,8 @@ function getDescription(effect: Effect): string {
 			return describeReroll("damage", effect.value);
 		case "rerollSaves":
 			return describeReroll("save", effect.value);
+		case "limitedReroll":
+			return describeLimitedReroll(effect.value, effect.rolls);
 		case "keyword":
 			return formatKeyword(effect.value);
 		case "ignoreHitModifiers":
@@ -113,6 +152,17 @@ function describeReroll(roll: string, reroll: Reroll): string {
 	if (reroll === "ones") return `Re-roll ${roll} rolls of 1`;
 	if (reroll === "nonCritical") return `Re-roll non-critical ${roll} rolls`;
 	return `Re-roll ${roll} rolls`;
+}
+
+const NUMBERS = ["", "one", "two", "three"];
+
+/** Describes a few re-rolls, such as "Re-roll one hit or wound roll" or "Re-roll 4 hit rolls". */
+function describeLimitedReroll(count: number, rolls: LimitedRoll[]): string {
+	const kinds =
+		rolls.length > 1
+			? `${rolls.slice(0, -1).join(", ")} or ${rolls.at(-1)}`
+			: rolls.join("");
+	return `Re-roll ${NUMBERS[count] ?? count} ${kinds} ${count === 1 ? "roll" : "rolls"}`;
 }
 
 /** @param isDefence Whether the condition is about the attacks that target the unit. */

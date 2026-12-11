@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import type { Effect } from "../effects";
+import type { Effect, LimitedRoll } from "../effects";
 import { getRuns, simulate } from "../simulate";
 import { createTarget, createWeapon, fight, SITUATION } from "./fixtures";
 
@@ -340,6 +340,90 @@ describe("dice that replace a roll", () => {
 			expect(weapons[0]?.unsaved.mean).toBe(0);
 			expect(slain.mean).toBeCloseTo((5 / 6) * (1 / 6) * (2 / 3), 2);
 		});
+	});
+});
+
+describe("limited re-rolls", () => {
+	const once = (...rolls: LimitedRoll[]): Effect[] => [
+		{ type: "limitedReroll", value: 1, rolls },
+	];
+
+	it("re-roll one failed hit roll", () => {
+		const { weapon } = fight({
+			attacks: "2",
+			skill: 4,
+			effects: once("hit"),
+		});
+
+		// Unless both attacks hit, one of them gets another chance.
+		expect(weapon.hits.mean).toBeCloseTo(1 + (3 / 4) * (1 / 2), 1);
+	});
+
+	it("re-roll one failed wound roll", () => {
+		const keywords = ["TORRENT"];
+		const { weapon } = fight({
+			attacks: "2",
+			keywords,
+			effects: once("wound"),
+		});
+
+		expect(weapon.wounds.mean).toBeCloseTo(1 + (3 / 4) * (1 / 2), 1);
+	});
+
+	it("re-roll one damage roll below the average", () => {
+		const sure = { attacks: "1", strength: 8, keywords: ["TORRENT"] };
+		const big = createTarget([{ models: 1, wounds: 10 }]);
+		const { weapon } = fight(
+			{ ...sure, damage: "D6", effects: once("damage") },
+			big,
+		);
+
+		// Rolls of 1 to 3 are rolled again.
+		expect(weapon.damage.mean).toBeCloseTo((5 / 6) * (3.5 / 2 + 5 / 2), 1);
+	});
+
+	it("don't re-roll damage that destroys the model anyway", () => {
+		const weapon = { strength: 8, keywords: ["TORRENT"], damage: "D3" };
+
+		expect(
+			fight({ ...weapon, effects: once("damage") }).weapon.damage.mean,
+		).toBe(fight(weapon).weapon.damage.mean);
+	});
+
+	it("are one re-roll for either roll when the rule says or", () => {
+		const { weapon } = fight({
+			attacks: "1",
+			skill: 4,
+			effects: once("hit", "wound"),
+		});
+
+		// The wound roll can only be re-rolled if the hit roll wasn't.
+		expect(weapon.hits.mean).toBeCloseTo(3 / 4, 1);
+		expect(weapon.wounds.mean).toBeCloseTo((1 / 2) * (3 / 4) + 1 / 4 / 2, 1);
+	});
+
+	it("can't re-roll a roll again", () => {
+		const weapon = { attacks: "3", skill: 4 };
+		const rerolled = [{ type: "rerollHits", value: "failed" } as const];
+
+		expect(
+			fight({ ...weapon, effects: [...rerolled, ...once("hit")] }).weapon.hits
+				.mean,
+		).toBe(fight({ ...weapon, effects: rerolled }).weapon.hits.mean);
+	});
+
+	it("are used for the weapon that gains most from them", () => {
+		const effects = once("hit");
+		const { weapons } = fight(
+			[
+				{ id: "bolter", attacks: "2", effects },
+				{ id: "melta", attacks: "1", skill: 4, damage: "D6", effects },
+			],
+			createTarget([{ wounds: 10 }]),
+		);
+
+		expect(weapons[0]?.hits.mean).toBeCloseTo(2 * (4 / 6), 1);
+		expect(weapons[1]?.hits.mean).toBeCloseTo(3 / 4, 1);
 	});
 });
 

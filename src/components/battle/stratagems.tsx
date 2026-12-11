@@ -2,7 +2,7 @@
 
 import { Check, ChevronLeft, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { describeEffect } from "@/battle/describe";
+import { describeEffects } from "@/battle/describe";
 import {
 	getDetachments,
 	getStratagemOptions,
@@ -277,7 +277,7 @@ function StratagemList({
 												{cp} CP
 											</span>
 											<span className="block text-muted-foreground">
-												{[...new Set(effects.map(describeEffect))].join(", ")}
+												{describeEffects(effects)}
 											</span>
 										</span>
 										{isSelected && <Check className="mt-0.5" />}

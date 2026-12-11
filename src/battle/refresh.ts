@@ -2,6 +2,7 @@ import type { Stratagem, Unit } from "@/catalogue/types";
 import { getUnitStratagems, refreshStratagem } from "./stratagems";
 import type {
 	Battle,
+	BattleAbility,
 	BattleStratagem,
 	BattleUnit,
 	BattleWargear,
@@ -137,14 +138,7 @@ function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
 				fresh.weapons,
 			)
 		: unit.weapons;
-	// The player can only switch abilities on and off.
-	const abilities = takeRules(
-		id,
-		unit.abilities,
-		fresh.abilities,
-		(other, ability) =>
-			other.name === ability.name ? { ...other, active: ability.active } : {},
-	);
+	const abilities = refreshAbilities(id, unit.abilities, fresh.abilities);
 
 	const own = unit.wargear ?? [];
 	const wargear = refreshWargear(id, own, fresh.wargear ?? []);
@@ -158,6 +152,48 @@ function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
 	return isSame
 		? unit
 		: withWargear({ ...unit, parts, models, weapons, abilities }, wargear);
+}
+
+/**
+ * Gives a part the abilities that its datasheet has now, where its abilities were. The catalogue reads more of
+ * them as it gets better, so some can be new and others gone. The player can only switch them on and off, which
+ * an ability keeps if the datasheet still has one of the same name for the same side.
+ */
+function refreshAbilities(
+	partId: string,
+	abilities: BattleAbility[],
+	fresh: BattleAbility[],
+): BattleAbility[] {
+	const unmatched = abilities.filter((ability) => isFrom(partId, ability));
+	const saved = new Map<BattleAbility, BattleAbility>();
+	// A datasheet can have several abilities of the same name, so those in the same place are matched first.
+	for (const isSamePlace of [true, false]) {
+		for (const ability of fresh) {
+			if (saved.has(ability)) continue;
+			const index = unmatched.findIndex(
+				(other) =>
+					other.name === ability.name &&
+					other.side === ability.side &&
+					(!isSamePlace || other.id === ability.id),
+			);
+			const [other] = index === -1 ? [] : unmatched.splice(index, 1);
+			if (other) saved.set(ability, other);
+		}
+	}
+
+	const refreshed = fresh.map((ability) => {
+		const other = saved.get(ability);
+		if (!other) return ability;
+		const kept = { ...ability, active: other.active };
+		return JSON.stringify(kept) === JSON.stringify(other) ? other : kept;
+	});
+	const others = abilities.filter((ability) => !isFrom(partId, ability));
+	const first = abilities.findIndex((ability) => isFrom(partId, ability));
+	const at = first === -1 ? others.length : first;
+	return keepIfSame(
+		[...others.slice(0, at), ...refreshed, ...others.slice(at)],
+		abilities,
+	);
 }
 
 /**

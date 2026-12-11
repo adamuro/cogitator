@@ -1,4 +1,4 @@
-import { describeEffect } from "@/battle/describe";
+import { describeEffects } from "@/battle/describe";
 import type { BattleUnit, BattleWargear } from "@/battle/types";
 import { setWargearCount } from "@/battle/unit";
 import { getMaxWargearCount, getWargearCounts } from "@/battle/wargear";
@@ -35,7 +35,7 @@ export function Wargear({
 							{name}
 							{effects.length > 0 && (
 								<span className="block text-muted-foreground">
-									{[...new Set(effects.map(describeEffect))].join(", ")}
+									{describeEffects(effects)}
 								</span>
 							)}
 						</span>

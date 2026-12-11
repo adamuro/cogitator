@@ -2,6 +2,9 @@ import type { AttackType } from "./types";
 
 export type Reroll = "ones" | "failed" | "nonCritical";
 
+/** The rolls of an attack that a limited re-roll, such as "re-roll one Hit roll", can be used for. */
+export type LimitedRoll = "hit" | "wound" | "damage";
+
 /** Limits an effect to some attacks. Everything that is set has to be true. */
 export interface Condition {
 	attack?: AttackType;
@@ -25,6 +28,12 @@ type EffectValue =
 			type: "rerollHits" | "rerollWounds" | "rerollDamage" | "rerollSaves";
 			value: Reroll;
 	  }
+	/**
+	 * The attacker can re-roll this many rolls of the activation, each one of the listed kinds, as in "re-roll one Hit
+	 * roll" or "re-roll one Hit roll or one Wound roll". It uses them on the weapon that they're worth most to, out of
+	 * the ones that haven't attacked yet: on the first rolls that fail, or on damage rolls below the average.
+	 */
+	| { type: "limitedReroll"; value: number; rolls: LimitedRoll[] }
 	/** Gives the weapon an ability, such as "LETHAL HITS". */
 	| { type: "keyword"; value: string }
 	/** Ignores the modifiers that make it harder to hit. */
