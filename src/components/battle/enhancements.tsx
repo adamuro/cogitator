@@ -3,16 +3,13 @@
 import { Check, Gem, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { describeAbilities } from "@/battle/describe";
-import { isSwitchable } from "@/battle/detachments";
 import {
 	type EnhancementOption,
 	getEnhancementOptions,
-	getEnhancementRules,
 	isChosen,
 	setEnhancement,
 } from "@/battle/enhancements";
 import type { BattleDetachment, BattleUnit } from "@/battle/types";
-import type { Ability } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
 import {
 	Command,
@@ -26,9 +23,6 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import type { AttackType } from "@/simulation/types";
-import { PanelSection } from "./panel-section";
-import { Rules } from "./rules";
 
 interface EnhancementMenuProps {
 	unit: BattleUnit;
@@ -178,39 +172,5 @@ function EnhancementItem({
 			{isSelected && <Check className="mt-0.5" />}
 			{isSelected && <span className="sr-only">(selected)</span>}
 		</CommandItem>
-	);
-}
-
-interface EnhancementRulesProps {
-	unit: BattleUnit;
-	side: Ability["side"];
-	attackType: AttackType;
-	detachments: BattleDetachment[];
-	onChange: (unit: BattleUnit) => void;
-}
-
-/** What the enhancement of the unit does on this side of the fight. */
-export function EnhancementRules({
-	unit,
-	side,
-	attackType,
-	detachments,
-	onChange,
-}: EnhancementRulesProps) {
-	const { enhancement } = unit;
-	const rules = getEnhancementRules(unit, detachments).filter((rule) =>
-		isSwitchable(rule, side, attackType),
-	);
-	if (!enhancement || rules.length === 0) return null;
-
-	return (
-		<PanelSection title={enhancement.upgrade ? "Upgrade" : "Enhancement"}>
-			<Rules
-				unit={unit}
-				rules={rules}
-				attackType={attackType}
-				onChange={(changed) => onChange({ ...unit, enhancement: changed })}
-			/>
-		</PanelSection>
 	);
 }

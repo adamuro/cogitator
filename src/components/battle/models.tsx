@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { BattleModel, BattleUnit } from "@/battle/types";
 import {
 	createModel,
@@ -14,6 +15,7 @@ import { OptionMenu } from "@/components/ui/option-menu";
 import { SortableList } from "@/components/ui/sortable";
 import { Stat } from "@/components/ui/value-input";
 import { formatRoll, parseNumber, parseRoll } from "@/lib/parse";
+import { PanelSection } from "./panel-section";
 import { ProfileRow } from "./profile-row";
 
 interface ModelsProps {
@@ -29,13 +31,13 @@ export function Models({ unit, onChange }: ModelsProps) {
 		onChange({ ...unit, models: replaceItem(unit.models, model) });
 
 	return (
-		<div>
+		<ModelsSection unit={unit}>
 			<SortableList
 				items={present}
 				onSort={(sorted) =>
 					onChange({ ...unit, models: sortModels([...sorted, ...missing]) })
 				}
-				className="-mx-5 divide-y border-y"
+				className="-mx-4 divide-y border-y"
 			>
 				{present.map((model) => (
 					<ProfileRow
@@ -74,9 +76,33 @@ export function Models({ unit, onChange }: ModelsProps) {
 					},
 				]}
 			>
-				<AddButton className="mt-1 -ml-2.5">Add model</AddButton>
+				<AddButton className="mt-2 -mb-2 -ml-2.5">Add model</AddButton>
 			</OptionMenu>
-		</div>
+		</ModelsSection>
+	);
+}
+
+/** The section of a unit's models, which says how many it has while it's closed. */
+function ModelsSection({
+	unit,
+	children,
+}: {
+	unit: BattleUnit;
+	children: ReactNode;
+}) {
+	return (
+		<PanelSection
+			id="models"
+			title="Models"
+			summary={
+				unit.models
+					.filter(({ count }) => count > 0)
+					.map(({ name, count }) => `${count}× ${name}`)
+					.join(", ") || "None"
+			}
+		>
+			{children}
+		</PanelSection>
 	);
 }
 
@@ -134,21 +160,23 @@ export function UnitSize({ unit, onChange }: ModelsProps) {
 	if (isSingleModel) return null;
 
 	return (
-		<ul className="space-y-1.5">
-			{unit.models.map((model) => (
-				<li
-					key={model.id}
-					className="flex items-center justify-between gap-2 text-sm"
-				>
-					{model.name}
-					<CountInput
-						label={model.name}
-						value={model.count}
-						max={getMaxModelCount(model)}
-						onChange={(count) => onChange(setModelCount(unit, model, count))}
-					/>
-				</li>
-			))}
-		</ul>
+		<ModelsSection unit={unit}>
+			<ul className="space-y-1.5">
+				{unit.models.map((model) => (
+					<li
+						key={model.id}
+						className="flex items-center justify-between gap-2 text-sm"
+					>
+						{model.name}
+						<CountInput
+							label={model.name}
+							value={model.count}
+							max={getMaxModelCount(model)}
+							onChange={(count) => onChange(setModelCount(unit, model, count))}
+						/>
+					</li>
+				))}
+			</ul>
+		</ModelsSection>
 	);
 }

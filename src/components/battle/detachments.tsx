@@ -2,11 +2,8 @@
 
 import { Check, Flag } from "lucide-react";
 import { useState } from "react";
-import { getRuleSwitches } from "@/battle/detachments";
 import { getDetachments } from "@/battle/stratagems";
 import type { BattleDetachment, BattleUnit } from "@/battle/types";
-import { replaceItem } from "@/battle/unit";
-import type { Ability } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
 import {
 	Command,
@@ -23,9 +20,6 @@ import {
 } from "@/components/ui/popover";
 import { useDatasheets, useDetachments } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
-import type { AttackType } from "@/simulation/types";
-import { PanelSection } from "./panel-section";
-import { Rules } from "./rules";
 
 interface DetachmentMenuProps {
 	unit: BattleUnit;
@@ -56,7 +50,6 @@ export function DetachmentMenu({
 	};
 
 	return (
-		// A line of its own, like the stratagem's, rather than next to the button that attaches characters.
 		<div className="flex items-center">
 			<Popover open={isOpen} onOpenChange={setIsOpen}>
 				<PopoverTrigger asChild>
@@ -123,41 +116,5 @@ export function DetachmentMenu({
 				</PopoverContent>
 			</Popover>
 		</div>
-	);
-}
-
-interface DetachmentRulesProps {
-	unit: BattleUnit;
-	side: Ability["side"];
-	attackType: AttackType;
-	detachments: BattleDetachment[];
-	onChange: (detachments: BattleDetachment[]) => void;
-}
-
-/**
- * The rules of the army's detachments that change this side of the fight, which work for the unit because of
- * its keywords. Those that depend on what happens in the game start switched off.
- */
-export function DetachmentRules({
-	unit,
-	side,
-	attackType,
-	detachments,
-	onChange,
-}: DetachmentRulesProps) {
-	const rules = getRuleSwitches(unit, detachments, side, attackType);
-	if (rules.length === 0) return null;
-
-	return (
-		<PanelSection title="Detachment rules">
-			<Rules
-				unit={unit}
-				rules={rules}
-				attackType={attackType}
-				onChange={(detachment) =>
-					onChange(replaceItem(detachments, detachment))
-				}
-			/>
-		</PanelSection>
 	);
 }

@@ -10,6 +10,7 @@ import {
 	getMaxWeaponCount,
 	getWeaponCount,
 	getWeaponModifiers,
+	groupByPart,
 	reorderItems,
 	replaceItem,
 	setWeaponCount,
@@ -28,28 +29,84 @@ import {
 } from "@/lib/parse";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
 import { ModifierMenu } from "./modifier-menu";
+import { PanelSection } from "./panel-section";
 import { ProfileRow } from "./profile-row";
 
 interface WeaponsProps {
 	unit: BattleUnit;
-	/** The part of the unit that has the weapons: the unit itself or one of its characters. */
-	partId: string;
-	/** The weapons of the part, of both types. */
-	weapons: BattleWeapon[];
 	type: AttackType;
 	colors: ColorSlots;
 	onChange: (unit: BattleUnit) => void;
 }
 
+/** The weapons that a unit attacks with, under the names of its parts if it has characters. */
+export function Weapons({ unit, type, colors, onChange }: WeaponsProps) {
+	const groups = groupByPart(unit.parts, unit.weapons);
+	const used = groups.flatMap(({ items }) =>
+		items.filter(
+			(weapon) => weapon.type === type && getWeaponCount(unit, weapon) > 0,
+		),
+	);
+
+	return (
+		<PanelSection
+			id="weapons"
+			title="Weapons"
+			summary={
+				used.length > 0 ? (
+					<ul className="space-y-1">
+						{used.map((weapon) => (
+							<li key={weapon.id} className="flex gap-2">
+								<span
+									className="mt-1 size-2.5 shrink-0 rounded-full"
+									style={{ backgroundColor: getColor(colors, weapon.id) }}
+								/>
+								{getWeaponCount(unit, weapon)}× {weapon.name}
+							</li>
+						))}
+					</ul>
+				) : (
+					"None"
+				)
+			}
+		>
+			{groups.map(({ part, items }) => (
+				<div key={part.id} className="not-last:mb-3">
+					{unit.parts.length > 1 && (
+						<h4 className="-mx-4 bg-muted/60 px-4 py-2 text-sm font-medium">
+							{part.name}
+						</h4>
+					)}
+					<PartWeapons
+						unit={unit}
+						partId={part.id}
+						weapons={items}
+						type={type}
+						colors={colors}
+						onChange={onChange}
+					/>
+				</div>
+			))}
+		</PanelSection>
+	);
+}
+
+interface PartWeaponsProps extends WeaponsProps {
+	/** The part of the unit that has the weapons: the unit itself or one of its characters. */
+	partId: string;
+	/** The weapons of the part, of both types. */
+	weapons: BattleWeapon[];
+}
+
 /** The weapons that a part of a unit attacks with, and a menu with the others that it can take. */
-export function Weapons({
+function PartWeapons({
 	unit,
 	partId,
 	weapons: all,
 	type,
 	colors,
 	onChange,
-}: WeaponsProps) {
+}: PartWeaponsProps) {
 	const weapons = all.filter((weapon) => weapon.type === type);
 	const used = weapons.filter((weapon) => getWeaponCount(unit, weapon) > 0);
 	// Weapons that no model has room for aren't offered.
@@ -68,7 +125,7 @@ export function Weapons({
 					onSort={(sorted) =>
 						onChange({ ...unit, weapons: reorderItems(unit.weapons, sorted) })
 					}
-					className="-mx-5 divide-y border-y"
+					className="-mx-4 divide-y border-y"
 				>
 					{used.map((weapon) => (
 						<WeaponRow

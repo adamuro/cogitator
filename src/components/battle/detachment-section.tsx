@@ -1,0 +1,108 @@
+"use client";
+
+import { describeEffect } from "@/battle/describe";
+import { getSideRules, hasNewSwitches } from "@/battle/rules";
+import { getDetachments, isUsed } from "@/battle/stratagems";
+import type {
+	BattleDetachment,
+	BattleStratagem,
+	BattleUnit,
+	Side,
+} from "@/battle/types";
+import { getSubstitute } from "@/battle/unit";
+import { useDatasheets, useDetachments } from "@/hooks/catalogue";
+import type { AttackType } from "@/simulation/types";
+import { DetachmentMenu } from "./detachments";
+import { DiceMenu } from "./dice-menu";
+import { EnhancementMenu } from "./enhancements";
+import { PanelSection, useSections } from "./panel-section";
+import { StratagemMenu } from "./stratagems";
+
+interface DetachmentSectionProps {
+	side: Side;
+	unit: BattleUnit;
+	attackType: AttackType;
+	/** The stratagem that the unit is targeted with. */
+	stratagem: BattleStratagem | null;
+	/** Those that the army of the unit is organised in. */
+	detachments: BattleDetachment[];
+	onChange: (unit: BattleUnit) => void;
+	onChangeStratagem: (stratagem: BattleStratagem | null) => void;
+	onChangeDetachments: (detachments: BattleDetachment[]) => void;
+}
+
+/** What the army chooses for the unit: its detachments, and an enhancement, a stratagem and dice. */
+export function DetachmentSection({
+	side,
+	unit,
+	attackType,
+	stratagem,
+	detachments,
+	onChange,
+	onChangeStratagem,
+	onChangeDetachments,
+}: DetachmentSectionProps) {
+	const sections = useSections();
+	const usable = getDetachments(unit, useDatasheets(), useDetachments());
+	if (usable.length === 0) return null;
+
+	const abilitySide = side === "attacker" ? "attack" : "defence";
+	const substitute = getSubstitute(unit, abilitySide);
+	const active = [
+		...detachments.map(({ name }) => name),
+		unit.enhancement?.name,
+		isUsed(stratagem, side, attackType) ? stratagem.name : undefined,
+		substitute && describeEffect(substitute),
+	].filter((name) => name !== undefined);
+	/** Some rules only work once the player switches them on, so they're shown as soon as the unit has them. */
+	const showNewRules = (
+		changed: BattleUnit,
+		changedDetachments: BattleDetachment[],
+	) => {
+		const before = getSideRules(unit, detachments, abilitySide, attackType);
+		const after = getSideRules(
+			changed,
+			changedDetachments,
+			abilitySide,
+			attackType,
+		);
+		if (hasNewSwitches(before, after)) sections.setOpen("rules", true);
+	};
+
+	return (
+		<PanelSection id="detachment" title="Detachment" active={active}>
+			<div className="-my-1 space-y-1">
+				<DetachmentMenu
+					unit={unit}
+					chosen={detachments}
+					onChange={(chosen) => {
+						onChangeDetachments(chosen);
+						showNewRules(unit, chosen);
+					}}
+				/>
+				<EnhancementMenu
+					unit={unit}
+					detachments={detachments}
+					onChange={(changed) => {
+						onChange(changed);
+						showNewRules(changed, detachments);
+					}}
+				/>
+				<StratagemMenu
+					side={side}
+					unit={unit}
+					attackType={attackType}
+					used={stratagem}
+					chosen={detachments}
+					onChange={onChangeStratagem}
+				/>
+				<DiceMenu
+					side={side}
+					unit={unit}
+					attackType={attackType}
+					onChange={onChange}
+				/>
+			</div>
+		</PanelSection>
+	);
+}

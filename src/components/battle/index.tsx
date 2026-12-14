@@ -19,6 +19,7 @@ import { assignColors, type ColorSlots } from "@/battle/colors";
 import { NO_DETACHMENTS } from "@/battle/detachments";
 import { fitBattle } from "@/battle/refresh";
 import { findSavedFight, type SavedFight } from "@/battle/saved";
+import { FIRST_SECTIONS, type Sections } from "@/battle/sections";
 import { describeFight, openFight, rebuildFight } from "@/battle/share";
 import {
 	getAttackingWeapons,
@@ -60,12 +61,14 @@ import { Defender } from "./defender";
 import { Fold } from "./fold";
 import { FoldedPanel } from "./folded-panel";
 import { MobileMenu } from "./mobile-menu";
+import { PanelSections } from "./panel-section";
 import { SavedFightsMenu } from "./saved-fights";
 import { ShareButton } from "./share-button";
 import { UnitBrowser } from "./unit-browser";
 import { UnitHeader, UnitSetup } from "./unit-header";
 
 const FOLDED_KEY = `${STORAGE_PREFIX}folded`;
+const SECTIONS_KEY = `${STORAGE_PREFIX}sections`;
 
 const EMPTY_BATTLE: Battle = {
 	attacker: null,
@@ -95,7 +98,8 @@ const SIDEBAR_WIDTH = "clamp(20rem,22vw,28rem)";
 const FOLDED_WIDTH = "3.5rem";
 
 const COLUMN = "wide:sticky wide:top-14 wide:h-[calc(100dvh-3.5rem)]";
-const PANEL = `${COLUMN} p-5 wide:overflow-y-auto`;
+/** Keeps room for the scrollbar, so that nothing moves sideways when a section opens. */
+const PANEL = `${COLUMN} p-5 wide:overflow-y-auto wide:[scrollbar-gutter:stable]`;
 /** Smaller screens keep the line at the top of a folded panel, in the same place. */
 const FOLDED_PANEL = `${COLUMN} max-lg:p-5`;
 
@@ -154,13 +158,25 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	);
 	const { fights: savedFights } = useSavedFights();
 	const savedFight = findSavedFight(savedFights, description);
+	const [storedSections, setSections] = useStoredState(
+		SECTIONS_KEY,
+		FIRST_SECTIONS,
+	);
+	const sections = storedSections ?? FIRST_SECTIONS;
+	const changeSections = (side: Side, changed: Sections) =>
+		setSections({ ...sections, [side]: changed });
+	/** Shows another fight than the one that the player was changing. */
+	const showFight = (opened: Battle) => {
+		setBattle(opened);
+		setSections(FIRST_SECTIONS);
+	};
 	// Once the fight that the player left the app with has been read, so that it doesn't replace the shared one.
 	const [sharing, setSharing] = useSharedFight(
 		shared,
 		stored &&
 			((opened: Battle) => {
 				setAside(openLink(stored, opened));
-				setBattle(opened);
+				showFight(opened);
 			}),
 		datasheets,
 		stratagems,
@@ -178,13 +194,13 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			return false;
 		}
 		setAside(openSaved(stored, aside));
-		setBattle(opened);
+		showFight(opened);
 		return true;
 	};
 	const goBackToAside = () => {
 		const swapped = stored && goBack(stored, aside);
 		if (!swapped) return;
-		setBattle(swapped[0]);
+		showFight(swapped[0]);
 		setAside(swapped[1]);
 	};
 	const isOpening = sharing === "opening";
@@ -202,7 +218,10 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 
 	const change = (changes: Partial<Battle>) =>
 		setBattle({ ...battle, ...changes });
-	/** A new unit starts without a stratagem, but one that a character joins is still the same unit. */
+	/**
+	 * A new unit starts without a stratagem, and with the same sections open as every unit, but one that a character
+	 * joins is still the same unit.
+	 */
 	const changeUnit = (
 		side: Side,
 		unit: BattleUnit,
@@ -215,6 +234,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			...(isNew && { stratagems: { ...battle.stratagems, [side]: null } }),
 			...changes,
 		});
+		if (isNew) changeSections(side, {});
 	};
 	const changeAttacker = (unit: BattleUnit) => {
 		const isSameUnit = unit.parts[0]?.id === attacker?.parts[0]?.id;
@@ -407,20 +427,15 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									isFolded={folded.attacker}
 									isAnimated={isFoldAnimated}
 								>
-									<div className="space-y-6 pt-2">
+									<PanelSections
+										unit={attacker}
+										sections={sections.attacker}
+										onChange={(changed) => changeSections("attacker", changed)}
+									>
 										<UnitSetup
 											side="attacker"
 											unit={attacker}
-											attackType={attackType}
-											stratagem={battle.stratagems.attacker}
-											detachments={battle.detachments.attacker}
 											onChange={changeAttacker}
-											onChangeStratagem={(used) =>
-												changeStratagem("attacker", used)
-											}
-											onChangeDetachments={(chosen) =>
-												changeDetachments("attacker", chosen)
-											}
 										/>
 										<Attacker
 											unit={attacker}
@@ -434,11 +449,14 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 											onChangeSituation={(changed) =>
 												change({ situation: changed })
 											}
+											onChangeStratagem={(used) =>
+												changeStratagem("attacker", used)
+											}
 											onChangeDetachments={(chosen) =>
 												changeDetachments("attacker", chosen)
 											}
 										/>
-									</div>
+									</PanelSections>
 								</Fold>
 							</div>
 						</section>
@@ -471,14 +489,26 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									isFolded={folded.defender}
 									isAnimated={isFoldAnimated}
 								>
-									<div className="space-y-6 pt-2">
+									<PanelSections
+										unit={defender}
+										sections={sections.defender}
+										onChange={(changed) => changeSections("defender", changed)}
+									>
 										<UnitSetup
 											side="defender"
 											unit={defender}
+											onChange={changeDefender}
+										/>
+										<Defender
+											unit={defender}
 											attackType={attackType}
+											situation={situation}
 											stratagem={battle.stratagems.defender}
 											detachments={battle.detachments.defender}
 											onChange={changeDefender}
+											onChangeSituation={(changed) =>
+												change({ situation: changed })
+											}
 											onChangeStratagem={(used) =>
 												changeStratagem("defender", used)
 											}
@@ -486,20 +516,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 												changeDetachments("defender", chosen)
 											}
 										/>
-										<Defender
-											unit={defender}
-											attackType={attackType}
-											situation={situation}
-											detachments={battle.detachments.defender}
-											onChange={changeDefender}
-											onChangeSituation={(changed) =>
-												change({ situation: changed })
-											}
-											onChangeDetachments={(chosen) =>
-												changeDetachments("defender", chosen)
-											}
-										/>
-									</div>
+									</PanelSections>
 								</Fold>
 							</div>
 						</section>

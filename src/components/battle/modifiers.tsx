@@ -16,6 +16,7 @@ import { Toggle } from "@/components/ui/toggle";
 import { useDatasheets } from "@/hooks/catalogue";
 import { type Effect, isSubstitute } from "@/simulation/effects";
 import { ModifierMenu } from "./modifier-menu";
+import { PanelSection } from "./panel-section";
 
 interface ModifiersProps {
 	unit: BattleUnit;
@@ -40,27 +41,33 @@ export function Modifiers({ unit, side, onChange }: ModifiersProps) {
 		onChange(toggleModifier(unit, side, effect));
 
 	return (
-		<div className="flex flex-wrap gap-1.5">
-			{[
-				...common,
-				...active.filter((effect) => !hasEffect(common, effect)),
-			].map((effect) => (
-				<Toggle
-					key={describeEffect(effect)}
-					pressed={hasEffect(active, effect)}
-					onClick={() => toggle(effect)}
+		<PanelSection
+			id="modifiers"
+			title="General modifiers"
+			active={active.map(describeEffect)}
+		>
+			<div className="flex flex-wrap gap-1.5">
+				{[
+					...common,
+					...active.filter((effect) => !hasEffect(common, effect)),
+				].map((effect) => (
+					<Toggle
+						key={describeEffect(effect)}
+						pressed={hasEffect(active, effect)}
+						onClick={() => toggle(effect)}
+					>
+						{describeEffect(effect)}
+					</Toggle>
+				))}
+				<ModifierMenu
+					groups={groups}
+					active={active}
+					onToggle={toggle}
+					withAbilities={side === "attack"}
 				>
-					{describeEffect(effect)}
-				</Toggle>
-			))}
-			<ModifierMenu
-				groups={groups}
-				active={active}
-				onToggle={toggle}
-				withAbilities={side === "attack"}
-			>
-				<AddButton>More</AddButton>
-			</ModifierMenu>
-		</div>
+					<AddButton>More</AddButton>
+				</ModifierMenu>
+			</div>
+		</PanelSection>
 	);
 }

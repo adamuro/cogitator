@@ -1,32 +1,47 @@
 import { describeEffects } from "@/battle/describe";
-import type { BattleUnit, BattleWargear } from "@/battle/types";
+import type { BattleAbility, BattleUnit } from "@/battle/types";
 import { setWargearCount } from "@/battle/unit";
-import { getMaxWargearCount, getWargearCounts } from "@/battle/wargear";
+import {
+	getMaxWargearCount,
+	getWargearChoices,
+	getWargearCounts,
+	getWargearName,
+} from "@/battle/wargear";
 import { CountInput } from "@/components/ui/count-input";
+import type { AttackType } from "@/simulation/types";
+import { PanelSection } from "./panel-section";
 
 interface WargearProps {
 	unit: BattleUnit;
-	wargear: BattleWargear[];
-	/** Says whose each wargear is, if that isn't clear from where it's shown. */
-	getName?: (wargear: BattleWargear) => string;
+	side: BattleAbility["side"];
+	attackType: AttackType;
 	onChange: (unit: BattleUnit) => void;
 }
 
 /** Wargear such as drones, with how much of each the models carry. */
-export function Wargear({
-	unit,
-	wargear,
-	getName = ({ name }) => name,
-	onChange,
-}: WargearProps) {
+export function Wargear({ unit, side, attackType, onChange }: WargearProps) {
+	const wargear = getWargearChoices(unit, side, attackType);
+	if (wargear.length === 0) return null;
+
 	const counts = getWargearCounts(unit);
+	const items = wargear.map((item) => ({
+		item,
+		name: getWargearName(unit, item),
+		count: counts.get(item.id) ?? 0,
+		effects: item.abilities.flatMap(({ effects }) => effects),
+	}));
 
 	return (
-		<ul className="space-y-2">
-			{wargear.map((item) => {
-				const name = getName(item);
-				const effects = item.abilities.flatMap(({ effects }) => effects);
-				return (
+		<PanelSection
+			id="wargear"
+			title="Wargear"
+			summary={items
+				.filter(({ count }) => count > 0)
+				.map(({ name, count }) => `${count}× ${name}`)
+				.join(", ")}
+		>
+			<ul className="space-y-2">
+				{items.map(({ item, name, count, effects }) => (
 					<li
 						key={item.id}
 						className="flex items-start justify-between gap-3 text-sm leading-snug"
@@ -41,13 +56,15 @@ export function Wargear({
 						</span>
 						<CountInput
 							label={name}
-							value={counts.get(item.id) ?? 0}
+							value={count}
 							max={getMaxWargearCount(unit, item)}
-							onChange={(count) => onChange(setWargearCount(unit, item, count))}
+							onChange={(changed) =>
+								onChange(setWargearCount(unit, item, changed))
+							}
 						/>
 					</li>
-				);
-			})}
-		</ul>
+				))}
+			</ul>
+		</PanelSection>
 	);
 }

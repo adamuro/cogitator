@@ -1,14 +1,102 @@
-import { describeEffects } from "@/battle/describe";
+import type { ReactNode } from "react";
+import { setArmyRule } from "@/battle/army-rules";
 import {
 	groupAlternatives,
 	type Switchable,
 	switchRule,
 	type UnitRule,
 } from "@/battle/detachments";
-import type { BattleUnit } from "@/battle/types";
+import { describeRule, getSideRules, listActiveRules } from "@/battle/rules";
+import type { BattleDetachment, BattleUnit } from "@/battle/types";
+import { replaceItem } from "@/battle/unit";
+import type { Ability } from "@/catalogue/types";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
 import type { AttackType } from "@/simulation/types";
+import { PanelSection } from "./panel-section";
+
+interface ArmyRulesProps {
+	unit: BattleUnit;
+	side: Ability["side"];
+	attackType: AttackType;
+	detachments: BattleDetachment[];
+	onChange: (unit: BattleUnit) => void;
+	onChangeDetachments: (detachments: BattleDetachment[]) => void;
+}
+
+/**
+ * The rules that the unit has from its army, such as orders or Dark Pacts, from its enhancement and from the
+ * detachments of its army, as far as they change this side of the fight. Those that depend on what happens in the game
+ * start switched off.
+ */
+export function ArmyRules({
+	unit,
+	side,
+	attackType,
+	detachments,
+	onChange,
+	onChangeDetachments,
+}: ArmyRulesProps) {
+	const rules = getSideRules(unit, detachments, side, attackType);
+	if (!Object.values(rules).some(({ length }) => length > 0)) return null;
+
+	const shared = { unit, attackType };
+	return (
+		<PanelSection
+			id="rules"
+			title="Army rules"
+			active={listActiveRules(rules, attackType)}
+		>
+			<div className="space-y-4">
+				{rules.army.length > 0 && (
+					<Rules
+						{...shared}
+						rules={rules.army}
+						onChange={(rule) => onChange(setArmyRule(unit, rule))}
+					/>
+				)}
+				{rules.enhancement.length > 0 && (
+					<RuleGroup
+						title={unit.enhancement?.upgrade ? "Upgrade" : "Enhancement"}
+					>
+						<Rules
+							{...shared}
+							rules={rules.enhancement}
+							onChange={(enhancement) => onChange({ ...unit, enhancement })}
+						/>
+					</RuleGroup>
+				)}
+				{rules.detachments.length > 0 && (
+					<RuleGroup title="Detachment">
+						<Rules
+							{...shared}
+							rules={rules.detachments}
+							onChange={(detachment) =>
+								onChangeDetachments(replaceItem(detachments, detachment))
+							}
+						/>
+					</RuleGroup>
+				)}
+			</div>
+		</PanelSection>
+	);
+}
+
+/** Says where rules come from that aren't the army's own. */
+function RuleGroup({
+	title,
+	children,
+}: {
+	title: string;
+	children: ReactNode;
+}) {
+	return (
+		<div className="space-y-2">
+			<h4 className="text-sm text-muted-foreground">{title}</h4>
+			{children}
+		</div>
+	);
+}
 
 interface RulesProps<Source extends Switchable> {
 	unit: BattleUnit;
@@ -19,20 +107,13 @@ interface RulesProps<Source extends Switchable> {
 	onChange: (source: Source) => void;
 }
 
-/** The rules of an army, its detachments or enhancements, each with a switch, or with a chip for each alternative. */
-export function Rules<Source extends Switchable>({
+/** Rules, each with a switch, or with a chip for each alternative. */
+function Rules<Source extends Switchable>({
 	unit,
 	rules,
 	attackType,
 	onChange,
 }: RulesProps<Source>) {
-	// What a rule does for the other type of attack would only be in the way.
-	const describe = ({ ability }: UnitRule<Source>) =>
-		describeEffects(
-			ability.effects.filter(
-				({ when }) => !when?.attack || when.attack === attackType,
-			),
-		);
 	const toggle = ({ source, index, active }: UnitRule<Source>) =>
 		onChange(switchRule(source, index, !active));
 
@@ -53,7 +134,7 @@ export function Rules<Source extends Switchable>({
 						>
 							{rule.ability.name}
 							<span className="block text-muted-foreground">
-								{describe(rule)}
+								{describeRule(rule.ability, attackType)}
 								{holders}
 							</span>
 						</Switch>
@@ -78,7 +159,7 @@ export function Rules<Source extends Switchable>({
 									pressed={alternative.active}
 									onClick={() => toggle(alternative)}
 								>
-									{describe(alternative)}
+									{describeRule(alternative.ability, attackType)}
 									{!isShared && nameHolders(unit, alternative)}
 								</Toggle>
 							))}

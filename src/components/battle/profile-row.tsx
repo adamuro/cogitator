@@ -42,10 +42,10 @@ export function ProfileRow({
 			id={id}
 			name={name}
 			hint={orderHint}
-			className="space-y-2 px-5 py-3"
+			className="space-y-2 px-4 py-3"
 		>
 			<div className="flex items-center justify-between gap-2">
-				<h3 className="flex min-w-0 items-center gap-2 leading-tight font-medium">
+				<h4 className="flex min-w-0 items-center gap-2 leading-tight font-medium">
 					{color && (
 						<span
 							className="size-2.5 shrink-0 rounded-full"
@@ -57,7 +57,7 @@ export function ProfileRow({
 					) : (
 						name
 					)}
-				</h3>
+				</h4>
 				<CountInput
 					label={name}
 					value={count}

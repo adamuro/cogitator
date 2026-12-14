@@ -13,13 +13,7 @@ import {
 import { formatKeyword } from "@/battle/describe";
 import { UNIT_KEYWORDS } from "@/battle/modifiers";
 import { getPoints } from "@/battle/points";
-import type {
-	BattleDetachment,
-	BattlePart,
-	BattleStratagem,
-	BattleUnit,
-	Side,
-} from "@/battle/types";
+import type { BattlePart, BattleUnit, Side } from "@/battle/types";
 import { attachUnit, detachUnit, getUnitName, joinUnit } from "@/battle/unit";
 import { AddButton } from "@/components/ui/add-button";
 import { Button } from "@/components/ui/button";
@@ -27,12 +21,7 @@ import { OptionMenu } from "@/components/ui/option-menu";
 import { NameInput } from "@/components/ui/value-input";
 import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
-import type { AttackType } from "@/simulation/types";
-import { DetachmentMenu } from "./detachments";
-import { DiceMenu } from "./dice-menu";
-import { EnhancementMenu } from "./enhancements";
 import { FullProfileButton } from "./full-profile";
-import { StratagemMenu } from "./stratagems";
 import { UnitPicker } from "./unit-picker";
 
 interface UnitHeaderProps {
@@ -110,27 +99,11 @@ export function UnitHeader({
 interface UnitSetupProps {
 	side: Side;
 	unit: BattleUnit;
-	attackType: AttackType;
-	/** The stratagem that the unit is targeted with. */
-	stratagem: BattleStratagem | null;
-	/** Those that the army of the unit is organised in. */
-	detachments: BattleDetachment[];
 	onChange: (unit: BattleUnit) => void;
-	onChangeStratagem: (stratagem: BattleStratagem | null) => void;
-	onChangeDetachments: (detachments: BattleDetachment[]) => void;
 }
 
-/** Which unit was chosen, with its characters, its army's detachments, its enhancement, stratagem and dice. */
-export function UnitSetup({
-	side,
-	unit,
-	attackType,
-	stratagem,
-	detachments,
-	onChange,
-	onChangeStratagem,
-	onChangeDetachments,
-}: UnitSetupProps) {
+/** Which unit was chosen, with its characters. */
+export function UnitSetup({ side, unit, onChange }: UnitSetupProps) {
 	const [main, ...attached] = unit.parts;
 	if (!main) return null;
 
@@ -140,7 +113,7 @@ export function UnitSetup({
 	return (
 		<div className="space-y-2">
 			{main.custom && (
-				<div className="font-medium">
+				<div className="px-4 font-medium">
 					<NameInput
 						label="Name of the unit"
 						value={main.name}
@@ -156,7 +129,7 @@ export function UnitSetup({
 				>
 					<button
 						type="button"
-						className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+						className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg bg-muted px-4 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 					>
 						{main.custom ? "Choose another unit" : main.name}
 						<ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
@@ -166,7 +139,7 @@ export function UnitSetup({
 			</div>
 			{attached.map((part) => (
 				<div key={part.id} className="flex gap-2">
-					<div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-muted py-1 pr-1 pl-3 leading-tight font-medium">
+					<div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-muted py-1 pr-1 pl-4 leading-tight font-medium">
 						<span className="min-w-0 flex-1">{part.name}</span>
 						<Button
 							variant="ghost"
@@ -188,30 +161,6 @@ export function UnitSetup({
 			) : (
 				<AttachMenu unit={unit} onChange={onChange} />
 			)}
-			<DetachmentMenu
-				unit={unit}
-				chosen={detachments}
-				onChange={onChangeDetachments}
-			/>
-			<EnhancementMenu
-				unit={unit}
-				detachments={detachments}
-				onChange={onChange}
-			/>
-			<StratagemMenu
-				side={side}
-				unit={unit}
-				attackType={attackType}
-				used={stratagem}
-				chosen={detachments}
-				onChange={onChangeStratagem}
-			/>
-			<DiceMenu
-				side={side}
-				unit={unit}
-				attackType={attackType}
-				onChange={onChange}
-			/>
 		</div>
 	);
 }
@@ -261,7 +210,7 @@ function KeywordMenu({ keywords, onChange }: KeywordMenuProps) {
 				return keyword && !known.includes(keyword) ? getOption(keyword) : null;
 			}}
 		>
-			<Button variant="ghost" size="sm" className="-ml-2.5">
+			<Button variant="ghost" size="sm" className="ml-1.5">
 				<Tag />
 				{keywords.map(formatKeyword).join(", ") || "Keywords"}
 			</Button>
@@ -308,7 +257,7 @@ function AttachMenu({ unit, onChange }: AttachMenuProps) {
 				},
 			]}
 		>
-			<AddButton className="-ml-2.5">
+			<AddButton className="ml-1.5">
 				{leaders.length > 0 ? "Attach a character" : "Join a unit"}
 			</AddButton>
 		</OptionMenu>
