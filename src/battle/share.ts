@@ -1,5 +1,6 @@
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { diff, type Json, patch } from "@/lib/patch";
+import { getEnhancementOptions, setEnhancement } from "./enhancements";
 import { NO_SITUATION } from "./simulation";
 import type {
 	Battle,
@@ -10,8 +11,8 @@ import type {
 import { attachUnit } from "./unit";
 
 /**
- * A fight as a link carries it: the datasheets, stratagems and detachments that it uses, and what the player
- * changed about them. The rest comes from the catalogue, so that the link stays short.
+ * A fight as a link carries it: the datasheets, stratagems, detachments and enhancements that it uses, and what the
+ * player changed about them. The rest comes from the catalogue, so that the link stays short.
  */
 export interface SharedFight {
 	/** The version of this format. */
@@ -22,7 +23,9 @@ export interface SharedFight {
 	g: [string | null, string | null];
 	/** The detachments of each side's army, if either has any. */
 	d?: [string[], string[]];
-	/** What's different from the fight that the datasheets, stratagems and detachments make on their own. */
+	/** The enhancement of each side's unit, if either has one. */
+	e?: [string | null, string | null];
+	/** What's different from the fight that all of these make on their own. */
 	x?: Json;
 }
 
@@ -70,6 +73,10 @@ export function describeFight(
 		getDetachmentIds(organised.attacker),
 		getDetachmentIds(organised.defender),
 	];
+	const enhancementIds: [string | null, string | null] = [
+		battle.attacker?.enhancement?.id ?? null,
+		battle.defender?.enhancement?.id ?? null,
+	];
 	const shared: SharedFight = {
 		v: 1,
 		u: [getIds(battle.attacker), getIds(battle.defender)],
@@ -77,8 +84,9 @@ export function describeFight(
 			battle.stratagems.attacker?.id ?? null,
 			battle.stratagems.defender?.id ?? null,
 		],
-		// Left out without any, so that fights from before detachments are described the same.
+		// Left out without any, so that fights from before they could have them are described the same.
 		...(detachmentIds.some((ids) => ids.length > 0) && { d: detachmentIds }),
+		...(enhancementIds.some((id) => id !== null) && { e: enhancementIds }),
 	};
 	const base = createFight(shared, datasheets, stratagems, detachments);
 	const changes = diff(toJson(base), toJson(battle));
@@ -107,18 +115,23 @@ const NO_UNIT: BattleUnit = {
 	abilities: [],
 };
 
-/** The fight that the datasheets, stratagems and detachments of a link make, before the player changed anything. */
+/** The fight that the ids in a link make, before the player changed anything. */
 function createFight(
 	{
 		u: [attacker, defender],
 		g: [attackerStratagem, defenderStratagem],
 		d: [attackerDetachments, defenderDetachments] = [[], []],
+		e: [attackerEnhancement, defenderEnhancement] = [null, null],
 	}: SharedFight,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
 	detachments: ReadonlyMap<string, Detachment>,
 ): Battle {
-	const createUnit = (ids: string[] | null) => {
+	const createUnit = (
+		ids: string[] | null,
+		organised: BattleDetachment[],
+		enhancementId: string | null,
+	) => {
 		if (!ids) return null;
 		const units = ids.map((id) => {
 			const datasheet = datasheets.get(id);
@@ -126,7 +139,15 @@ function createFight(
 			return datasheet;
 		});
 		// Units are usually chosen from the army of their datasheet, rather than as allies.
-		return units.reduce(attachUnit, { ...NO_UNIT, army: units[0]?.faction });
+		const unit = units.reduce(attachUnit, {
+			...NO_UNIT,
+			army: units[0]?.faction,
+		});
+		// If several of its characters can have the enhancement, it's the first one's unless the player changed that.
+		const option = getEnhancementOptions(unit, organised).find(
+			({ enhancement }) => enhancement.id === enhancementId,
+		);
+		return option ? setEnhancement(unit, option) : unit;
 	};
 	const getStratagem = (id: string | null): BattleStratagem | null => {
 		const stratagem = id ? stratagems.get(id) : undefined;
@@ -134,19 +155,20 @@ function createFight(
 	};
 	const getDetachments = (ids: string[]): BattleDetachment[] =>
 		ids.flatMap((id) => detachments.get(id) ?? []);
+	const organised = {
+		attacker: getDetachments(attackerDetachments),
+		defender: getDetachments(defenderDetachments),
+	};
 	return {
-		attacker: createUnit(attacker),
-		defender: createUnit(defender),
+		attacker: createUnit(attacker, organised.attacker, attackerEnhancement),
+		defender: createUnit(defender, organised.defender, defenderEnhancement),
 		attackType: "ranged",
 		situation: NO_SITUATION,
 		stratagems: {
 			attacker: getStratagem(attackerStratagem),
 			defender: getStratagem(defenderStratagem),
 		},
-		detachments: {
-			attacker: getDetachments(attackerDetachments),
-			defender: getDetachments(defenderDetachments),
-		},
+		detachments: organised,
 	};
 }
 
@@ -161,8 +183,8 @@ export function isSharedFight(value: unknown): value is SharedFight {
 		Array.isArray(pair) &&
 		pair.length === 2 &&
 		pair.every((item) => item === null || isValue(item));
-	const isIds = (ids: unknown) =>
-		Array.isArray(ids) && ids.every((id) => typeof id === "string");
+	const isId = (id: unknown) => typeof id === "string";
+	const isIds = (ids: unknown) => Array.isArray(ids) && ids.every(isId);
 	return (
 		typeof value === "object" &&
 		value !== null &&
@@ -171,10 +193,11 @@ export function isSharedFight(value: unknown): value is SharedFight {
 		"u" in value &&
 		isPair(value.u, isIds) &&
 		"g" in value &&
-		isPair(value.g, (id) => typeof id === "string") &&
+		isPair(value.g, isId) &&
 		(!("d" in value) ||
 			(isPair(value.d, isIds) &&
-				(value.d as unknown[]).every((ids) => ids !== null)))
+				(value.d as unknown[]).every((ids) => ids !== null))) &&
+		(!("e" in value) || isPair(value.e, isId))
 	);
 }
 

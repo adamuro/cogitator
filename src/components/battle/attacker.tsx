@@ -1,7 +1,10 @@
 import type { ColorSlots } from "@/battle/colors";
 import { ATTACK_TYPES } from "@/battle/describe";
-import { addDetachments } from "@/battle/detachments";
-import { getAttackingWeapons, getRelevantSituation } from "@/battle/simulation";
+import {
+	addArmyRules,
+	getAttackingWeapons,
+	getRelevantSituation,
+} from "@/battle/simulation";
 import { addStratagem } from "@/battle/stratagems";
 import type {
 	BattleAbility,
@@ -18,6 +21,7 @@ import { Choice } from "@/components/ui/toggle";
 import type { AttackType, Situation } from "@/simulation/types";
 import { Abilities } from "./abilities";
 import { DetachmentRules } from "./detachments";
+import { EnhancementRules } from "./enhancements";
 import { UnitSize } from "./models";
 import { Modifiers } from "./modifiers";
 import { PanelSection } from "./panel-section";
@@ -52,10 +56,10 @@ export function Attacker({
 	onChangeSituation,
 	onChangeDetachments,
 }: AttackerProps) {
-	// Stratagems and the rules of detachments can depend on the situation too, such as being within half range.
+	// Stratagems, detachments and enhancements can depend on the situation too, such as being within half range.
 	const weapons = getAttackingWeapons(
 		addStratagem(
-			addDetachments(unit, detachments),
+			addArmyRules(unit, detachments),
 			stratagem,
 			"attacker",
 			attackType,
@@ -101,6 +105,13 @@ export function Attacker({
 				/>
 				{isLed ? <div className="space-y-6">{parts}</div> : parts}
 			</div>
+			<EnhancementRules
+				unit={unit}
+				side="attack"
+				attackType={attackType}
+				detachments={detachments}
+				onChange={onChange}
+			/>
 			<DetachmentRules
 				unit={unit}
 				side="attack"

@@ -15,10 +15,12 @@ import type {
 } from "@/simulation/types";
 import { getModelId } from "./amounts";
 import { addDetachments, NO_DETACHMENTS } from "./detachments";
+import { addEnhancement } from "./enhancements";
 import { addStratagem } from "./stratagems";
 import type {
 	Battle,
 	BattleAbility,
+	BattleDetachment,
 	BattleModel,
 	BattleUnit,
 	BattleWargear,
@@ -79,7 +81,7 @@ export function getFight({
 
 	const weapons = getAttackingWeapons(
 		addStratagem(
-			addDetachments(attacker, detachments.attacker),
+			addArmyRules(attacker, detachments.attacker),
 			stratagems.attacker,
 			"attacker",
 			attackType,
@@ -88,7 +90,7 @@ export function getFight({
 	);
 	const target = getTarget(
 		addStratagem(
-			addDetachments(defender, detachments.defender),
+			addArmyRules(defender, detachments.defender),
 			stratagems.defender,
 			"defender",
 			attackType,
@@ -505,4 +507,12 @@ export function getHazardDamage(
 		keywords.some((keyword) => ["MONSTER", "VEHICLE"].includes(keyword)),
 	);
 	return count * HAZARD_CHANCE * (isBig ? 3 : 1);
+}
+
+/** Adds what the detachments of a unit's army do for it, and its enhancement. */
+export function addArmyRules(
+	unit: BattleUnit,
+	detachments: BattleDetachment[],
+): BattleUnit {
+	return addEnhancement(addDetachments(unit, detachments), detachments);
 }

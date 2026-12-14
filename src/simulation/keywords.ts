@@ -88,6 +88,12 @@ export function hasAbility(
 	);
 }
 
+/** Whether a weapon has one of the abilities in "MELTA/TORRENT" of its own, whatever their values. */
+export function isOfKind({ profile }: AttackingWeapon, kinds: string): boolean {
+	const own = profile.keywords.map((text) => parseKeyword(text)?.name);
+	return kinds.split("/").some((kind) => own.some((name) => name === kind));
+}
+
 /** Whether an ability changes the result of an attack. */
 export function isSimulated(keyword: Keyword | null): boolean {
 	return SIMULATED_KEYWORDS.some((name) => name === keyword?.name);

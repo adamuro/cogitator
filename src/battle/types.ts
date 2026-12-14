@@ -1,6 +1,7 @@
 import type {
 	Ability,
 	Detachment,
+	Enhancement,
 	ModelProfile,
 	Stratagem,
 	Unit,
@@ -62,6 +63,19 @@ export interface BattlePart {
 }
 
 /**
+ * An enhancement that a unit has, which is one of its characters', or an upgrade for the whole unit. A unit can only
+ * have one, the characters attached to it included.
+ */
+export interface BattleEnhancement extends Enhancement {
+	/** The id of the detachment that it comes from. */
+	detachment: string;
+	/** The id of the part that has it. */
+	bearer: string;
+	/** The rules that the player switched on or off, by their index, where that isn't how they start. */
+	switched?: Record<number, boolean>;
+}
+
+/**
  * A unit that's set up for a fight, together with the characters attached to it. It has its own copy
  * of all the data, so everything about it can be changed.
  */
@@ -77,6 +91,7 @@ export interface BattleUnit {
 	abilities: BattleAbility[];
 	/** Left out if the models can't take any. */
 	wargear?: BattleWargear[];
+	enhancement?: BattleEnhancement;
 }
 
 /** A stratagem that's used in the fight. */

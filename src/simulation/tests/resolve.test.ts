@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import { parseDice } from "../dice";
-import type { Effect } from "../effects";
+import type { Effect, Reroll } from "../effects";
 import {
 	getChances,
 	getDamageChances,
@@ -116,7 +116,7 @@ describe("hit roll", () => {
 });
 
 describe("re-rolls", () => {
-	function getChance(value: "ones" | "failed" | "nonCritical") {
+	function getChance(value: Reroll) {
 		const { hit } = resolve({
 			skill: 4,
 			effects: [{ type: "rerollHits", value }],
@@ -126,8 +126,18 @@ describe("re-rolls", () => {
 
 	it("improve the chance to succeed", () => {
 		expect(getChance("ones")?.success).toBeCloseTo(1 / 2 + (1 / 6) * (1 / 2));
+		expect(getChance("onesAndTwos")?.success).toBeCloseTo(
+			1 / 2 + (2 / 6) * (1 / 2),
+		);
 		expect(getChance("failed")?.success).toBeCloseTo(3 / 4);
 		expect(getChance("nonCritical")?.critical).toBeCloseTo(11 / 36);
+	});
+
+	it("of rolls of 1 and 2 leave a 2 that succeeds", () => {
+		const effects: Effect[] = [{ type: "rerollHits", value: "onesAndTwos" }];
+
+		expect(resolve({ skill: 2, effects }).hit?.rerollUpTo).toBe(1);
+		expect(resolve({ skill: 4, effects }).hit?.rerollUpTo).toBe(2);
 	});
 
 	it("only happen for damage below the average", () => {
@@ -166,6 +176,34 @@ describe("abilities with conditions", () => {
 
 		expect(resolve({ keywords }).sustainedHits?.bonus).toBe(2);
 		expect(resolve({ keywords }, {}, vehicle).sustainedHits).toBeNull();
+	});
+
+	it("only apply to psychic attacks, or to the others", () => {
+		const getMinimum = (psychic: boolean, keywords: string[]) =>
+			resolve({
+				skill: 4,
+				keywords,
+				effects: [{ type: "hitRoll", value: 1, when: { psychic } }],
+			}).hit?.minimum;
+
+		expect(getMinimum(true, ["PSYCHIC"])).toBe(3);
+		expect(getMinimum(true, [])).toBe(4);
+		expect(getMinimum(false, ["PSYCHIC"])).toBe(4);
+		expect(getMinimum(false, [])).toBe(3);
+	});
+
+	it("only apply to weapons of a kind, whatever their values", () => {
+		const getMinimum = (weapon: string, keywords: string[]) =>
+			resolve({
+				skill: 4,
+				keywords,
+				effects: [{ type: "hitRoll", value: 1, when: { weapon } }],
+			}).hit?.minimum;
+
+		expect(getMinimum("MELTA", ["MELTA 2"])).toBe(3);
+		expect(getMinimum("BLAST/MELTA", ["MELTA 2"])).toBe(3);
+		expect(getMinimum("CLOSE-QUARTERS", ["PISTOL"])).toBe(3);
+		expect(getMinimum("MELTA", ["BLAST"])).toBe(4);
 	});
 
 	it("don't add up with other instances", () => {

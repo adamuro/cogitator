@@ -40,12 +40,42 @@ const OWN_WEAPON =
  * its Starting Strength, and add 1 to the Wound roll as well if it is Below Half-strength" is two sentences, so that
  * each part depends on its own circumstances.
  */
-const SENTENCE_START =
-	/(?<=[.;]) | and, (?=if )|, and (?=(?:add|subtract|improve|worsen) [^,.;]* if )|(?<=\]) (?=This unit's |If |\d-\d: )/;
+const SENTENCE_START = new RegExp(
+	[
+		"(?<=[.;]) ",
+		" and, (?=if )",
+		", and (?=(?:add|subtract|improve|worsen) [^,.;]* if )",
+		"(?<=\\]) (?=This unit's |If |\\d-\\d: )",
+		// "The bearer's melee weapons have the [PRECISION] ability, and while the bearer is within your army's Hallowed
+		// Ground" or ", and all other ranged weapons"
+		", and (?=(?:while|all other) )",
+		// "Add 2 to the Strength characteristic, or add 3 to it and improve the Armour Penetration characteristic instead"
+		",? or (?=[^.;]* instead\\b(?! (?:if|of)\\b))",
+		// "Add 1 to the bearer's Wounds characteristic and add 1 to the Toughness characteristic of models in the
+		// bearer's unit", which are about different models
+		'(?<=(?:^|\\. )Add \\d+"? to the [^.,;]*characteristics?(?: of [^.,;]*)?),? and (?=add \\d+"? to the )',
+		// The results of a table, as in "1-2 +1 A 3-4 +2 S"
+		"(?<=\\bD6 RESULT) ",
+		" (?=\\d-\\d [+-]\\d )",
+	].join("|"),
+);
 /** A list of abilities to pick one from, in which each sentence with a subject of its own is another choice. */
 const ALTERNATIVES = /\bone of the following\b/i;
+/** "You can select one of the abilities below", of which only one can be used at a time, or the results of one roll. */
+export const ONE_OF =
+	/\b(?:select|use|apply) one of the (?:following|[^.:;]*\bbelow)\b|\broll one D6: (?=On a )/i;
+/** A choice between abilities of weapons in a single sentence, such as "either the [LETHAL HITS] or [LANCE] ability". */
+const EITHER =
+	/\bselect (?:either|one|from)\b[^.]*\[[^\]]+\](?:,| or) (?:the )?\[|\bthat ability: \[/i;
+/** What a unit does while a doctrine or imperative is active for it, which its army's rule allows one of at a time. */
+export const IF_ACTIVE =
+	/\b[Ii]f the [A-Za-z]+ (?:doctrine|[Ii]mperative) is active for (?:your|that|this) unit, /;
 /** What an ability does after "it can use this ability" is up to the player, even where the sentence doesn't say so. */
 const USE = /\b(?:it|you|the bearer) can use this (?:ability|enhancement)\b/i;
+/** "Add 2 to the Attacks characteristic instead" replaces what came before, but "instead of only a 6" doesn't. */
+const INSTEAD = /\binstead\b(?! of)/i;
+/** A characteristic or ability of the enemy unit, which isn't one of this unit. */
+const ENEMY = /\bthe target unit has\b/;
 /** Asides that replace or limit the main effect. */
 const ASIDE = /\((?:if|to a maximum) [^)]*\)/g;
 /** "The bearer's Wounds characteristic" is read as "the Wounds characteristic of the bearer". */
@@ -53,7 +83,7 @@ const OWN_CHARACTERISTIC =
 	/\b(the bearer|this model|this unit)'s ([a-z]+) characteristic\b/g;
 /** Words that don't change what a rule does once the known phrases are removed. */
 const FILLER =
-	/\b(?:and|have|has|also|can|you|the|(?:of |for )?(?:that attack|those attacks)|each time|that targets? an enemy unit|is|as well|in addition|an? move characteristic of \d+"|abilit(?:y|ies)|lone operative|infiltrators|scouts \d+"|deep strike)|[^a-z0-9"]+/g;
+	/\b(?:and|have|has|also|all(?: other)?|can|you|the|(?:of |for )?(?:that attack|those attacks|those weapons)|each time|that targets? an enemy unit|is|as well|in addition|an? move characteristic of \d+"|abilit(?:y|ies)|lone operative|infiltrators|scouts \d+"|deep strike)|[^a-z0-9"]+/g;
 
 /** An aura that reaches the unit of the model that has it, as long as the unit has the keywords. */
 const AURA =
@@ -242,6 +272,8 @@ function readCoreAbility(name: string): Ability[] {
 export interface Choice {
 	choice: number;
 	ability: Ability;
+	/** Whether only one of the abilities that have this can be used at a time, as in "X. Or: Y". */
+	alternative?: boolean;
 }
 
 /**
@@ -271,8 +303,11 @@ export function readChoices(
 		own && !isAboutOthers ? [...getReplacements(own), ...EFFECTS] : EFFECTS;
 	let previous: Sentence | undefined;
 	let isAlternatives = false;
-	/** The sentence that lets the player use the ability, if there's one. */
-	let use = 0;
+	let isOneOf = false;
+	/** What the last sentence that has effects does, which "Or:" and "instead" offer something in place of. */
+	let last: Choice[] = [];
+	/** The sentence that lets the player use the ability, if there's one, and the attacks of the phase it's used in. */
+	let use: { number: number; attack?: AttackType } | undefined;
 
 	const text = rewriteForOwnUnit(description, own?.keywords);
 	for (const [index, part] of text.split(SENTENCE_START).entries()) {
@@ -283,19 +318,39 @@ export function readChoices(
 			previous,
 			isAlternatives,
 		);
-		isAlternatives ||= ALTERNATIVES.test(part);
-		if (!use && USE.test(part)) use = index + 1;
+		isOneOf ||= ONE_OF.test(part);
+		isAlternatives ||= isOneOf || ALTERNATIVES.test(part);
+		if (!use && USE.test(part)) {
+			use = { number: index + 1, attack: readPhase(part) };
+		}
 		if (!read) continue;
 
-		const sentence = use && !read.choice ? { ...read, choice: use } : read;
+		const sentence =
+			use && !read.choice ? { ...read, choice: use.number } : read;
 		previous = sentence;
 		const { single, leading, choice, weapon } = sentence;
-		for (const effect of sentence.effects) {
+		const isReplacement = INSTEAD.test(part.replace(ASIDE, ""));
+		const isEither = EITHER.test(part);
+		const isOneActive = IF_ACTIVE.test(part);
+		const isOther = /^or:/i.test(part) || isReplacement;
+		const current: Choice[] = [];
+		for (const { when, ...value } of sentence.effects) {
+			// Datasheets don't keep the player from using both, which would add them up.
+			if (own && isReplacement && ADDITIVE_EFFECTS.includes(value.type)) {
+				continue;
+			}
+			const effect = addCondition(
+				value,
+				use?.attack && /until the end of the phase/i.test(part)
+					? { attack: use.attack, ...when }
+					: when,
+			);
 			const side = DEFENSIVE_EFFECTS.includes(effect.type)
 				? "defence"
 				: sentence.side;
-			const key = [side, single, leading, choice, weapon].join();
-			const found = abilities.get(key) ?? {
+			const key = [side, single, leading, choice, weapon];
+			if (isEither) key.push(JSON.stringify(effect));
+			const found = abilities.get(key.join()) ?? {
 				choice,
 				ability: {
 					name,
@@ -308,10 +363,26 @@ export function readChoices(
 				},
 			};
 			found.ability.effects.push(effect);
-			abilities.set(key, found);
+			abilities.set(key.join(), found);
+			current.push(found);
 		}
+		const alternatives = isOther ? [...last, ...current] : current;
+		if (isOther || isOneOf || isEither || isOneActive) {
+			for (const alternative of alternatives) alternative.alternative = true;
+		}
+		if (current.length > 0) last = current;
 	}
 	return [...abilities.values()];
+}
+
+/** The attacks of the phase that a rule is used in, unless it's used in both or neither. */
+function readPhase(sentence: string): AttackType | undefined {
+	const isRanged = /\bshooting phase\b|\bselected to shoot\b/i.test(sentence);
+	const isMelee = /\bfight phase\b|\bselected to fight\b|\bor fight\b/i.test(
+		sentence,
+	);
+	if (isRanged === isMelee) return undefined;
+	return isRanged ? "ranged" : "melee";
 }
 
 /**
@@ -377,7 +448,9 @@ function readSentence(
 		text.replace(OWN_WEAPON, "$1's attacks ").replace(WEAPON, ""),
 		phrases,
 	);
-	if (effects.found.length === 0) return null;
+	// The heading of a table says whose attacks its results are about.
+	if (effects.found.length === 0 && !/\bd6 result$/.test(text)) return null;
+	if (ENEMY.test(text)) return null;
 
 	const conditions = readPhrases(effects.rest, CONDITIONS);
 	const subjects = readPhrases(conditions.rest, SUBJECTS);
@@ -386,6 +459,8 @@ function readSentence(
 	if (!subject && (!previous || /friendly/.test(text))) return null;
 
 	const context = subject ? undefined : previous;
+	// "All other ranged weapons" are those of the unit that the first half of the sentence says is led.
+	const isSameUnit = context ?? (/^all other /.test(text) ? previous : null);
 	const attack = subject?.attack?.trim() as Condition["attack"];
 	const when: Condition = Object.assign(
 		{ ...context?.when },
@@ -396,16 +471,12 @@ function readSentence(
 
 	const isUnclear = subjects.rest.replace(FILLER, "") !== "";
 	const isOptionalList = previous?.isOptionalList ?? false;
-	const isReplacement = text.includes("instead");
 	return {
 		side: subject?.side ?? previous?.side ?? "attack",
 		when,
-		effects: effects.found
-			.flat()
-			.filter(({ type }) => !isReplacement || !ADDITIVE_EFFECTS.includes(type))
-			.map((effect) => addCondition(effect, when)),
+		effects: effects.found.flat().map((effect) => addCondition(effect, when)),
 		single: (subject ?? previous)?.single ?? false,
-		leading: isLeading || (context?.leading ?? false),
+		leading: isLeading || (isSameUnit?.leading ?? false),
 		choice:
 			isUnclear || (isAlternative && subject)
 				? number
@@ -419,7 +490,7 @@ function readSentence(
 	};
 }
 
-function addCondition(effect: Effect, condition: Condition): Effect {
+function addCondition(effect: Effect, condition: Condition = {}): Effect {
 	const when = { ...condition, ...effect.when };
 	return Object.keys(when).length > 0 ? { ...effect, when } : effect;
 }

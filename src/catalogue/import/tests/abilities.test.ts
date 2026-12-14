@@ -229,6 +229,45 @@ describe("attacks", () => {
 		]);
 	});
 
+	test("that aren't psychic attacks", () => {
+		expect(
+			read(
+				"This model's ranged attacks (excluding [PSYCHIC] attacks) have +1 S.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{
+						type: "strength",
+						value: 1,
+						when: { attack: "ranged", psychic: false },
+					},
+				],
+				single: true,
+			},
+		]);
+	});
+
+	test("with weapons of one kind, which doesn't give the others its ability", () => {
+		expect(read("This unit's [TORRENT] weapons have +1 A.")).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "attacks", value: 1, when: { weapon: "TORRENT" } }],
+			},
+		]);
+		expect(
+			read(
+				"Add 1 to the Strength characteristic of Melta weapons equipped by models in this unit.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "strength", value: 1, when: { weapon: "MELTA" } }],
+			},
+		]);
+	});
+
 	test("that target units with a keyword", () => {
 		expect(
 			read(
@@ -325,6 +364,21 @@ describe("Damage 0", () => {
 				effects: [{ type: "zeroFirstUnsavedDamage", value: 1 }],
 			},
 		]);
+	});
+});
+
+describe("re-rolls", () => {
+	test("can be of rolls of 1 and 2", () => {
+		for (const roll of ["1 and 2", "1-2"]) {
+			expect(
+				read(`This unit's attacks can re-roll wound rolls of ${roll}.`),
+			).toEqual([
+				{
+					side: "attack",
+					effects: [{ type: "rerollWounds", value: "onesAndTwos" }],
+				},
+			]);
+		}
 	});
 });
 
@@ -429,6 +483,23 @@ describe("characteristics", () => {
 		]);
 	});
 
+	test("of two that change by different amounts", () => {
+		expect(
+			read(
+				"Add 3 to the Strength and add 1 to the Attacks characteristics of the bearer's melee weapons.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "strength", value: 3, when: { attack: "melee" } },
+					{ type: "attacks", value: 1, when: { attack: "melee" } },
+				],
+				single: true,
+			},
+		]);
+	});
+
 	test("of psychic weapons", () => {
 		expect(
 			read(
@@ -508,6 +579,16 @@ describe("short wordings", () => {
 			read("Models in this unit: Have 5+ InSv. Do not have SMOKE ."),
 		).toEqual([
 			{ side: "defence", effects: [{ type: "invulnerable", value: 5 }] },
+		]);
+	});
+
+	test("of a list that starts with what doesn't change a fight", () => {
+		expect(read("This model has: +1 OC and Ld. Feel No Pain 5+.")).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "feelNoPain", value: 5 }],
+				single: true,
+			},
 		]);
 	});
 

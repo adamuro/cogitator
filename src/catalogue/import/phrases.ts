@@ -61,6 +61,11 @@ const TARGET_KEYWORD =
 	"(?:monster|vehicle|infantry|character|titanic|towering|psyker|mounted|walker|beast|swarm|daemon|fortification|fly)s?";
 const TARGET_KEYWORDS = `(${TARGET_KEYWORD}(?:(?:, | and | or | of | ?/ ?)${TARGET_KEYWORD})*)`;
 
+/** An ability that rules name a kind of weapon by, as in "Torrent weapons" or "[MELTA]/[TORRENT] attacks". */
+const WEAPON_KIND =
+	"\\[?(?:blast|close-quarters|heavy|melta|rapid fire|torrent|twin-linked)\\]?";
+const WEAPON_KINDS = `(${WEAPON_KIND}(?: ?/ ?${WEAPON_KIND})*)`;
+
 /** Weapons of both types, which aren't limited to one. */
 const BOTH_WEAPONS = "(?:ranged and melee|melee and ranged) ";
 
@@ -89,12 +94,13 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		read: ([text = ""]) => readLimitedRerolls(text),
 	},
 	{
-		// "re-roll hit rolls of 1", "add 1 to the hit roll", "-1 to hit rolls and wound rolls"
+		// "re-roll hit rolls of 1", "re-roll wound rolls of 1 and 2", "add 1 to the hit roll", "-1 to hit rolls and wound
+		// rolls"
 		pattern:
-			/(re-roll|\+1 to|add 1 to|-1 to|subtract 1 from) (?:a |the )?(hit|wound|damage) rolls?( o[fr] 1)?(?: and (?:a |the )?(hit|wound) rolls?( of 1)?)?/g,
-		read: ([, verb = "", first = "", firstOnes, second, secondOnes]) => [
-			...readRoll(verb, first, Boolean(firstOnes)),
-			...readRoll(verb, second, Boolean(secondOnes)),
+			/(re-roll|\+1 to|add 1 to|-1 to|subtract 1 from) (?:a |the )?(hit|wound|damage) rolls?( o[fr] 1(?: and 2|-2)?)?(?: and (?:a |the )?(hit|wound) rolls?( of 1(?: and 2|-2)?)?)?/g,
+		read: ([, verb = "", first = "", firstLimit, second, secondLimit]) => [
+			...readRoll(verb, first, firstLimit),
+			...readRoll(verb, second, secondLimit),
 		],
 	},
 	{
@@ -102,6 +108,13 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		pattern: new RegExp(`([+-]\\d) ${CHARACTERISTIC_LIST}`, "g"),
 		read: ([, value = "", names = ""]) =>
 			readCharacteristics(names, Number(value)),
+	},
+	{
+		// "+1 OC and Ld", "+6" R" or "add 2" to the Move characteristic", which don't change a fight, but can come
+		// before something in the same list that does
+		pattern:
+			/[+-]\d+"? (?:oc|ld|m|r)\b(?:(?:, | and )(?:oc|ld|m|r)\b)*|add \d+" to the (?:move|range) characteristic|increase the range characteristic of (?:such|those) weapons by \d+"/g,
+		read: () => [],
 	},
 	{
 		// "+1 W", which isn't among the characteristics above because "wounds" means other things too
@@ -116,9 +129,10 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		read: () => [{ type: "cover", when: { attack: "ranged" } }],
 	},
 	{
-		// "add 1 to the attacks characteristic of", "subtract 1 from the damage characteristic"
+		// "add 1 to the attacks characteristic of", "subtract 1 from the damage characteristic", or "add 3 to the
+		// strength and add 1 to the attacks characteristics"
 		pattern: new RegExp(
-			`(add|subtract) (\\d) (?:to|from) the ${CHARACTERISTIC_LIST} characteristics?`,
+			`(add|subtract) (\\d) (?:to|from) the ${CHARACTERISTIC_LIST}(?: characteristics?|(?= and add \\d to the [a-z ]+ characteristics))`,
 			"g",
 		),
 		read: ([, verb = "", value = "", names = ""]) =>
@@ -163,8 +177,9 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		subject: 2,
 	},
 	{
+		// Critical wounds of weapons with [devastating wounds] inflict mortal wounds.
 		pattern:
-			/(?:the )?feel no pain (\d)\+(?: ability)?(?: against (mortal wounds|psychic attacks)(?: and (?:against )?(mortal wounds|psychic attacks))?)?/g,
+			/(?:the )?feel no pain (\d)\+(?: ability)?(?: against (mortal wounds|psychic attacks)(?:(?: and|,) (?:against )?(mortal wounds|psychic attacks))?(?: and critical wounds caused by attacks with the \[devastating wounds\] ability)?)?/g,
 		read: ([, roll = "", ...against]) => readFeelNoPain(Number(roll), against),
 	},
 	{
@@ -189,9 +204,15 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		read: ([, roll = "", value = ""]) => readCritical(roll, value),
 	},
 	{
-		// "[SUSTAINED HITS 1]", "the [LETHAL HITS] ability", but not "attacks that had the [PSYCHIC] ability"
+		// "do not have [HEAVY]", which can come before something in the same list that the attacks do have
+		pattern: /\bdo(?:es)? not have (?:the )?\[[^\]]+\](?: ability)?/g,
+		read: () => [],
+	},
+	{
+		// "[SUSTAINED HITS 1]", "the [LETHAL HITS] ability", but not "attacks that had the [PSYCHIC] ability", "benefit
+		// from [RAPID FIRE]", "(excluding [TORRENT] attacks)" or "this unit's [TORRENT] weapons"
 		pattern:
-			/(?<!had )(?<!had the )(?:the )?\[([^\]]+)\](?: abilit(?:y|ies))?/g,
+			/(?<!\b(?:had|with|from|excluding) (?:the )?)(?:the )?\[([^\]]+)\](?! (?:weapons?|attacks?)\b)(?: abilit(?:y|ies))?/g,
 		read: ([, keyword = ""]) =>
 			isSimulated(parseKeyword(keyword))
 				? [{ type: "keyword", value: keyword.trim().toUpperCase() }]
@@ -340,8 +361,30 @@ export const CONDITIONS: Phrase<Condition>[] = [
 		read: ([, attack]) => ({ attack: attack as Condition["attack"] }),
 	},
 	{
-		pattern: /\bpsychic (?=weapons equipped by)|,? with an? psychic weapon\b/g,
-		read: () => ({ psychic: true }),
+		// "(of ranged) psychic weapons equipped by the bearer", "with the [psychic] ability"
+		pattern:
+			/(?:\bof )?(?:\b(ranged|melee) )?\bpsychic (?=weapons equipped by)|,? with an? psychic weapon\b|,? with the \[psychic\] ability/g,
+		read: ([, attack]) => ({
+			psychic: true,
+			...(attack && { attack: attack as Condition["attack"] }),
+		}),
+	},
+	{
+		pattern: / \(excluding \[psychic\] attacks\)/g,
+		read: () => ({ psychic: false }),
+	},
+	{
+		// "of Torrent weapons equipped by models in this unit", "this unit's [TORRENT] weapons"
+		pattern: new RegExp(
+			`(?:\\bof )?\\b${WEAPON_KINDS} (?=weapons equipped by)|(?<='s )${WEAPON_KINDS} (?=weapons|attacks)`,
+			"g",
+		),
+		read: ([, first, second]) => ({
+			weapon: (first ?? second ?? "")
+				.replace(/[[\]]/g, "")
+				.replace(/ ?\/ ?/g, "/")
+				.toUpperCase(),
+		}),
 	},
 	{
 		// "when resolving its attacks" says nothing more, but would otherwise be read as whose attacks they are
@@ -396,7 +439,7 @@ export const SUBJECTS: Phrase<Subject>[] = [
 	},
 	{
 		pattern:
-			/(?:this unit|this model|the bearer(?:'s unit)?|its)(?:'s)? (melee |ranged )?attacks/g,
+			/(?:this unit|this model|the bearer(?:'s unit)?|its)(?:'s)? [|]?(melee |ranged )?attacks/g,
 		read: ([text, attack]) => readSubject("attack", text, attack),
 	},
 	{
@@ -422,7 +465,7 @@ export const SUBJECTS: Phrase<Subject>[] = [
 	{
 		// "add 1 to the attacks characteristic of the bearer's melee weapons"
 		pattern: new RegExp(
-			`(?:of )?(?:this unit|this model|the bearer)'?s (?:(melee |ranged )|${BOTH_WEAPONS})?weapons`,
+			`(?:of )?(?:this unit|this model|the bearer)'?s [|]?(?:(melee |ranged )|${BOTH_WEAPONS})?weapons`,
 			"g",
 		),
 		read: ([text = "", attack]) => ({
@@ -492,11 +535,16 @@ function readSubject(
 	return { side, attack, single: /this model|the bearer(?!'s)/.test(text) };
 }
 
-function readRoll(verb: string, roll = "", onlyOnes = false): Effect[] {
+/** @param limit The rolls that can be re-rolled, as in "of 1" or "of 1 and 2", if not all of them. */
+function readRoll(verb: string, roll = "", limit = ""): Effect[] {
 	if (!roll) return [];
 
 	if (verb === "re-roll") {
-		const value: Reroll = onlyOnes ? "ones" : "failed";
+		const value: Reroll = limit.includes("2")
+			? "onesAndTwos"
+			: limit
+				? "ones"
+				: "failed";
 		if (roll === "hit") return [{ type: "rerollHits", value }];
 		if (roll === "wound") return [{ type: "rerollWounds", value }];
 		return [{ type: "rerollDamage", value }];

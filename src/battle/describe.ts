@@ -1,3 +1,4 @@
+import type { UnitAbility } from "@/catalogue/types";
 import type {
 	Condition,
 	Effect,
@@ -76,6 +77,24 @@ export function describeEffects(effects: Effect[]): string {
 	return [...new Set(descriptions)].join(", ");
 }
 
+/**
+ * Describes the abilities of an enhancement together, with the alternatives among them, such as "Lethal Hits in melee
+ * or Sustained Hits 1 in melee".
+ */
+export function describeAbilities(abilities: UnitAbility[]): string {
+	const others = abilities.filter(({ alternative }) => !alternative);
+	const choices = abilities
+		.filter(({ alternative }) => alternative)
+		.map(({ effects }) => describeEffects(effects));
+	const or = choices.some((choice) => choice.includes(",")) ? ", or " : " or ";
+	return [
+		describeEffects(others.flatMap(({ effects }) => effects)),
+		[...new Set(choices)].join(or),
+	]
+		.filter(Boolean)
+		.join(", ");
+}
+
 /** Describes a modifier in a few words, such as "+1 to hit in melee". */
 export function describeEffect(effect: Effect): string {
 	return [
@@ -150,6 +169,7 @@ function getDescription(effect: Effect): string {
 
 function describeReroll(roll: string, reroll: Reroll): string {
 	if (reroll === "ones") return `Re-roll ${roll} rolls of 1`;
+	if (reroll === "onesAndTwos") return `Re-roll ${roll} rolls of 1 and 2`;
 	if (reroll === "nonCritical") return `Re-roll non-critical ${roll} rolls`;
 	return `Re-roll ${roll} rolls`;
 }
@@ -173,6 +193,8 @@ function describeCondition(when: Condition = {}, isDefence = false): string[] {
 		when.attack === "ranged" ? "when shooting" : "",
 		when.psychic && isDefence ? "against psychic attacks" : "",
 		when.psychic && !isDefence ? "with psychic weapons" : "",
+		when.psychic === false ? "except psychic attacks" : "",
+		when.weapon ? `with ${formatKeyword(when.weapon)} weapons` : "",
 		when.situation ? CONDITIONS[when.situation] : "",
 		when.stronger ? "if Strength is higher than Toughness" : "",
 		target

@@ -7,6 +7,9 @@ import {
 
 const ARMIES = new Map([["NEC", "Necrons"]]);
 
+const MISSION_TACTICS =
+	"Friendly KILL TEAM units with this ability have the following abilities: Furor Tactics: If the devastator doctrine is active for your unit, your unit's attacks have [SUSTAINED HITS 1]. Malleus Tactics: If the tactical doctrine is active for your unit, your unit's attacks have [LETHAL HITS]. Purgatus Tactics: If the assault doctrine is active for your unit, your unit's attacks that target an enemy unit within 9\" of this unit have [PRECISION].";
+
 /** Reads the rule of a detachment, without the name that each of its abilities has. */
 function read(description: string) {
 	return readArmyRule("Rule", description).map(
@@ -71,6 +74,7 @@ test("only detachments of the regular game are imported, with their rules and en
 					effects: [{ type: "hitRoll", value: 1 }],
 					leading: true,
 					keywords: ["NECRONS CHARACTER"],
+					models: true,
 				},
 			],
 			enhancements: [
@@ -79,6 +83,7 @@ test("only detachments of the regular game are imported, with their rules and en
 					name: "Nether-realm Casket",
 					cost: 20,
 					keywords: ["NECRONS"],
+					models: true,
 					abilities: [
 						{
 							name: "Nether-realm Casket",
@@ -104,6 +109,7 @@ describe("rules of an army", () => {
 				side: "defence",
 				effects: [{ type: "feelNoPain", value: 6 }],
 				keywords: ["IMPERIAL KNIGHTS"],
+				models: true,
 			},
 		]);
 	});
@@ -120,8 +126,25 @@ describe("rules of an army", () => {
 				optional: true,
 				keywords: ["NECRONS"],
 				excluded: ["MONSTER"],
+				models: true,
 			},
 		]);
+	});
+
+	test("are for whole units or only for the models with the keywords, as they say", () => {
+		expect(read("Friendly HARLEQUINS units have Stealth.")).toEqual([
+			expect.not.objectContaining({ models: true }),
+		]);
+		expect(
+			read(
+				"While a Death Guard Character model is leading a unit, models in that unit have the Feel No Pain 6+ ability.",
+			),
+		).toEqual([expect.objectContaining({ leading: true, models: true })]);
+		expect(
+			read(
+				"Adeptus Custodes Character models from your army have the Feel No Pain 5+ ability.",
+			),
+		).toEqual([expect.objectContaining({ models: true })]);
 	});
 
 	test("can name keywords in lower case, or with several words", () => {
@@ -146,6 +169,7 @@ describe("rules of an army", () => {
 				effects: [{ type: "rerollWounds", value: "ones" }],
 				optional: true,
 				keywords: ["LEAGUES OF VOTANN"],
+				models: true,
 			},
 		]);
 		expect(
@@ -157,6 +181,7 @@ describe("rules of an army", () => {
 				side: "attack",
 				effects: [{ type: "woundRoll", value: 1, when: { psychic: true } }],
 				keywords: ["THOUSAND SONS"],
+				models: true,
 			},
 		]);
 	});
@@ -172,6 +197,7 @@ describe("rules of an army", () => {
 					{ type: "feelNoPain", value: 5 },
 				],
 				keywords: ["TECH-PRIEST"],
+				models: true,
 			},
 		]);
 	});
@@ -201,6 +227,7 @@ describe("rules of an army", () => {
 					{ type: "limitedReroll", value: 1, rolls: ["damage"] },
 				],
 				optional: true,
+				alternative: true,
 				keywords: ["THOUSAND SONS VEHICLE"],
 			},
 			{
@@ -213,27 +240,171 @@ describe("rules of an army", () => {
 					},
 				],
 				optional: true,
+				alternative: true,
 				keywords: ["THOUSAND SONS VEHICLE"],
 			},
 		]);
 	});
 
-	test("are separate when the player has to choose one", () => {
+	test("are alternatives when the player has to choose one", () => {
 		expect(
 			read(
 				"Each time an Aspect Warriors or Avatar of Khaine unit from your army is selected to shoot or fight, select one of the following abilities for it to gain until the end of the phase: Each time a model in this unit makes an attack, re-roll a Hit roll of 1. Each time a model in this unit makes an attack, re-roll a Wound roll of 1.",
 			),
 		).toMatchObject([
-			{ effects: [{ type: "rerollHits", value: "ones" }], optional: true },
-			{ effects: [{ type: "rerollWounds", value: "ones" }], optional: true },
+			{
+				effects: [{ type: "rerollHits", value: "ones" }],
+				optional: true,
+				alternative: true,
+			},
+			{
+				effects: [{ type: "rerollWounds", value: "ones" }],
+				optional: true,
+				alternative: true,
+			},
+		]);
+		// Even if each is a sentence about the units of its own.
+		expect(
+			read(
+				"At the start of your Command phase, you can select one of the Mission Tactics listed below. While this Mission Tactic is active, weapons equipped by DEATHWATCH units from your army have the [SUSTAINED HITS 1] ability. While this Mission Tactic is active, weapons equipped by DEATHWATCH units from your army have the [LETHAL HITS] ability.",
+			),
+		).toMatchObject([
+			{ effects: [{ value: "SUSTAINED HITS 1" }], alternative: true },
+			{ effects: [{ value: "LETHAL HITS" }], alternative: true },
+		]);
+	});
+
+	test("are alternatives in a single sentence or a list", () => {
+		for (const description of [
+			"Each time an Emperor's Children unit from your army is selected to fight, select one of the abilities below. While resolving those attacks, melee weapons equipped by models in that unit have that ability: [LETHAL HITS] [SUSTAINED HITS 1]",
+			"When a friendly EMPEROR'S CHILDREN unit is selected to fight, select either the [LETHAL HITS] or [SUSTAINED HITS 1] ability. Until the end of the phase, melee weapons equipped by models in this unit have the selected ability.",
+			"When a friendly EMPEROR'S CHILDREN unit is selected to fight, that unit's melee attacks can have: [LETHAL HITS]. Or: [SUSTAINED HITS 1].",
+		]) {
+			expect(read(description)).toMatchObject([
+				{ effects: [{ value: "LETHAL HITS" }], alternative: true },
+				{ effects: [{ value: "SUSTAINED HITS 1" }], alternative: true },
+			]);
+		}
+	});
+
+	test("are alternatives when one replaces the other", () => {
+		expect(
+			read(
+				"Each time a model in a GREY KNIGHTS unit from your army makes an attack, re-roll a Hit roll of 1. If that unit is wholly within your army's Hallowed Ground, you can re-roll the Hit roll instead.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "rerollHits", value: "ones" }],
+				alternative: true,
+				keywords: ["GREY KNIGHTS"],
+			},
+			{
+				side: "attack",
+				effects: [{ type: "rerollHits", value: "failed" }],
+				optional: true,
+				alternative: true,
+				keywords: ["GREY KNIGHTS"],
+			},
+		]);
+	});
+
+	test("are alternatives when each needs another doctrine or imperative to be active", () => {
+		expect(read(MISSION_TACTICS)).toMatchObject([
+			{ effects: [{ value: "SUSTAINED HITS 1" }], alternative: true },
+			{ effects: [{ value: "LETHAL HITS" }], alternative: true },
+			{ effects: [{ value: "PRECISION" }], alternative: true },
 		]);
 		expect(
 			read(
-				"In your Command phase, select one of the following abilities. Until the start of your next Command phase, each Heretic Astartes Infantry unit from your army has that ability. Huron's Elite Each time a model in this unit makes an attack, add 1 to the Hit roll.",
+				"Each time a model in a Skitarii unit from your army makes an attack: If the Protector Imperative is active for that unit, re-roll a Hit roll of 1. If the Conqueror Imperative is active for that unit, re-roll a Wound roll of 1.",
 			),
 		).toMatchObject([
-			{ optional: true, keywords: ["HERETIC ASTARTES INFANTRY"] },
+			{ effects: [{ type: "rerollHits" }], alternative: true },
+			{ effects: [{ type: "rerollWounds" }], alternative: true },
 		]);
+	});
+
+	test("are alternatives for marks, each for the units without another", () => {
+		const choice = {
+			side: "attack",
+			optional: true,
+			alternative: true,
+			keywords: ["HERETIC ASTARTES"],
+		};
+		expect(
+			read(
+				"When you select a HERETIC ASTARTES unit to include in your army, if that unit is not an EPIC HERO and does not already have one of the following keywords, you must select one for that unit and note it on your Army Roster: KHORNE. NURGLE, CHAOS UNDIVIDED. Each time a unit with one of these keywords gains a weapon ability as the result of a Dark Pact, that unit gains the associated ability below. UNITS THAT GAINED [LETHAL HITS] KHORNE: Each time a model in this unit makes a melee attack, an unmodified Hit roll of 5+ scores a Critical Hit. CHAOS UNDIVIDED: Each time a model in this unit makes an attack, re-roll a Hit roll of 1. UNITS THAT GAINED [SUSTAINED HITS 1] NURGLE: Each time a model in this unit makes a ranged attack, an unmodified Hit roll of 5+ scores a Critical Hit. RESTRICTIONS You cannot select the KHORNE keyword for a Psyker unit.",
+			),
+		).toEqual([
+			{
+				...choice,
+				effects: [
+					{ type: "keyword", value: "LETHAL HITS" },
+					{ type: "criticalHits", value: 5, when: { attack: "melee" } },
+				],
+				excluded: ["NURGLE", "CHAOS UNDIVIDED", "PSYKER"],
+			},
+			{
+				...choice,
+				effects: [
+					{ type: "keyword", value: "LETHAL HITS" },
+					{ type: "rerollHits", value: "ones" },
+				],
+				excluded: ["KHORNE", "NURGLE"],
+			},
+			{
+				...choice,
+				effects: [
+					{ type: "keyword", value: "SUSTAINED HITS 1" },
+					{ type: "criticalHits", value: 5, when: { attack: "ranged" } },
+				],
+				excluded: ["KHORNE", "CHAOS UNDIVIDED"],
+			},
+		]);
+	});
+
+	test("aren't alternatives if the others don't change a fight", () => {
+		const [ability, ...others] = read(
+			"In your Command phase, select one of the following abilities. Until the start of your next Command phase, each Heretic Astartes Infantry unit from your army has that ability. Huron's Elite Each time a model in this unit makes an attack, add 1 to the Hit roll.",
+		);
+		expect(ability).toMatchObject({
+			optional: true,
+			keywords: ["HERETIC ASTARTES INFANTRY"],
+		});
+		expect(ability).not.toHaveProperty("alternative");
+		expect(others).toEqual([]);
+	});
+
+	test("can be for some of the models of the units that they name", () => {
+		expect(
+			read(
+				"When a friendly WORLD EATERS CHARACTER unit (excluding EPIC HERO units) is selected to fight, that unit's CHARACTER models' melee attacks have [CLEAVE 1].",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "keyword", value: "CLEAVE 1", when: { attack: "melee" } },
+				],
+				keywords: ["WORLD EATERS CHARACTER"],
+				excluded: ["EPIC HERO"],
+				models: true,
+			},
+		]);
+		expect(
+			read(
+				"Each time an ADEPTA SORORITAS unit from your army is selected to fight, add 1 to the Attacks characteristic of melee weapons equipped by PENITENT models in that unit.",
+			),
+		).toMatchObject([
+			{ keywords: ["ADEPTA SORORITAS PENITENT"], models: true },
+		]);
+		// All of the models that aren't characters are still named by what they aren't.
+		expect(
+			read(
+				"Select one unit from your opponent's army. Kabal and Blades for Hire units from your army have this ability: this is completed if all non- CHARACTER models in that unit are destroyed. Each time a KABAL or BLADES FOR HIRE model in this unit makes an attack, that attack has the [PRECISION] ability.",
+			),
+		).toMatchObject([{ keywords: ["KABAL", "BLADES FOR HIRE"], models: true }]);
 	});
 
 	test("don't mistake an enemy unit for one of the army's", () => {
@@ -262,17 +433,56 @@ describe("rules of an army", () => {
 				"Friendly KELERMORPH/LOCUS/SANCTUS models have KILLER. Heretic Astartes Vehicle units from your army gain the Daemon keyword.",
 			),
 		).toEqual([
-			{ keyword: "KILLER", keywords: ["KELERMORPH", "LOCUS", "SANCTUS"] },
+			{
+				keyword: "KILLER",
+				keywords: ["KELERMORPH", "LOCUS", "SANCTUS"],
+				models: true,
+			},
 			{ keyword: "DAEMON", keywords: ["HERETIC ASTARTES VEHICLE"] },
 		]);
 	});
 
-	test("don't give abilities or keywords that the player chooses as keywords", () => {
+	test("give several keywords in a list, but not abilities", () => {
 		expect(
 			readKeywordGrants(
-				"Friendly HARLEQUINS units have Stealth. In the Muster Armies step, you can select one or more ASTRA MILITARUM TITANIC units from your army to gain the CHARACTER keyword.",
+				"If a friendly MILITARUM TEMPESTUS OFFICER model is your WARLORD, friendly TEMPESTUS SCIONS units have: BATTLELINE. ENDLESS MULTITUDE. +1 OC. Friendly HARLEQUINS units have Stealth.",
 			),
-		).toEqual([]);
+		).toEqual([
+			{ keyword: "BATTLELINE", keywords: ["TEMPESTUS SCIONS"] },
+			{ keyword: "ENDLESS MULTITUDE", keywords: ["TEMPESTUS SCIONS"] },
+		]);
+	});
+
+	test("give keywords to units that the player selects", () => {
+		expect(
+			readKeywordGrants(
+				"In the Muster Armies step, you can select one or more ASTRA MILITARUM TITANIC units from your army to gain the CHARACTER keyword.",
+			),
+		).toEqual([
+			{
+				keyword: "CHARACTER",
+				keywords: ["ASTRA MILITARUM TITANIC"],
+				selected: true,
+			},
+		]);
+		expect(
+			readKeywordGrants(
+				"When you select a HERETIC ASTARTES unit to include in your army, if that unit is not an EPIC HERO and does not already have one of the following keywords, you must select one for that unit and note it on your Army Roster: KHORNE. CHAOS UNDIVIDED. Each time a unit with one of these keywords gains a weapon ability, it gains another. You cannot select the KHORNE keyword for a Psyker unit.",
+			),
+		).toEqual([
+			{
+				keyword: "KHORNE",
+				keywords: ["HERETIC ASTARTES"],
+				excluded: ["EPIC HERO", "KHORNE", "CHAOS UNDIVIDED", "PSYKER"],
+				selected: true,
+			},
+			{
+				keyword: "CHAOS UNDIVIDED",
+				keywords: ["HERETIC ASTARTES"],
+				excluded: ["EPIC HERO", "CHAOS UNDIVIDED", "KHORNE"],
+				selected: true,
+			},
+		]);
 	});
 });
 
@@ -291,8 +501,115 @@ describe("enhancements", () => {
 				},
 			),
 		).toMatchObject([
-			{ id: "1", cost: 20, keywords: ["NECRONS"], excluded: ["TITANIC"] },
-			{ id: "2", upgrade: true, keywords: ["BIG MEK"] },
+			{
+				id: "1",
+				cost: 20,
+				keywords: ["NECRONS"],
+				excluded: ["TITANIC"],
+				models: true,
+			},
+			{
+				id: "2",
+				upgrade: true,
+				keywords: ["BIG MEK WITH SHOKK ATTACK GUN"],
+				models: true,
+			},
+		]);
+		expect(
+			readEnhancements({
+				name: "Saturation Rounds (one per army)",
+				upgrade: "true",
+				description:
+					"Friendly SAGITAUR/HEKATON unit only. This unit’s ranged attacks have [IGNORES COVER].",
+			}),
+		).toEqual([
+			{
+				id: "1",
+				name: "Saturation Rounds",
+				cost: 20,
+				upgrade: true,
+				keywords: ["SAGITAUR", "HEKATON"],
+				abilities: [
+					{
+						name: "Saturation Rounds",
+						side: "attack",
+						effects: [
+							{
+								type: "keyword",
+								value: "IGNORES COVER",
+								when: { attack: "ranged" },
+							},
+						],
+					},
+				],
+			},
+		]);
+	});
+
+	test("are for units too where the detachment says so", () => {
+		const [detachment] = importDetachments(
+			[{ id: "coterie", faction_id: "NEC", name: "Corsair Coterie" }],
+			ARMIES,
+			[
+				{
+					detachment_id: "coterie",
+					description:
+						"Each time you add an ANHRATHE unit to your army, it can be given up to one Corsair Enhancement.",
+				},
+			],
+			[
+				{
+					id: "voidstone",
+					detachment_id: "coterie",
+					name: "Voidstone",
+					cost: "15",
+					upgrade: "false",
+					description:
+						"Anhrathe Infantry unit only. Models in this unit have a 5+ invulnerable save.",
+				},
+			],
+		);
+		expect(detachment?.enhancements).toMatchObject([
+			{ upgrade: true, keywords: ["ANHRATHE INFANTRY"] },
+		]);
+	});
+
+	test("do what the detachment's rule does for every doctrine if they make all of them active", () => {
+		const [detachment] = importDetachments(
+			[{ id: "spear", faction_id: "NEC", name: "Black Spear Task Force" }],
+			ARMIES,
+			[{ detachment_id: "spear", description: MISSION_TACTICS }],
+			[
+				{
+					id: "tome",
+					detachment_id: "spear",
+					name: "The Tome of Ectoclades",
+					cost: "15",
+					upgrade: "false",
+					description:
+						"WATCH MASTER/CAPTAIN model only. (Once per battle, per army) In your Command phase, you can use this ability. If you do, the assault doctrine, devastator doctrine and tactical doctrine are active for this unit until the start of your next Command phase.",
+				},
+			],
+		);
+		expect(detachment?.enhancements[0]?.abilities).toEqual([
+			{
+				name: "The Tome of Ectoclades",
+				side: "attack",
+				effects: [
+					{ type: "keyword", value: "SUSTAINED HITS 1" },
+					{ type: "keyword", value: "LETHAL HITS" },
+				],
+				optional: true,
+				keywords: ["KILL TEAM"],
+			},
+			// Only for targets within 9".
+			{
+				name: "The Tome of Ectoclades",
+				side: "attack",
+				effects: [{ type: "keyword", value: "PRECISION" }],
+				optional: true,
+				keywords: ["KILL TEAM"],
+			},
 		]);
 	});
 
@@ -318,6 +635,7 @@ describe("enhancements", () => {
 				name: "Phasal Subjugator",
 				cost: 20,
 				keywords: ["NECRONS"],
+				models: true,
 				abilities: [
 					{
 						name: "Phasal Subjugator",
@@ -327,6 +645,60 @@ describe("enhancements", () => {
 						excluded: ["CHARACTER"],
 					},
 				],
+			},
+		]);
+	});
+
+	test("only change the models that they name in the unit that the bearer leads", () => {
+		expect(
+			readEnhancements({
+				description:
+					"THOUSAND SONS model only. While the bearer is leading a unit, each time a Rubricae model in that unit makes an attack, add 1 to the Hit roll.",
+			}),
+		).toMatchObject([
+			{
+				keywords: ["THOUSAND SONS"],
+				abilities: [
+					{
+						name: "Veil of Darkness",
+						side: "attack",
+						effects: [{ type: "hitRoll", value: 1 }],
+						keywords: ["RUBRICAE"],
+						models: true,
+					},
+				],
+			},
+		]);
+	});
+
+	test("can be for some of the bearer's weapons", () => {
+		const readEffects = (description: string) =>
+			readEnhancements({ description })?.[0]?.abilities;
+		expect(
+			readEffects(
+				"Infantry Officer model only. Add 2 to the Attacks characteristics of the bearers Pistols.",
+			),
+		).toEqual([
+			{
+				name: "Veil of Darkness",
+				side: "attack",
+				effects: [
+					{ type: "attacks", value: 2, when: { weapon: "CLOSE-QUARTERS" } },
+				],
+				single: true,
+			},
+		]);
+		expect(
+			readEffects(
+				"ADEPTA SORORITAS model only. While the bearer is leading a unit, add 1 to the Attacks characteristic of Torrent weapons equipped by models in that unit, and all other ranged weapons equipped by models in that unit have the [SUSTAINED HITS 1] ability.",
+			),
+		).toMatchObject([
+			{
+				effects: [
+					{ type: "attacks", value: 1, when: { weapon: "TORRENT" } },
+					{ value: "SUSTAINED HITS 1", when: { attack: "ranged" } },
+				],
+				leading: true,
 			},
 		]);
 	});

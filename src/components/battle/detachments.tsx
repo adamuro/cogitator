@@ -2,8 +2,7 @@
 
 import { Check, Flag } from "lucide-react";
 import { useState } from "react";
-import { describeEffects } from "@/battle/describe";
-import { getRuleSwitches, switchRule } from "@/battle/detachments";
+import { getRuleSwitches } from "@/battle/detachments";
 import { getDetachments } from "@/battle/stratagems";
 import type { BattleDetachment, BattleUnit } from "@/battle/types";
 import { replaceItem } from "@/battle/unit";
@@ -22,11 +21,11 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
-import { Switch } from "@/components/ui/switch";
 import { useDatasheets, useDetachments } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
 import { PanelSection } from "./panel-section";
+import { Rules } from "./rules";
 
 interface DetachmentMenuProps {
 	unit: BattleUnit;
@@ -151,34 +150,13 @@ export function DetachmentRules({
 
 	return (
 		<PanelSection title="Detachment rules">
-			<div className="space-y-2">
-				{rules.map(({ detachment, index, ability, parts, active }) => {
-					// A rule that only some of the parts have says which.
-					const holders =
-						!ability.leading &&
-						(ability.single || parts.length < unit.parts.length) &&
-						unit.parts.length > 1
-							? parts.map(({ name }) => name).join(", ")
-							: null;
-					return (
-						<Switch
-							key={`${detachment.id}-${index}`}
-							checked={active}
-							onChange={(on) =>
-								onChange(
-									replaceItem(detachments, switchRule(detachment, index, on)),
-								)
-							}
-						>
-							{ability.name}
-							<span className="block text-muted-foreground">
-								{describeEffects(ability.effects)}
-								{holders && ` · ${holders}`}
-							</span>
-						</Switch>
-					);
-				})}
-			</div>
+			<Rules
+				unit={unit}
+				rules={rules}
+				onChange={(detachment) =>
+					onChange(replaceItem(detachments, detachment))
+				}
+			/>
 		</PanelSection>
 	);
 }

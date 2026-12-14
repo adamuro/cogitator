@@ -17,6 +17,7 @@ import {
 import { countModels } from "./groups";
 import {
 	hasAbility,
+	isOfKind,
 	type Keyword,
 	type KeywordName,
 	matchesKeywords,
@@ -187,7 +188,8 @@ function getContext(
 			(!when.attack || when.attack === weapon.type) &&
 			(!when.target || matchesKeywords(when.target, target.keywords)) &&
 			(!when.situation || situation[when.situation]) &&
-			(!when.psychic || psychic)
+			(when.psychic === undefined || when.psychic === psychic) &&
+			(!when.weapon || isOfKind(weapon, when.weapon))
 		);
 	}
 
@@ -599,6 +601,7 @@ function getCheck(roll: {
 	const rerollUpTo = {
 		none: 0,
 		ones: 1,
+		onesAndTwos: Math.min(2, minimum - 1),
 		failed: minimum - 1,
 		nonCritical: roll.critical - 1,
 	}[roll.reroll ?? "none"];
@@ -688,7 +691,7 @@ function getReroll(
 }
 
 function getBestReroll(rerolls: (Reroll | null)[]): Reroll | null {
-	const order: Reroll[] = ["nonCritical", "failed", "ones"];
+	const order: Reroll[] = ["nonCritical", "failed", "onesAndTwos", "ones"];
 	return order.find((reroll) => rerolls.includes(reroll)) ?? null;
 }
 

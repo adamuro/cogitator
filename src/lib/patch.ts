@@ -22,8 +22,8 @@ export function diff(base: Json | undefined, value: Json): Json | undefined {
 
 /**
  * Applies changes from diff() to the value that they were found against, or to a newer version of it,
- * which can have other keys and items. Changes to items that it no longer has are left out, because
- * only the changed part of them is known.
+ * which can have other keys and items. Changes to objects and items that it no longer has are left out,
+ * because only the changed part of them is known.
  */
 export function patch(base: Json | undefined, change: Json): Json {
 	if (Array.isArray(change)) return change[0] ?? null;
@@ -46,7 +46,8 @@ function diffObject(base: JsonObject, value: JsonObject): JsonObject {
 function patchObject(base: JsonObject, change: JsonObject): JsonObject {
 	const result = { ...base };
 	for (const [key, itemChange] of Object.entries(change)) {
-		if (key !== REMOVED) result[key] = patch(base[key], itemChange);
+		const isGone = base[key] === undefined && isObject(itemChange);
+		if (key !== REMOVED && !isGone) result[key] = patch(base[key], itemChange);
 	}
 	for (const key of getStrings(change[REMOVED])) delete result[key];
 	return result;

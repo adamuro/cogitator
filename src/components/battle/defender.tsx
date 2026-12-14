@@ -4,6 +4,7 @@ import { getWargearChoices, getWargearName } from "@/battle/wargear";
 import type { AttackType, Situation } from "@/simulation/types";
 import { Abilities } from "./abilities";
 import { DetachmentRules } from "./detachments";
+import { EnhancementRules } from "./enhancements";
 import { Models } from "./models";
 import { Modifiers } from "./modifiers";
 import { PanelSection } from "./panel-section";
@@ -51,6 +52,13 @@ export function Defender({
 					<Abilities unit={unit} abilities={abilities} onChange={onChange} />
 				</PanelSection>
 			)}
+			<EnhancementRules
+				unit={unit}
+				side="defence"
+				attackType={attackType}
+				detachments={detachments}
+				onChange={onChange}
+			/>
 			<DetachmentRules
 				unit={unit}
 				side="defence"

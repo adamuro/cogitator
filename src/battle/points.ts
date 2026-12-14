@@ -8,8 +8,8 @@ export function getPoints(unit: BattleUnit): number | null {
 }
 
 /**
- * The share of a unit's points that it loses. A model with half of its wounds counts as half, those that
- * its wargear adds included.
+ * The share of a unit's points that it loses. A model with half of its wounds counts as half, with those that it
+ * fought with, which its wargear, its enhancement and the rules of its army can add to.
  */
 export function getPointsLost(
 	unit: BattleUnit,
@@ -18,30 +18,32 @@ export function getPointsLost(
 	const modelGroups = getModelGroups(unit);
 	return addUp(
 		unit.parts.map((part) => {
-			const own = modelGroups.filter(({ model }) => model.partId === part.id);
+			const ids = modelGroups
+				.filter(({ model }) => model.partId === part.id)
+				.map(({ id }) => id);
+			const own = groups.filter(({ id }) => ids.includes(id));
 			const wounds = own.reduce(
-				(sum, { count, wounds }) => sum + count * wounds,
+				(sum, { models, wounds }) => sum + models * wounds,
 				0,
 			);
-			const lost = groups
-				.filter(({ id }) => own.some((group) => group.id === id))
-				.reduce((sum, { damage }) => sum + damage.mean, 0);
+			const lost = own.reduce((sum, { damage }) => sum + damage.mean, 0);
 			const points = getPartPoints(unit, part);
 			return points && (points * lost) / Math.max(1, wounds);
 		}),
 	);
 }
 
-/** The price of the smallest size that has room for all models. */
+/** The price of the smallest size that has room for all models, with the enhancement that the part has. */
 function getPartPoints(
-	{ models }: BattleUnit,
+	{ models, enhancement }: BattleUnit,
 	{ id, points = [] }: BattlePart,
 ): number | null {
 	const size = models
 		.filter(({ partId }) => partId === id)
 		.reduce((sum, { count }) => sum + count, 0);
 	const price = points.find((option) => option.models >= size) ?? points.at(-1);
-	return price?.cost ?? null;
+	const extra = enhancement?.bearer === id ? enhancement.cost : 0;
+	return price ? price.cost + extra : null;
 }
 
 function addUp(values: (number | null)[]): number | null {

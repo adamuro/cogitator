@@ -1,6 +1,10 @@
 import { expect, it } from "@jest/globals";
 import type { Effect } from "@/simulation/effects";
-import { describeEffect, describeEffects } from "../describe";
+import {
+	describeAbilities,
+	describeEffect,
+	describeEffects,
+} from "../describe";
 
 it.each<[string, Effect]>([
 	["+1 to hit", { type: "hitRoll", value: 1 }],
@@ -9,6 +13,22 @@ it.each<[string, Effect]>([
 		{ type: "damage", value: -1, when: { attack: "ranged" } },
 	],
 	["Re-roll wound rolls of 1", { type: "rerollWounds", value: "ones" }],
+	[
+		"Re-roll wound rolls of 1 and 2",
+		{ type: "rerollWounds", value: "onesAndTwos" },
+	],
+	[
+		"+1 attacks with Torrent weapons",
+		{ type: "attacks", value: 1, when: { weapon: "TORRENT" } },
+	],
+	[
+		"+1 strength when shooting except psychic attacks",
+		{
+			type: "strength",
+			value: 1,
+			when: { attack: "ranged", psychic: false },
+		},
+	],
 	[
 		"Sustained Hits D3 in melee",
 		{ type: "keyword", value: "SUSTAINED HITS D3", when: { attack: "melee" } },
@@ -62,4 +82,28 @@ it("describes the effects of an ability together", () => {
 			{ type: "limitedReroll", value: 1, rolls: ["wound"], when: shooting },
 		]),
 	).toBe("Re-roll one hit roll, Re-roll one wound roll when shooting");
+});
+
+it("describes the abilities of an enhancement together, with the choices that they give", () => {
+	const ability = { name: "Enhancement", side: "attack" } as const;
+	const lethal: Effect = { type: "keyword", value: "LETHAL HITS" };
+	const sustained: Effect = { type: "keyword", value: "SUSTAINED HITS 1" };
+	const plusOne: Effect[] = [
+		{ type: "strength", value: 1 },
+		{ type: "ap", value: 1 },
+	];
+
+	expect(
+		describeAbilities([
+			{ ...ability, effects: plusOne },
+			{ ...ability, effects: [lethal], alternative: true },
+			{ ...ability, effects: [sustained], alternative: true },
+		]),
+	).toBe("+1 strength, +1 AP, Lethal Hits or Sustained Hits 1");
+	expect(
+		describeAbilities([
+			{ ...ability, effects: plusOne, alternative: true },
+			{ ...ability, effects: [lethal], alternative: true },
+		]),
+	).toBe("+1 strength, +1 AP, or Lethal Hits");
 });

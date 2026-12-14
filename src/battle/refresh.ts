@@ -1,5 +1,6 @@
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { NO_DETACHMENTS, refreshDetachments } from "./detachments";
+import { refreshEnhancement } from "./enhancements";
 import {
 	getDetachments,
 	getUnitStratagems,
@@ -27,7 +28,7 @@ interface Item {
 /**
  * Saved fights have their own copies of the datasheets, stratagems and detachments, which get the latest rules
  * once the catalogue has loaded. Their models are then brought within the limits, which can be lower than
- * before, and a stratagem or detachment that its unit can no longer use is left out.
+ * before, and a stratagem, detachment or enhancement that its unit can no longer use is left out.
  */
 export function fitBattle(
 	battle: Battle,
@@ -37,8 +38,8 @@ export function fitBattle(
 ): Battle {
 	const fitUnit = (unit: BattleUnit | null) =>
 		unit && fitModels(refreshUnit(unit, datasheets));
-	const attacker = fitUnit(battle.attacker);
-	const defender = fitUnit(battle.defender);
+	let attacker = fitUnit(battle.attacker);
+	let defender = fitUnit(battle.defender);
 
 	const saved: Partial<Record<Side, unknown>> | undefined = battle.stratagems;
 	const fitStratagem = (side: Side, unit: BattleUnit | null) => {
@@ -77,6 +78,11 @@ export function fitBattle(
 		attacker: fitDetachments("attacker", attacker),
 		defender: fitDetachments("defender", defender),
 	};
+	// Until the catalogue has loaded, it isn't known which enhancements the detachments have.
+	if (detachments.size > 0 && datasheets.size > 0) {
+		attacker &&= refreshEnhancement(attacker, fitted.attacker);
+		defender &&= refreshEnhancement(defender, fitted.defender);
+	}
 
 	return attacker === battle.attacker &&
 		defender === battle.defender &&

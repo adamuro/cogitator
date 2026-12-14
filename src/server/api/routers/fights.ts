@@ -3,27 +3,10 @@ import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { MAX_NAME_LENGTH, MAX_SAVED_FIGHTS } from "@/lib/saved-fights";
+import { sharedFight } from "@/server/api/shared-fight";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import type { db } from "@/server/db";
 import { fights, users } from "@/server/db/schema";
-
-/** Fights that players changed a lot are a few kilobytes. Anything much bigger isn't a fight. */
-const MAX_FIGHT_LENGTH = 50_000;
-
-const ids = z.array(z.string().max(100)).max(10).nullable();
-const id = z.string().max(100).nullable();
-
-/** A fight as SharedFight describes it, which the app checks again when it opens the fight. */
-const sharedFight = z
-	.object({
-		v: z.literal(1),
-		u: z.tuple([ids, ids]),
-		g: z.tuple([id, id]),
-		x: z.json().optional(),
-	})
-	.refine((fight) => JSON.stringify(fight).length <= MAX_FIGHT_LENGTH, {
-		message: "The fight is too big to save.",
-	});
 
 const name = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 

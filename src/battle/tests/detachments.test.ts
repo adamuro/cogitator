@@ -4,6 +4,7 @@ import type { Effect } from "@/simulation/effects";
 import {
 	addDetachments,
 	getRuleSwitches,
+	groupAlternatives,
 	isFor,
 	NO_DETACHMENTS,
 	switchRule,
@@ -88,6 +89,7 @@ describe("keywords of rules", () => {
 		expect(
 			isFor({ keywords: ["WAR DOGS"] }, ["CHAOS KNIGHTS", "WAR DOG"]),
 		).toBe(true);
+		expect(isFor({ excluded: ["EPIC HEROES"] }, ["EPIC HERO"])).toBe(false);
 	});
 
 	test("can leave units out", () => {
@@ -119,11 +121,45 @@ describe("rules of detachments", () => {
 		]);
 	});
 
-	test("are only for the parts with the keywords", () => {
-		const rule = createRule({ keywords: ["CHARACTER"] });
+	test("for models are only for the parts with the keywords", () => {
+		const rule = createRule({ keywords: ["CHARACTER"], models: true });
 
 		expect(getWeaponEffects(createLedUnit(), [createDetachment(rule)])).toEqual(
 			{ Knife: [], "Relic blade": [plusOneToHit] },
+		);
+	});
+
+	test("for units are the whole unit's, which has the keywords of all of its models", () => {
+		const rule = createRule({ keywords: ["CHARACTER"] });
+
+		expect(getWeaponEffects(createLedUnit(), [createDetachment(rule)])).toEqual(
+			{ Knife: [plusOneToHit], "Relic blade": [plusOneToHit] },
+		);
+		expect(
+			getWeaponEffects(createSquadUnit(), [createDetachment(rule)]),
+		).toEqual({ Knife: [] });
+	});
+
+	test("leave out whole units, or only the models, with other keywords", () => {
+		const excluded = { excluded: ["CHARACTER"] };
+
+		expect(
+			getWeaponEffects(createLedUnit(), [
+				createDetachment(createRule(excluded)),
+			]),
+		).toEqual({ Knife: [], "Relic blade": [] });
+		expect(
+			getWeaponEffects(createLedUnit(), [
+				createDetachment(createRule({ ...excluded, models: true })),
+			]),
+		).toEqual({ Knife: [plusOneToHit], "Relic blade": [] });
+	});
+
+	test("can be for a datasheet by its name", () => {
+		const rule = createRule({ keywords: ["FACTION SQUADS"], models: true });
+
+		expect(getWeaponEffects(createLedUnit(), [createDetachment(rule)])).toEqual(
+			{ Knife: [plusOneToHit], "Relic blade": [] },
 		);
 	});
 
@@ -138,6 +174,11 @@ describe("rules of detachments", () => {
 		expect(
 			getWeaponEffects(createUnit(leader, "Faction"), detachments),
 		).toEqual({ "Relic blade": [] });
+
+		const ownRule = createRule({ leading: true, single: true });
+		expect(
+			getWeaponEffects(createLedUnit(), [createDetachment(ownRule)]),
+		).toEqual({ Knife: [], "Relic blade": [plusOneToHit] });
 	});
 
 	test("start switched off if they depend on the game", () => {
@@ -153,6 +194,54 @@ describe("rules of detachments", () => {
 		});
 		// Switching it back off is how it starts, so it isn't remembered.
 		expect(switchRule(switched, 0, false)).toEqual(detachment);
+	});
+
+	test("with alternatives can only use one at a time", () => {
+		const detachment = createDetachment(
+			createRule({ alternative: true }),
+			createRule({ alternative: true, optional: true }),
+			createRule({ name: "Other", alternative: true, optional: true }),
+			createRule(),
+		);
+		const second = switchRule(detachment, 1, true);
+
+		expect(second.switched).toEqual({ 0: false, 1: true });
+		// Without the second one, it's the first one again, which starts switched on.
+		expect(switchRule(second, 1, false)).toEqual(detachment);
+		expect(switchRule(second, 0, true)).toEqual(detachment);
+		// They can all be switched off too.
+		expect(switchRule(detachment, 0, false).switched).toEqual({ 0: false });
+		// Those of another rule are a choice of their own.
+		expect(switchRule(second, 2, true).switched).toEqual({
+			0: false,
+			1: true,
+			2: true,
+		});
+		expect(switchRule(second, 3, false).switched).toEqual({
+			0: false,
+			1: true,
+			3: false,
+		});
+	});
+
+	test("with alternatives are shown together", () => {
+		const rules = getRuleSwitches(
+			createSquadUnit(),
+			[
+				createDetachment(
+					createRule({ alternative: true }),
+					createRule({ name: "Other" }),
+					createRule({ alternative: true, optional: true }),
+					createRule(),
+				),
+			],
+			"attack",
+			"ranged",
+		);
+
+		expect(
+			groupAlternatives(rules).map((group) => group.map(({ index }) => index)),
+		).toEqual([[0, 2], [1], [3]]);
 	});
 
 	test("give keywords to units, which other rules can be for", () => {
@@ -244,6 +333,26 @@ describe("saved fights", () => {
 		expect(
 			fitBattle(saved, datasheets, new Map(), detachments).detachments,
 		).toEqual({ attacker: [{ ...host, switched: { 0: true } }], defender: [] });
+	});
+
+	test("keep one of the alternatives that were switched on together, and no rules that are gone", () => {
+		const choice = createDetachment(
+			createRule({ alternative: true, optional: true }),
+			createRule({ alternative: true, optional: true }),
+		);
+		const saved = createBattle([
+			{ ...choice, switched: { 0: true, 1: true, 2: true } },
+		]);
+		const fitted = fitBattle(
+			saved,
+			datasheets,
+			new Map(),
+			new Map([[choice.id, choice]]),
+		);
+
+		expect(fitted.detachments.attacker).toEqual([
+			{ ...choice, switched: { 1: true } },
+		]);
 	});
 
 	test("from before detachments have none", () => {

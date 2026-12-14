@@ -1,6 +1,6 @@
 import type { AttackType } from "./types";
 
-export type Reroll = "ones" | "failed" | "nonCritical";
+export type Reroll = "ones" | "onesAndTwos" | "failed" | "nonCritical";
 
 /** The rolls of an attack that a limited re-roll, such as "re-roll one Hit roll", can be used for. */
 export type LimitedRoll = "hit" | "wound" | "damage";
@@ -14,7 +14,10 @@ export interface Condition {
 	stronger?: boolean;
 	/** Something that has to be true of the attacking unit. */
 	situation?: "charged" | "stationary" | "halfRange";
+	/** Whether the attack is psychic. */
 	psychic?: boolean;
+	/** The abilities that make the weapon one of a kind, of which it needs one, such as "TORRENT" or "MELTA/TORRENT". */
+	weapon?: string;
 }
 
 type EffectValue =

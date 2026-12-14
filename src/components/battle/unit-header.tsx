@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
 import { DetachmentMenu } from "./detachments";
 import { DiceMenu } from "./dice-menu";
+import { EnhancementMenu } from "./enhancements";
 import { FullProfileButton } from "./full-profile";
 import { StratagemMenu } from "./stratagems";
 import { UnitPicker } from "./unit-picker";
@@ -119,7 +120,7 @@ interface UnitSetupProps {
 	onChangeDetachments: (detachments: BattleDetachment[]) => void;
 }
 
-/** Which unit was chosen, together with its characters, its army's detachments, its stratagem and its dice. */
+/** Which unit was chosen, with its characters, its army's detachments, its enhancement, stratagem and dice. */
 export function UnitSetup({
 	side,
 	unit,
@@ -191,6 +192,11 @@ export function UnitSetup({
 				unit={unit}
 				chosen={detachments}
 				onChange={onChangeDetachments}
+			/>
+			<EnhancementMenu
+				unit={unit}
+				detachments={detachments}
+				onChange={onChange}
 			/>
 			<StratagemMenu
 				side={side}

@@ -5,7 +5,7 @@ import type {
 	UnitAbility,
 	UnitKeywords,
 } from "../types";
-import { readAbility } from "./abilities";
+import { IF_ACTIVE, ONE_OF, readChoices } from "./abilities";
 import type { Row } from "./tables";
 import { toPlainText } from "./text";
 
@@ -17,7 +17,7 @@ const NAME = `${WORD}(?: (?:of the|of|the|for|OF THE|OF|THE|FOR) ${WORD}| ${WORD
 const LIST = `${NAME}(?:(?:,? or |,? and |, | ?/ ?)${NAME})*`;
 const NAMES = `(?<names>${LIST})`;
 const EXCLUDING = "(?: ?\\(excluding (?<excluded>[^)]*)\\))?";
-const NOUN = "(units?|models?)(['’]s?)?";
+const NOUN = "(?<noun>units?|models?)(['’]s?)?";
 
 /**
  * The units of the army that a rule is about, such as "friendly ADEPTUS CUSTODES units", "each time an ASTRA
@@ -25,10 +25,11 @@ const NOUN = "(units?|models?)(['’]s?)?";
  * The groups are what's before the keywords, the keywords, the noun, its possessive and what's excluded.
  */
 const UNITS = [
-	// Friendly units that are "within 6" of" or "visible to" the ones that a rule is about are other units. After
-	// "friendly", a word in lower case is a keyword too, as in "friendly grav-assault units".
+	// Friendly units that are "within 6" of" or "visible to" the ones that a rule is about are other units, and so is
+	// the one that "is your WARLORD". After "friendly", a word in lower case is a keyword too, as in "friendly
+	// grav-assault units".
 	new RegExp(
-		`(?<!(?:\\d+" of|\\bvisible to)(?: an?| one| one or more)? )(\\b(?:an? |one )?[Ff]riendly )(?<names>${LIST}|\\p{Ll}[\\p{L}'’-]*) ${NOUN}${EXCLUDING}`,
+		`(?<!(?:\\d+" of|\\bvisible to)(?: an?| one| one or more)? )(\\b(?:an? |one )?[Ff]riendly )(?<names>${LIST}|\\p{Ll}[\\p{L}'’-]*) ${NOUN}(?! is your WARLORD)${EXCLUDING}`,
 		"gu",
 	),
 	new RegExp(
@@ -37,6 +38,24 @@ const UNITS = [
 	),
 	new RegExp(`(^)${NAMES} ${NOUN} only${EXCLUDING}`, "gu"),
 	new RegExp(`(\\b(?:an? |one )?)()${NOUN} from your army${EXCLUDING}`, "gu"),
+	// What a rule says about the characters of a unit that it has already named.
+	new RegExp(
+		`(\\b[Ii]f that CHARACTER model is an? )${NAMES}, that ${NOUN}`,
+		"gu",
+	),
+];
+
+/**
+ * Only some of the models of a unit that the rule has named, as in "that unit's CHARACTER models' attacks", "a KABAL
+ * model in this unit" or "weapons equipped by PENITENT models in that unit".
+ */
+const SOME_MODELS = [
+	new RegExp(`(\\b[Tt]h(?:at|is) unit['’]s )${NAMES} models['’] `, "gu"),
+	// "Each model in this unit" names no keywords, and "non- CHARACTER models in that unit" are all of the others.
+	new RegExp(
+		`(\\b(?<!\\bnon- )(?:an? )?)(?!(?:An?|All|Any|Each|Every|No|One|The) )${NAMES} (models? in th(?:at|is) unit)\\b`,
+		"gu",
+	),
 ];
 
 /**
@@ -47,13 +66,42 @@ const GRANT = new RegExp(
 	`(?<!\\bto )\\b(?:gains?|have|has) (?:the )?(?:(?<named>${NAME}) keyword|(?<keyword>\\p{Lu}[\\p{Lu}\\d'’-]*(?: [\\p{Lu}\\d'’-]+)*)) ?\\.?$`,
 	"u",
 );
+/** A keyword of a list, as in "friendly TERMAGANTS units have: BATTLELINE. ENDLESS MULTITUDE." */
+const GRANTED = /^(?<keyword>\p{Lu}[\p{Lu}\d'’-]*(?: [\p{Lu}\d'’-]+)*)\.$/u;
+/**
+ * "You can select up to 2 TRYGON models from your army. The selected units gain the CHARACTER keyword", so that those
+ * units can have enhancements.
+ */
+const SELECTED = new RegExp(
+	`\\bselect (?:one or more|up to \\d+|\\p{Ll}+) ${NAMES} (?<noun>units?|models?) from your army(?: to gain|\\. (?:The selected units gain|Until the end of the battle, those units have)) the (?<keyword>CHARACTER) keyword`,
+	"u",
+);
+/** "You must select one for that unit: KHORNE. TZEENTCH, NURGLE, SLAANESH", unless it has one of these keywords. */
+const MARKS = new RegExp(
+	`\\bselect an? ${NAMES} unit to include in your army, if that unit is not an? (?<excluded>${NAME}) and does not already have one of the following keywords, you must select one for that unit[^:]*: (?<marks>[\\p{Lu} .,]+)\\. (?=\\p{Lu}\\p{Ll})`,
+	"u",
+);
+/** "You cannot select the KHORNE keyword for a Psyker unit." */
+const UNMARKABLE = new RegExp(
+	`\\b[Yy]ou cannot select the (?<mark>${NAME}) keyword for an? (?<excluded>${NAME}) unit\\b`,
+	"gu",
+);
+/** What each mark does, as in "UNITS THAT GAINED [LETHAL HITS] KHORNE: Each time … TZEENTCH: Each time …". */
+const GAINED =
+	/\bUNITS THAT GAINED (\[[^\]]+\]) (.+?)(?= UNITS THAT GAINED| RESTRICTIONS|$)/g;
+/** "The Conqueror Imperative and Protector Imperative are both active for the bearer's unit." */
+const ALL_ACTIVE =
+	/\bthe [a-z ,]+ (?:doctrine|imperative) are (?:both )?active for (?:this|the bearer['’]s) unit\b[^.]*\./i;
+/** Enhancements that any unit with a keyword can have, as in "It can be given up to one Corsair Enhancement". */
+const FOR_UNITS =
+	/\beach time you add an? .+? unit to your army, it can be given up to one\b/i;
 /** Words that make what follows a choice of the player's. */
 const CHOICE =
 	/\bone of the following\b|\bcan use this (?:ability|enhancement)\b/i;
 
 /** "While a NECRONS CHARACTER model is leading this unit" is about the units that such a leader leads. */
 const LEADER = new RegExp(
-	`\\b([Ww])hile an? ${NAMES} (?:model|unit)${EXCLUDING} is leading (?:this|a) unit`,
+	`\\b([Ww])hile an? ${NAMES} (?<noun>model|unit)${EXCLUDING} is leading (?:this|a) unit`,
 	"gu",
 );
 
@@ -88,6 +136,13 @@ export function importDetachments(
 		const grants = ownRules.flatMap(({ description }) =>
 			readKeywordGrants(description),
 		);
+		const isForUnits = ownRules.some(({ description }) =>
+			FOR_UNITS.test(description),
+		);
+		const activated = ownRules
+			.filter(({ description }) => IF_ACTIVE.test(description))
+			.map(({ description }) => activateAll(description))
+			.join(" ");
 		return {
 			id: row.id,
 			name: toPlainText(row.name ?? ""),
@@ -95,10 +150,23 @@ export function importDetachments(
 			abilities: ownRules.flatMap(({ name, description }) =>
 				readArmyRule(name, description),
 			),
-			enhancements: enhancements.filter(own).flatMap(readEnhancement),
+			enhancements: enhancements
+				.filter(own)
+				.flatMap((enhancement) =>
+					readEnhancement(enhancement, isForUnits, activated),
+				),
 			...(grants.length > 0 && { grants }),
 		};
 	});
+}
+
+/** What a rule does for a unit for which every doctrine or imperative is active, rather than only one. */
+function activateAll(description: string): string {
+	// The name of an ability, as in "Furor Tactics: If the devastator doctrine is active", is a sentence of its own.
+	return description.replace(
+		new RegExp(`(?:(\\p{Lu}\\p{Ll}+):? )?${IF_ACTIVE.source}`, "gu"),
+		(_, name?: string) => (name ? `${name}. ` : ""),
+	);
 }
 
 /**
@@ -106,9 +174,13 @@ export function importDetachments(
  * last one named, and is read as if those were this unit.
  */
 export function readArmyRule(name: string, description: string): UnitAbility[] {
+	const marks = readMarks(description);
+	const sentences = splitSentences(
+		marks.length > 0 ? rewriteMarks(description, marks) : description,
+	);
 	// Sentences before the first that names units, such as "select one of the following abilities", are about them.
 	const parts: { units?: UnitKeywords; text: string }[] = [];
-	for (const sentence of splitSentences(description)) {
+	for (const sentence of sentences) {
 		const found = findUnits(sentence);
 		const last = parts.at(-1);
 		if (last && !(found && last.units)) {
@@ -120,15 +192,37 @@ export function readArmyRule(name: string, description: string): UnitAbility[] {
 	}
 	// Once the rule offers a choice, what it says about other units is part of that choice too.
 	let isChoice = false;
-	return parts.flatMap(({ units, text }) => {
-		const abilities = readAbility(name, toThisUnit(text)).map((ability) => ({
-			...ability,
-			...(isChoice && { optional: true }),
-			...units,
-		}));
+	let isOneOf = marks.length > 0;
+	const abilities = parts.flatMap(({ units, text }) => {
+		const { some, rest } = findSomeModels(text, units);
+		const found = readChoices(name, toThisUnit(rest)).map(
+			({ ability: { leading, ...ability }, alternative }): UnitAbility => ({
+				...ability,
+				// What a leader does for some models of its unit, such as "Rubricae models in that unit", is theirs.
+				...(leading && !some && { leading }),
+				...((isChoice || isOneOf) && { optional: true }),
+				...((alternative || isOneOf) && { alternative: true }),
+				...(some ?? units),
+			}),
+		);
 		isChoice ||= CHOICE.test(text);
-		return abilities;
+		isOneOf ||= ONE_OF.test(text);
+		return found;
 	});
+
+	// Some rules do the same thing in two circumstances, such as within 12" or, for a price, 18".
+	const different = abilities.filter(
+		(ability, index) =>
+			index ===
+			abilities.findIndex(
+				(other) => JSON.stringify(other) === JSON.stringify(ability),
+			),
+	);
+	const isChoiceOfOne =
+		different.filter(({ alternative }) => alternative).length > 1;
+	return isChoiceOfOne
+		? different
+		: different.map(({ alternative: _, ...ability }) => ability);
 }
 
 /**
@@ -136,13 +230,89 @@ export function readArmyRule(name: string, description: string): UnitAbility[] {
  * army gain the SOUL FORGE keyword" or "friendly KELERMORPH/LOCUS models have KILLER".
  */
 export function readKeywordGrants(description: string): KeywordGrant[] {
-	return splitSentences(description).flatMap((sentence) => {
+	const grants: KeywordGrant[] = [];
+	/** The units that a list of keywords is for, if the last sentence was the start of one. */
+	let listed: UnitKeywords | undefined;
+	for (const sentence of splitSentences(description)) {
+		const item = listed && GRANTED.exec(sentence)?.groups?.keyword;
+		if (listed && item) {
+			grants.push({ keyword: item, ...listed });
+			continue;
+		}
+
 		const units = findUnits(sentence);
 		const { named, keyword = named } = GRANT.exec(sentence)?.groups ?? {};
-		return units?.keywords && keyword
-			? { keyword: keyword.toUpperCase(), ...units }
-			: [];
-	});
+		if (units?.keywords && keyword) {
+			grants.push({ keyword: keyword.toUpperCase(), ...units });
+		}
+		listed = units?.keywords && / have:$/.test(sentence) ? units : undefined;
+	}
+
+	const {
+		names,
+		noun = "",
+		keyword,
+	} = SELECTED.exec(description)?.groups ?? {};
+	if (keyword) {
+		const units = readKeywords(names, "", isModels(noun));
+		grants.push({ keyword, ...units, selected: true });
+	}
+	for (const { keyword, names, unmarked, excluded } of readMarks(description)) {
+		const without = [unmarked, keyword, ...excluded].join("/");
+		grants.push({ keyword, ...readKeywords(names, without), selected: true });
+	}
+	return grants;
+}
+
+/** A keyword such as "KHORNE" that the player selects for units, each of which only has one. */
+interface Mark {
+	keyword: string;
+	/** The units that have marks. */
+	names: string;
+	/** Those that only have a mark if it's on their datasheet. */
+	unmarked: string;
+	/** Those that can't have this one, because they have another, or because the rule says so. */
+	excluded: string[];
+}
+
+function readMarks(description: string): Mark[] {
+	const {
+		names = "",
+		excluded: unmarked = "",
+		marks = "",
+	} = MARKS.exec(description)?.groups ?? {};
+	const all = splitKeywords(marks.replace(/\. /g, ", "));
+	const restrictions = [...description.matchAll(UNMARKABLE)];
+	return all.map((keyword) => ({
+		keyword,
+		names,
+		unmarked,
+		excluded: [
+			...all.filter((other) => other !== keyword),
+			...restrictions
+				.filter(({ groups }) => groups?.mark === keyword)
+				.flatMap(({ groups }) => splitKeywords(groups?.excluded ?? "")),
+		],
+	}));
+}
+
+/**
+ * What a rule about marks does, after how they're selected. Says which units each part is for, and that they have the
+ * ability that they gained too.
+ */
+function rewriteMarks(description: string, marks: Mark[]): string {
+	return [...description.matchAll(GAINED)]
+		.map(([, gained, list = ""]) =>
+			marks.reduce(
+				(text, { keyword, names, excluded }) =>
+					text.replace(
+						`${keyword}: `,
+						`${names} units from your army (excluding ${excluded.join("/")} units): This unit's attacks have ${gained}. `,
+					),
+				list,
+			),
+		)
+		.join(" ");
 }
 
 /**
@@ -160,12 +330,29 @@ function splitSentences(description: string): string[] {
 /**
  * Reads an enhancement that changes a fight, which can be limited to models or units with some keywords. Like the
  * rules of an army, what it does to friendly units with some keywords is for those of the bearer's unit.
+ * @param isForUnits Whether the detachment gives its enhancements to units that aren't characters too.
+ * @param activated What its rules do for a unit for which every doctrine or imperative is active.
  */
-function readEnhancement(row: Row): Enhancement | [] {
-	const name = toPlainText(row.name ?? "").replace(/ \(Aura\)$/i, "");
-	const text = toPlainText(row.description ?? "");
+function readEnhancement(
+	row: Row,
+	isForUnits: boolean,
+	activated: string,
+): Enhancement | [] {
+	const name = toPlainText(row.name ?? "").replace(
+		/ \((?:Aura|one per army)\)$/i,
+		"",
+	);
+	const text = toPlainText(row.description ?? "")
+		.replace(/\bthe bearers\b/gi, "the bearer's")
+		.replace(/\b(the bearer's) pistols\b/gi, "$1 [CLOSE-QUARTERS] weapons")
+		// The only ranged weapon of the only model that can have an enhancement for it.
+		.replace(/\bShokk Attack Gun weapon has\b/g, "ranged weapons have")
+		// The Chaos Spawn of the only army with an enhancement for them have both words as one keyword.
+		.replace(/^Spawn unit only\b/i, "Chaos Spawn unit only")
+		.replace(ALL_ACTIVE, () => activated);
 	const [first = "", ...rest] = text.split(/(?<=\.) +/);
 	const bearer = readBearer(first);
+	const isUpgrade = row.upgrade === "true" || (isForUnits && !bearer?.models);
 	const abilities = readArmyRule(name, bearer ? rest.join(" ") : text);
 	if (!row.id || abilities.length === 0) return [];
 
@@ -173,7 +360,7 @@ function readEnhancement(row: Row): Enhancement | [] {
 		id: row.id,
 		name,
 		cost: Number.parseInt(row.cost ?? "", 10) || 0,
-		...(row.upgrade === "true" && { upgrade: true }),
+		...(isUpgrade && { upgrade: true }),
 		...bearer,
 		abilities,
 	};
@@ -181,15 +368,47 @@ function readEnhancement(row: Row): Enhancement | [] {
 
 /**
  * Reads the first sentence of an enhancement if it says which models can have it, as in "ADEPTUS CUSTODES model
- * (excluding TERMINATOR models) only", "Astra Militarum officer model only" or "Big Mek with Shokk Attack Gun model
- * only". What the model is equipped with is left out.
+ * (excluding TERMINATOR models) only", "Big Mek with Shokk Attack Gun model only" or "HERETIC ASTARTES model with the
+ * Deep Strike ability only", which leaves out what comes after the models.
  */
 function readBearer(sentence: string): UnitKeywords | undefined {
 	const excluded = /\(excluding ([^)]*)\)/.exec(sentence)?.[1];
-	const names = /^([^.]+?)(?: with [^.]+?)? only\.?$/u
-		.exec(sentence.replace(/ ?\(excluding [^)]*\)/, ""))?.[1]
-		?.replace(/ (?:units?|models?)$/i, "");
-	return names === undefined ? undefined : readKeywords(names, excluded);
+	// "Kroot Flesh Shaper only" is about the model too.
+	const { names, noun = "model" } =
+		/^(?:friendly )?(?<names>[^.]+?)(?: (?<noun>units?|models?)(?: with [^.]+)?)? only\.?$/iu.exec(
+			sentence.replace(/ ?\(excluding [^)]*\)/, ""),
+		)?.groups ?? {};
+	return names === undefined
+		? undefined
+		: readKeywords(names, excluded, isModels(noun));
+}
+
+/**
+ * Finds out whether a rule about some units is only for some of their models, such as "that unit's CHARACTER models".
+ * Returns those, if so, and the text without their keywords.
+ */
+function findSomeModels(
+	text: string,
+	units?: UnitKeywords,
+): { some?: UnitKeywords; rest: string } {
+	const names = SOME_MODELS.flatMap((pattern) =>
+		[...text.matchAll(pattern)].flatMap(({ groups }) =>
+			splitKeywords(groups?.names ?? ""),
+		),
+	);
+	if (names.length === 0) return { rest: text };
+
+	const all = units?.keywords ?? [];
+	const keywords = names.flatMap((name) => {
+		const having = all.filter((other) => ` ${other} `.includes(` ${name} `));
+		if (having.length > 0) return having;
+		return all.length > 0 ? all.map((other) => `${other} ${name}`) : name;
+	});
+	const [possessive, inUnit] = SOME_MODELS as [RegExp, RegExp];
+	return {
+		some: { ...units, keywords: [...new Set(keywords)], models: true },
+		rest: text.replace(possessive, "$1").replace(inUnit, "$1$3"),
+	};
 }
 
 /**
@@ -200,9 +419,16 @@ function readBearer(sentence: string): UnitKeywords | undefined {
 function findUnits(sentence: string): UnitKeywords | undefined {
 	for (const pattern of [LEADER, ...UNITS]) {
 		const [match] = sentence.matchAll(pattern);
-		if (match) return readKeywords(match.groups?.names, match.groups?.excluded);
+		if (!match) continue;
+		const { names, excluded, noun = "" } = match.groups ?? {};
+		// The leader of a unit is a model, even when the rule calls it a unit.
+		return readKeywords(names, excluded, pattern === LEADER || isModels(noun));
 	}
 	return undefined;
+}
+
+function isModels(noun: string): boolean {
+	return /^models?$/i.test(noun);
 }
 
 /** An aura of the bearer of an enhancement always reaches the bearer's own unit. */
@@ -246,7 +472,7 @@ function toThisUnit(sentence: string): string {
 }
 
 /** Reads keywords such as "Adeptus Custodes Infantry or Mounted", and those that are excluded. */
-function readKeywords(names = "", excluded = ""): UnitKeywords {
+function readKeywords(names = "", excluded = "", models = false): UnitKeywords {
 	const keywords = splitKeywords(names);
 	const without = splitKeywords(
 		excluded.replace(/\b(?:units?|models?)\b/gi, ""),
@@ -254,6 +480,7 @@ function readKeywords(names = "", excluded = ""): UnitKeywords {
 	return {
 		...(keywords.length > 0 && { keywords }),
 		...(without.length > 0 && { excluded: without }),
+		...(models && keywords.length + without.length > 0 && { models }),
 	};
 }
 

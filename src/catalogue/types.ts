@@ -181,14 +181,25 @@ export interface UnitKeywords {
 	keywords?: string[];
 	/** A unit mustn't have any of these. */
 	excluded?: string[];
+	/**
+	 * Whether the rule is for models, as in "ADEPTUS CUSTODES CHARACTER models", which need the keywords themselves.
+	 * Rules for units are for whole units, characters attached to them included, and a unit has the keywords of all
+	 * of its models.
+	 */
+	models?: boolean;
 }
 
 /** An ability of a detachment's rule, which only the units with its keywords have. */
-export type UnitAbility = Ability & UnitKeywords;
+export interface UnitAbility extends Ability, UnitKeywords {
+	/** Only one of the abilities of a rule that have this can be used at a time, as in "select one of the following". */
+	alternative?: boolean;
+}
 
 /** A keyword that a detachment gives to the units with other keywords, as in "friendly KELERMORPH models have KILLER". */
 export interface KeywordGrant extends UnitKeywords {
 	keyword: string;
+	/** Whether only some of these units have it, which the player selects for the army. */
+	selected?: boolean;
 }
 
 /** What a character model of the army can take, or a unit if it's an upgrade, for points. */
@@ -197,7 +208,7 @@ export interface Enhancement extends UnitKeywords {
 	name: string;
 	/** What it costs in points. */
 	cost: number;
-	/** Given to a unit that isn't a character, which can be done up to three times in an army. */
+	/** Whether units that aren't characters can have it too. */
 	upgrade?: boolean;
 	/** What it does, to the models of the unit with the keywords if an ability has them, as an aura of the bearer. */
 	abilities: UnitAbility[];

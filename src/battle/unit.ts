@@ -107,6 +107,7 @@ export function joinUnit(character: BattleUnit, datasheet: Unit): BattleUnit {
 			models: sortModels([...unit.models, ...character.models]),
 			weapons: [...unit.weapons, ...character.weapons],
 			abilities: [...unit.abilities, ...character.abilities],
+			...(character.enhancement && { enhancement: character.enhancement }),
 		},
 		[...(unit.wargear ?? []), ...(character.wargear ?? [])],
 	);
@@ -114,9 +115,10 @@ export function joinUnit(character: BattleUnit, datasheet: Unit): BattleUnit {
 
 export function detachUnit(unit: BattleUnit, partId: string): BattleUnit {
 	const isLeft = (item: { partId: string }) => item.partId !== partId;
+	const { enhancement, ...rest } = unit;
 	return withWargear(
 		{
-			...unit,
+			...(enhancement?.bearer === partId ? rest : unit),
 			parts: unit.parts.filter(({ id }) => id !== partId),
 			models: unit.models.filter(isLeft),
 			weapons: unit.weapons.filter(isLeft),

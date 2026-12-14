@@ -93,6 +93,14 @@ describe("Applying the changes", () => {
 		]);
 	});
 
+	test("to a newer version leaves out the changes to an object that it no longer has", () => {
+		const change = diff(
+			{ wargear: { name: "Drone", extra: 0 }, count: 1 },
+			{ wargear: { name: "Drone", extra: 2 }, count: 4 },
+		);
+		expect(patch({ count: 1 }, change ?? null)).toEqual({ count: 4 });
+	});
+
 	test("to a newer version leaves out the changes to an item that another one has taken the place of", () => {
 		const change = diff(
 			[{ id: "weapon-1", name: "Rifle", count: 1 }],
