@@ -150,12 +150,25 @@ export interface Unit {
 	abilities: Ability[];
 	/** Left out if the models can't take any that changes a fight. */
 	wargear?: Wargear[];
+	/** The rules of its army that change a fight and are for it. Left out if there are none. */
+	armyRules?: ArmyRule[];
 	/** The ids of the units that this unit can lead or support. */
 	leads: string[];
 	/** The ids of the stratagems that can be used on it, out of those in the catalogue. */
 	stratagems: string[];
 	/** The dice that its army keeps to use instead of rolling, such as "Miracle dice". */
 	dice?: string;
+}
+
+/** A rule that the units of an army share, such as "Dark Pacts" or "Voice of Command". */
+export interface ArmyRule {
+	id: string;
+	name: string;
+	abilities: UnitAbility[];
+	/** How many of its alternatives can be used at a time, if that's more than one, as in "activate up to two". */
+	limit?: number;
+	/** Whether units have it as allies in another army too, because it doesn't ask for their own army. */
+	forAllies?: boolean;
 }
 
 /** A way of organising an army, which comes with its own rule, stratagems and enhancements. */
@@ -170,6 +183,10 @@ export interface Detachment {
 	enhancements: Enhancement[];
 	/** Keywords that its rule gives to units, which its abilities, enhancements and stratagems can be for. */
 	grants?: KeywordGrant[];
+	/** The rules of an army that it gives to units that don't have them otherwise, such as allies. */
+	gains?: (ArmyRule & UnitKeywords)[];
+	/** The names of the army's rules that units don't have with it, or that its own rule includes. */
+	loses?: string[];
 }
 
 /**
@@ -191,7 +208,10 @@ export interface UnitKeywords {
 
 /** An ability of a detachment's rule, which only the units with its keywords have. */
 export interface UnitAbility extends Ability, UnitKeywords {
-	/** Only one of the abilities of a rule that have this can be used at a time, as in "select one of the following". */
+	/**
+	 * Only one of the abilities of a rule that have this can be used at a time, as in "select one of the following",
+	 * unless the rule has another limit.
+	 */
 	alternative?: boolean;
 }
 
@@ -210,6 +230,8 @@ export interface Enhancement extends UnitKeywords {
 	cost: number;
 	/** Whether units that aren't characters can have it too. */
 	upgrade?: boolean;
+	/** Whether the unit can use every alternative of its army's rules at the same time, such as both imperatives. */
+	unlimited?: boolean;
 	/** What it does, to the models of the unit with the keywords if an ability has them, as an aura of the bearer. */
 	abilities: UnitAbility[];
 }

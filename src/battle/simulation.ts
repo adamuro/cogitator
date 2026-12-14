@@ -14,6 +14,7 @@ import type {
 	TargetGroup,
 } from "@/simulation/types";
 import { getModelId } from "./amounts";
+import { addArmyRules } from "./army-rules";
 import { addDetachments, NO_DETACHMENTS } from "./detachments";
 import { addEnhancement } from "./enhancements";
 import { addStratagem } from "./stratagems";
@@ -81,7 +82,7 @@ export function getFight({
 
 	const weapons = getAttackingWeapons(
 		addStratagem(
-			addArmyRules(attacker, detachments.attacker),
+			addRules(attacker, detachments.attacker),
 			stratagems.attacker,
 			"attacker",
 			attackType,
@@ -90,7 +91,7 @@ export function getFight({
 	);
 	const target = getTarget(
 		addStratagem(
-			addArmyRules(defender, detachments.defender),
+			addRules(defender, detachments.defender),
 			stratagems.defender,
 			"defender",
 			attackType,
@@ -509,10 +510,13 @@ export function getHazardDamage(
 	return count * HAZARD_CHANCE * (isBig ? 3 : 1);
 }
 
-/** Adds what the detachments of a unit's army do for it, and its enhancement. */
-export function addArmyRules(
+/** Adds what a unit's army does for it, the detachments of the army, and the unit's enhancement. */
+export function addRules(
 	unit: BattleUnit,
 	detachments: BattleDetachment[],
 ): BattleUnit {
-	return addEnhancement(addDetachments(unit, detachments), detachments);
+	return addEnhancement(
+		addDetachments(addArmyRules(unit, detachments), detachments),
+		detachments,
+	);
 }

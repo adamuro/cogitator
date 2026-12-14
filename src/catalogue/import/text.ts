@@ -143,6 +143,17 @@ export function capitalise(text: string): string {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Words that stay in lower case in the middle of a name, as in "Armour of Contempt". */
+const MINOR_WORDS =
+	/(?<=.)\b(?:a|an|and|as|at|by|for|from|in|into|of|on|or|the|to|with)\b/gi;
+
+/** Turns the name of a rule in capitals, such as "TWIST OF FATE", into "Twist of Fate". */
+export function toRuleName(name: string): string {
+	return toTitleCase(toPlainText(name)).replace(MINOR_WORDS, (word) =>
+		word.toLowerCase(),
+	);
+}
+
 /** Turns names in capitals, such as "CADIAN COMMANDER", into "Cadian Commander". */
 export function toTitleCase(name: string): string {
 	if (name !== name.toUpperCase()) return capitalise(name);

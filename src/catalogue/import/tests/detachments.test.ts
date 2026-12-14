@@ -98,6 +98,56 @@ test("only detachments of the regular game are imported, with their rules and en
 	]);
 });
 
+describe("the rules of an army", () => {
+	const pacts = { id: "pacts", name: "Dark Pacts", abilities: [] };
+	const importRule = (description: string) =>
+		importDetachments(
+			[{ id: "dynasty", faction_id: "NEC", name: "Awakened Dynasty" }],
+			ARMIES,
+			[{ detachment_id: "dynasty", name: "Slaves to None", description }],
+			[],
+			[pacts],
+		)[0];
+
+	test("can be lost with a detachment, or be a part of its own rule", () => {
+		expect(
+			importRule(
+				"HERETIC ASTARTES models from your army lose the Dark Pacts ability. Ranged weapons equipped by HERETIC ASTARTES models from your army have the [ASSAULT] ability.",
+			)?.loses,
+		).toEqual(["Dark Pacts"]);
+		expect(
+			importRule(
+				"Each time a unit with one of these keywords gains a weapon ability as the result of a Dark Pact and does not fail the resulting Leadership test, until the end of the phase, that unit gains the associated ability below.",
+			)?.loses,
+		).toEqual(["Dark Pacts"]);
+		// Their units change between two abilities, rather than losing either for good.
+		expect(
+			importRule(
+				"If you do, LEAGUES OF VOTANN units from your army lose the Hostile Acquisition ability and gain the Fortify Takeover ability, or vice versa.",
+			),
+		).not.toHaveProperty("loses");
+	});
+
+	test("can be given to other units by a detachment", () => {
+		expect(
+			importRule(
+				"SHADOW LEGION TZEENTCH units only. This unit has Stealth. SHADOW LEGION UNDIVIDED units only. This unit has the Dark Pacts army rule, even though your Army Faction is not HERETIC ASTARTES.",
+			)?.gains,
+		).toEqual([{ ...pacts, keywords: ["SHADOW LEGION UNDIVIDED"] }]);
+		expect(
+			importRule(
+				"BLOOD LEGIONS units from your army gain the Dark Pacts ability.",
+			)?.gains,
+		).toEqual([{ ...pacts, keywords: ["BLOOD LEGIONS"] }]);
+		// Not every ability that units gain is the rule of an army.
+		expect(
+			importRule(
+				"NECRONS units from your army have the Feel No Pain 6+ ability.",
+			),
+		).not.toHaveProperty("gains");
+	});
+});
+
 describe("rules of an army", () => {
 	test("are for the units with the keywords that they name", () => {
 		expect(
@@ -361,6 +411,20 @@ describe("rules of an army", () => {
 				],
 				excluded: ["KHORNE", "CHAOS UNDIVIDED"],
 			},
+			// Units with other marks only have the ability itself.
+			{
+				...choice,
+				effects: [{ type: "keyword", value: "LETHAL HITS" }],
+				keywords: ["HERETIC ASTARTES NURGLE"],
+			},
+			{
+				...choice,
+				effects: [{ type: "keyword", value: "SUSTAINED HITS 1" }],
+				keywords: [
+					"HERETIC ASTARTES KHORNE",
+					"HERETIC ASTARTES CHAOS UNDIVIDED",
+				],
+			},
 		]);
 	});
 
@@ -450,6 +514,19 @@ describe("rules of an army", () => {
 		).toEqual([
 			{ keyword: "BATTLELINE", keywords: ["TEMPESTUS SCIONS"] },
 			{ keyword: "ENDLESS MULTITUDE", keywords: ["TEMPESTUS SCIONS"] },
+		]);
+	});
+
+	test("can give two keywords at once", () => {
+		const keywords = ["BE'LAKOR", "HERETIC ASTARTES"];
+
+		expect(
+			readKeywordGrants(
+				"KEYWORDS Be'lakor and Heretic Astartes units from your army gain the SHADOW LEGION and UNDIVIDED keywords.",
+			),
+		).toEqual([
+			{ keyword: "SHADOW LEGION", keywords },
+			{ keyword: "UNDIVIDED", keywords },
 		]);
 	});
 
@@ -669,6 +746,32 @@ describe("enhancements", () => {
 				],
 			},
 		]);
+	});
+
+	test("can let the unit use every alternative of its army's rule", () => {
+		expect(
+			readEnhancements({
+				description:
+					"ADEPTUS MECHANICUS model only (excluding Cybernetica Datasmith models). The Conqueror Imperative and Protector Imperative are both active for the bearer's unit.",
+			}),
+		).toEqual([
+			{
+				id: "1",
+				name: "Veil of Darkness",
+				cost: 20,
+				keywords: ["ADEPTUS MECHANICUS"],
+				excluded: ["CYBERNETICA DATASMITH"],
+				models: true,
+				unlimited: true,
+				abilities: [],
+			},
+		]);
+		expect(
+			readEnhancements({
+				description:
+					"WORLD EATERS model only. (Once per battle, per army) In your Command phase, you can use this ability. If you do, every Blessing of Khorne is active for this unit until the start of your next turn.",
+			}),
+		).toMatchObject([{ unlimited: true, abilities: [] }]);
 	});
 
 	test("can be for some of the bearer's weapons", () => {

@@ -83,6 +83,10 @@ const COUNT = `(?:up to )?(?:${Object.keys(COUNTS).join("|")}|\\d)`;
 /** One of the rolls in "re-roll one hit roll, one wound roll or one saving throw". */
 const LIMITED_ROLL = `${COUNT} (?:(?:hit|wound|damage|advance|charge) rolls?|saving throws?)`;
 
+/** What attacks can ignore modifiers to, with or without saying again that it's about modifiers. */
+const IGNORED =
+	"(?:(?:any or all |all )?modifiers to )?(?:the |that attack's (?:or that weapon's )?|(?:this|your) unit's )?(?:(?:hit|wound) rolls?|(?:ballistic|weapon) skill(?: (?:or|and) weapon skill)? characteristics?|[bw]s\\b)(?: of that weapon)?";
+
 export const EFFECTS: Phrase<Effect[]>[] = [
 	{
 		// "re-roll one hit roll and you can re-roll one wound roll", or "re-roll one hit roll, one wound roll or one
@@ -157,6 +161,22 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		subject: 3,
 	},
 	{
+		// "improve the save characteristic of models in this unit by 1 (this cannot improve a model's save to better than
+		// 3+)"
+		pattern: new RegExp(
+			`(improve|worsen) the save characteristic (of ${OWN_UNIT}) by (\\d)(?: \\(this cannot improve a model's save to better than (\\d)\\+\\))?`,
+			"g",
+		),
+		read: ([, verb = "", , value = "", best]) => [
+			{
+				type: "save",
+				value: Number(value) * (verb === "improve" ? 1 : -1),
+				...(best && { best: Number(best) }),
+			},
+		],
+		subject: 2,
+	},
+	{
 		pattern: /halve the damage characteristic/g,
 		read: () => [{ type: "halfDamage" }],
 	},
@@ -219,14 +239,21 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 				: [],
 	},
 	{
-		pattern:
-			/ignore (?:any or all )?modifiers to (?:the )?(?:hit rolls?|(?:ballistic|weapon) skill[a-z ]*?characteristics?)(?: and (?:any or all )?(?:modifiers to )?(?:the )?(?:hit rolls?|(?:ballistic|weapon) skill characteristics?))*(?: of that weapon)?/g,
+		// "ignore any or all modifiers to the hit roll", "ignore modifiers to bs and ws, hit rolls and wound rolls", "ignore
+		// any or all modifiers to that attack's ballistic skill characteristic and/or to the hit roll"
+		pattern: new RegExp(
+			`ignore ${IGNORED}(?:(?:,|;|\\/| and\\/or| and| or)(?: to)? ?${IGNORED})*`,
+			"g",
+		),
 		read: ([text = ""]) => [
 			...(text.includes("hit roll")
 				? [{ type: "ignoreHitModifiers" } as const]
 				: []),
-			...(text.includes("skill")
+			...(/skill|\b[bw]s\b/.test(text)
 				? [{ type: "ignoreSkillModifiers" } as const]
+				: []),
+			...(text.includes("wound roll")
+				? [{ type: "ignoreWoundModifiers" } as const]
 				: []),
 		],
 	},

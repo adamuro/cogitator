@@ -45,6 +45,11 @@ export function createUnit(unit: Unit, army?: string): BattleUnit {
 /** Adds a character to the unit that it leads or supports. */
 export function attachUnit(unit: BattleUnit, attached: Unit): BattleUnit {
 	const { id: partId, name, keywords, points } = attached;
+	const isAlly =
+		unit.army !== undefined && !attached.armies.includes(unit.army);
+	const armyRules = (attached.armyRules ?? []).filter(
+		({ forAllies }) => forAllies || !isAlly,
+	);
 	const models = attached.models.map((model, index) => ({
 		...model,
 		id: getModelId(partId, index),
@@ -85,7 +90,16 @@ export function attachUnit(unit: BattleUnit, attached: Unit): BattleUnit {
 	return withWargear(
 		{
 			...unit,
-			parts: [...unit.parts, { id: partId, name, keywords, points }],
+			parts: [
+				...unit.parts,
+				{
+					id: partId,
+					name,
+					keywords,
+					points,
+					...(armyRules.length > 0 && { armyRules }),
+				},
+			],
 			models: sortModels([...unit.models, ...models]),
 			weapons: [...unit.weapons, ...weapons],
 			abilities: [...unit.abilities, ...abilities],
@@ -103,6 +117,7 @@ export function joinUnit(character: BattleUnit, datasheet: Unit): BattleUnit {
 	return withWargear(
 		{
 			...unit,
+			...(character.switched && { switched: character.switched }),
 			parts: [...unit.parts, ...character.parts],
 			models: sortModels([...unit.models, ...character.models]),
 			weapons: [...unit.weapons, ...character.weapons],

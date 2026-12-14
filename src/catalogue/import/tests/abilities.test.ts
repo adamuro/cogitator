@@ -689,6 +689,33 @@ describe("rules for friendly units nearby", () => {
 	});
 });
 
+describe("modifiers that attacks can ignore", () => {
+	const hit = { type: "ignoreHitModifiers" };
+	const skill = { type: "ignoreSkillModifiers" };
+	const wound = { type: "ignoreWoundModifiers" };
+
+	test.each([
+		[
+			"This unit's attacks can ignore modifiers to: BS/WS. Hit rolls.",
+			[hit, skill],
+		],
+		[
+			"This unit's attacks can ignore modifiers to: BS. WS. Hit rolls and wound rolls.",
+			[hit, skill, wound],
+		],
+		[
+			"Each time a model in this unit makes an attack, you can ignore any or all modifiers to that attack's Ballistic Skill or Weapon Skill characteristics and/or any or all modifiers to the Hit roll.",
+			[hit, skill],
+		],
+		[
+			"Each time this unit makes an attack, you can ignore any or all modifiers to the Hit roll.",
+			[hit],
+		],
+	])("are read from %s", (description, effects) => {
+		expect(read(description)).toEqual([{ side: "attack", effects }]);
+	});
+});
+
 describe("targets without the benefit of cover", () => {
 	test("are what the unit's ranged attacks ignore", () => {
 		expect(

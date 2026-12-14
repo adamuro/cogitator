@@ -167,7 +167,12 @@ function EnhancementItem({
 					{enhancement.cost} pts
 				</span>
 				<span className="block text-muted-foreground">
-					{describeAbilities(enhancement.abilities)}
+					{[
+						describeAbilities(enhancement.abilities),
+						enhancement.unlimited && "Every choice of the army rule",
+					]
+						.filter(Boolean)
+						.join(", ")}
 				</span>
 			</span>
 			{isSelected && <Check className="mt-0.5" />}
@@ -203,6 +208,7 @@ export function EnhancementRules({
 			<Rules
 				unit={unit}
 				rules={rules}
+				attackType={attackType}
 				onChange={(changed) => onChange({ ...unit, enhancement: changed })}
 			/>
 		</PanelSection>

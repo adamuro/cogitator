@@ -91,6 +91,9 @@ const AURA =
 /** A friendly unit that the ability can select, which can be the unit itself if it has the keywords. */
 const SELECTED =
 	/(?:at the start of [^,.]+, )?select one friendly ([a-z' -]+?) unit within \d+" of (?:the bearer|this model|this unit)(?:'s unit)?\. ?(.*)/i;
+/** "Ignore modifiers to your unit's: BS. Hit rolls and wound rolls." is a list, rather than two sentences. */
+const IGNORED_LIST =
+	/\b(ignore modifiers to)(?: (?:your|this) unit's| the following)?( until [^.:]*)?: ((?:(?:[BW]S|(?:hit|wound) rolls)(?:(?:\/| and )(?:[BW]S|(?:hit|wound) rolls))*(?:\. ?|$))+)/gi;
 /** An enemy unit that can't have cover, which is as if the attacks of this unit ignored it. */
 const NO_COVER =
 	/(?:that|the selected) (?:enemy )?unit cannot have the benefit of cover/gi;
@@ -376,7 +379,7 @@ export function readChoices(
 }
 
 /** The attacks of the phase that a rule is used in, unless it's used in both or neither. */
-function readPhase(sentence: string): AttackType | undefined {
+export function readPhase(sentence: string): AttackType | undefined {
 	const isRanged = /\bshooting phase\b|\bselected to shoot\b/i.test(sentence);
 	const isMelee = /\bfight phase\b|\bselected to fight\b|\bor fight\b/i.test(
 		sentence,
@@ -410,6 +413,11 @@ function rewriteForOwnUnit(description: string, keywords?: string[]): string {
 			);
 	return (
 		text
+			.replace(
+				IGNORED_LIST,
+				(_, ignore: string, until = "", list = "") =>
+					`${ignore} ${list.trim().replace(/\.$/, "").replace(/\. /g, ", ")}${until}. `,
+			)
 			.replace(AURA, (aura, names: string, rest: string) =>
 				hasKeywords(names) ? toThisUnit(capitalise(rest)) : aura,
 			)

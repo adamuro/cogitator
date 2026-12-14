@@ -9,11 +9,7 @@ import type {
 } from "../types";
 import { readChoices } from "./abilities";
 import type { Row } from "./tables";
-import { toPlainText, toTitleCase } from "./text";
-
-/** Words that stay in lower case in the middle of a name, as in "Armour of Contempt". */
-const MINOR_WORDS =
-	/(?<=.)\b(?:a|an|and|as|at|by|for|from|in|into|of|on|or|the|to|with)\b/gi;
+import { toPlainText, toRuleName } from "./text";
 
 /** "Select either the [LETHAL HITS] or [SUSTAINED HITS 1] ability." */
 const SELECTION =
@@ -89,10 +85,7 @@ export function importStratagems(
 
 /** Reads what a stratagem does to attacks. */
 export function readStratagem(row: Row): Omit<Stratagem, "id" | "detachment"> {
-	const name = toTitleCase(toPlainText(row.name ?? "")).replace(
-		MINOR_WORDS,
-		(word) => word.toLowerCase(),
-	);
+	const name = toRuleName(row.name ?? "");
 	const effect = toPlainText(row.description ?? "")
 		.match(/EFFECT:(.*?)(?:RESTRICTIONS:|$)/)?.[1]
 		?.trim();

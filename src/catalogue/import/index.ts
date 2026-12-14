@@ -1,6 +1,7 @@
 import type { Catalogue, Unit } from "../types";
 import { importAbilities, readAbility } from "./abilities";
 import { getArmies, shareWithChapters } from "./armies";
+import { addArmyRules, importArmyRules } from "./army-rules";
 import { mergeCopies } from "./copies";
 import { importDetachments } from "./detachments";
 import { importModels } from "./models";
@@ -32,11 +33,17 @@ export function buildCatalogue(
 	const sources = new Map(tables.Source.map((row) => [row.id ?? "", row]));
 	const abilityNames = getAbilityNames(tables.Abilities);
 	const dice = getDice(tables.Abilities, tables.Datasheets_abilities);
+	const armyRules = importArmyRules(
+		tables.Abilities,
+		tables.Datasheets_abilities,
+		tables.Detachment_abilities,
+	);
 	const detachments = importDetachments(
 		tables.Detachments,
 		factions,
 		tables.Detachment_abilities,
 		tables.Enhancements,
+		armyRules.map(({ rule }) => rule),
 	);
 	const stratagems = importStratagems(tables.Stratagems, detachments);
 	const stratagemIds = new Set(stratagems.map(({ id }) => id));
@@ -143,9 +150,11 @@ export function buildCatalogue(
 	const updated = tables.Last_update[0]?.last_update?.split(" ")[0] ?? "";
 	return {
 		updated,
-		units: shareWithChapters(mergeCopies(units), getFactionKeywords).sort(
-			(a, b) => a.name.localeCompare(b.name),
-		),
+		units: addArmyRules(
+			shareWithChapters(mergeCopies(units), getFactionKeywords),
+			armyRules,
+			tables.Datasheets_abilities,
+		).sort((a, b) => a.name.localeCompare(b.name)),
 		detachments: detachments.sort((a, b) => a.name.localeCompare(b.name)),
 		stratagems,
 	};

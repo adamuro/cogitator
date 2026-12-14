@@ -8,21 +8,31 @@ import {
 import type { BattleUnit } from "@/battle/types";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
+import type { AttackType } from "@/simulation/types";
 
 interface RulesProps<Source extends Switchable> {
 	unit: BattleUnit;
 	/** Those that change this side of the fight. */
 	rules: UnitRule<Source>[];
-	/** Gets the detachment or the enhancement that a rule comes from, once the player switches it. */
+	attackType: AttackType;
+	/** Gets what a rule comes from, such as the detachment, once the player switches it. */
 	onChange: (source: Source) => void;
 }
 
-/** The rules of detachments or enhancements, each with a switch, or with a chip for each of its alternatives. */
+/** The rules of an army, its detachments or enhancements, each with a switch, or with a chip for each alternative. */
 export function Rules<Source extends Switchable>({
 	unit,
 	rules,
+	attackType,
 	onChange,
 }: RulesProps<Source>) {
+	// What a rule does for the other type of attack would only be in the way.
+	const describe = ({ ability }: UnitRule<Source>) =>
+		describeEffects(
+			ability.effects.filter(
+				({ when }) => !when?.attack || when.attack === attackType,
+			),
+		);
 	const toggle = ({ source, index, active }: UnitRule<Source>) =>
 		onChange(switchRule(source, index, !active));
 
@@ -43,7 +53,7 @@ export function Rules<Source extends Switchable>({
 						>
 							{rule.ability.name}
 							<span className="block text-muted-foreground">
-								{describeEffects(rule.ability.effects)}
+								{describe(rule)}
 								{holders}
 							</span>
 						</Switch>
@@ -68,7 +78,7 @@ export function Rules<Source extends Switchable>({
 									pressed={alternative.active}
 									onClick={() => toggle(alternative)}
 								>
-									{describeEffects(alternative.ability.effects)}
+									{describe(alternative)}
 									{!isShared && nameHolders(unit, alternative)}
 								</Toggle>
 							))}

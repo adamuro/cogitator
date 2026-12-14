@@ -292,7 +292,8 @@ function resolveWound(context: Context, toughness: number): Check {
 	const { weapon, situation, keywords, attackEffects, targetEffects } = context;
 	const strength = Math.max(
 		1,
-		weapon.profile.strength + sumValues(attackEffects, "strength"),
+		weapon.profile.strength +
+			sumValues([...attackEffects, ...targetEffects], "strength"),
 	);
 	const effects = [...attackEffects, ...targetEffects].filter(
 		({ when }) => !when?.stronger || strength > toughness,
@@ -301,7 +302,11 @@ function resolveWound(context: Context, toughness: number): Check {
 
 	return getCheck({
 		required: getWoundRoll(strength, toughness),
-		modifier: sumValues(effects, "woundRoll") + (charged ? 1 : 0),
+		modifier:
+			sumModifiers(
+				getValues(effects, "woundRoll"),
+				hasEffect(effects, "ignoreWoundModifiers"),
+			) + (charged ? 1 : 0),
 		critical: Math.min(
 			6,
 			...keywords.flatMap(({ roll }) => roll ?? []),
@@ -325,8 +330,13 @@ function resolveDefence(
 		effects: [...target.effects, ...group.effects],
 	}).targetEffects;
 
-	const toughness = Math.max(1, group.toughness + sumValues(own, "toughness"));
-	const save = Math.max(2, group.save - sumValues(own, "save"));
+	const toughness = Math.max(
+		1,
+		group.toughness +
+			sumValues(own, "toughness") +
+			sumValues(attackEffects, "targetToughness"),
+	);
+	const save = getSave(group.save, own, sumValues(attackEffects, "targetSave"));
 	const ap = Math.max(
 		0,
 		weapon.profile.ap + sumValues([...attackEffects, ...own], "ap"),
@@ -366,6 +376,20 @@ function resolveDefence(
 		zeroUnsavedDamage: sumValues(own, "zeroUnsavedDamage"),
 		zeroFirstUnsavedDamage: sumValues(own, "zeroFirstUnsavedDamage"),
 	};
+}
+
+/** The Save of a model with everything that changes it, as the number that it has to roll. */
+function getSave(base: number, own: Effect[], change: number): number {
+	const effects = own
+		.filter((effect) => effect.type === "save")
+		// How far one that has a limit can improve it depends on all of the others.
+		.sort((a, b) => (a.best ? 1 : 0) - (b.best ? 1 : 0));
+	let save = base - change;
+	for (const { value, best } of effects) {
+		const changed = save - value;
+		save = best ? Math.min(save, Math.max(best, changed)) : changed;
+	}
+	return Math.max(2, save);
 }
 
 /** What one weapon rolls against one group of defending models. */

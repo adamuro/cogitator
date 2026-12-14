@@ -153,6 +153,7 @@ export function DetachmentRules({
 			<Rules
 				unit={unit}
 				rules={rules}
+				attackType={attackType}
 				onChange={(detachment) =>
 					onChange(replaceItem(detachments, detachment))
 				}

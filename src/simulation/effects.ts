@@ -39,13 +39,22 @@ type EffectValue =
 	| { type: "limitedReroll"; value: number; rolls: LimitedRoll[] }
 	/** Gives the weapon an ability, such as "LETHAL HITS". */
 	| { type: "keyword"; value: string }
-	/** Ignores the modifiers that make it harder to hit. */
-	| { type: "ignoreHitModifiers" | "ignoreSkillModifiers" }
+	/** Ignores the modifiers that make it harder to hit or wound. */
+	| {
+			type:
+				| "ignoreHitModifiers"
+				| "ignoreSkillModifiers"
+				| "ignoreWoundModifiers";
+	  }
+	/** Added to the characteristic of the models that are attacked, because of something that the attacker has. */
+	| { type: "targetToughness" | "targetSave"; value: number }
 	/**
 	 * Added to the defending model's characteristic. Wounds change the models before the fight, so they
 	 * aren't part of the simulation.
 	 */
-	| { type: "toughness" | "save" | "wounds"; value: number }
+	| { type: "toughness" | "wounds"; value: number }
+	/** The best value is as far as it can improve a save, such as 3 if it can't make it better than 3+. */
+	| { type: "save"; value: number; best?: number }
 	/** The roll the defending model needs. */
 	| {
 			type: "invulnerable" | "feelNoPain" | "mortalFeelNoPain";

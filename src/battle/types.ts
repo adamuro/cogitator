@@ -1,5 +1,6 @@
 import type {
 	Ability,
+	ArmyRule,
 	Detachment,
 	Enhancement,
 	ModelProfile,
@@ -59,7 +60,15 @@ export interface BattlePart {
 	keywords: string[];
 	/** Missing if the price isn't known. */
 	points?: Unit["points"];
+	/** The rules of its army that are for it. Allies in another army only have those that don't ask for their own. */
+	armyRules?: ArmyRule[];
 	custom?: boolean;
+}
+
+/** A rule of the army, which the whole unit shares. */
+export interface BattleArmyRule extends ArmyRule {
+	/** What the player switched on or off, by its index, where that isn't how it starts. */
+	switched?: Record<number, boolean>;
 }
 
 /**
@@ -92,6 +101,8 @@ export interface BattleUnit {
 	/** Left out if the models can't take any. */
 	wargear?: BattleWargear[];
 	enhancement?: BattleEnhancement;
+	/** What the player switched of the rules of its army, by their ids. */
+	switched?: Record<string, Record<number, boolean>>;
 }
 
 /** A stratagem that's used in the fight. */

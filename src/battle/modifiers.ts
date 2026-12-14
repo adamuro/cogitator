@@ -87,6 +87,8 @@ export const ATTACK_MODIFIERS: ModifierGroup[] = [
 			{ type: "keyword", value: "ANTI-MONSTER 4+" },
 			{ type: "strength", value: 1 },
 			{ type: "strength", value: 2 },
+			{ type: "targetToughness", value: -1 },
+			{ type: "ignoreWoundModifiers" },
 			{ type: "substituteWound", value: 6 },
 		],
 	},

@@ -1,4 +1,5 @@
 import type {
+	ArmyRule,
 	Detachment,
 	Enhancement,
 	KeywordGrant,
@@ -7,7 +8,7 @@ import type {
 } from "../types";
 import { IF_ACTIVE, ONE_OF, readChoices } from "./abilities";
 import type { Row } from "./tables";
-import { toPlainText } from "./text";
+import { toPlainText, toRuleName } from "./text";
 
 /** A word of a keyword, which starts with a capital letter or a number, as in "Adeptus", "ADEPTUS" or "1st". */
 const WORD = "(?:\\p{Lu}|\\d+\\p{L})[\\p{L}\\p{N}'’%-]*";
@@ -59,11 +60,12 @@ const SOME_MODELS = [
 ];
 
 /**
- * "Gain the SOUL FORGE keyword" or "have KILLER" at the end of a sentence about some units, but not "can select one
- * unit to gain the CHARACTER keyword", or "have Stealth", which is an ability.
+ * "Gain the SOUL FORGE keyword", "gain the SHADOW LEGION and UNDIVIDED keywords" or "have KILLER" at the end of a
+ * sentence about some units, but not "can select one unit to gain the CHARACTER keyword", or "have Stealth", which is
+ * an ability.
  */
 const GRANT = new RegExp(
-	`(?<!\\bto )\\b(?:gains?|have|has) (?:the )?(?:(?<named>${NAME}) keyword|(?<keyword>\\p{Lu}[\\p{Lu}\\d'’-]*(?: [\\p{Lu}\\d'’-]+)*)) ?\\.?$`,
+	`(?<!\\bto )\\b(?:gains?|have|has) (?:the )?(?:(?<named>${NAME}(?: and ${NAME})?) keywords?|(?<keyword>\\p{Lu}[\\p{Lu}\\d'’-]*(?: [\\p{Lu}\\d'’-]+)*)) ?\\.?$`,
 	"u",
 );
 /** A keyword of a list, as in "friendly TERMAGANTS units have: BATTLELINE. ENDLESS MULTITUDE." */
@@ -92,12 +94,28 @@ const GAINED =
 /** "The Conqueror Imperative and Protector Imperative are both active for the bearer's unit." */
 const ALL_ACTIVE =
 	/\bthe [a-z ,]+ (?:doctrine|imperative) are (?:both )?active for (?:this|the bearer['’]s) unit\b[^.]*\./i;
+/**
+ * Enhancements that let a unit use every alternative of its army's rule, as in "the Conqueror Imperative and Protector
+ * Imperative are both active for the bearer's unit" or "every Blessing of Khorne is active for this unit".
+ */
+const UNLIMITED =
+	/\bimperative are both active for\b|\bevery [^.]{1,40} is active for this unit\b/i;
 /** Enhancements that any unit with a keyword can have, as in "It can be given up to one Corsair Enhancement". */
 const FOR_UNITS =
 	/\beach time you add an? .+? unit to your army, it can be given up to one\b/i;
 /** Words that make what follows a choice of the player's. */
 const CHOICE =
 	/\bone of the following\b|\bcan use this (?:ability|enhancement)\b/i;
+
+/** "This unit has the Dark Pacts army rule", or "BLOOD LEGIONS units gain the Blessings of Khorne ability". */
+const GAINS =
+	/\b(?:has|have|gains?) the (?<rule>[^.,]+?) (?:army rule|ability)\b/;
+/**
+ * "HERETIC ASTARTES models from your army lose the Dark Pacts ability", or "each time a unit gains a weapon ability as
+ * the result of a Dark Pact, …", after which the detachment's rule says what units do with those.
+ */
+const LOSES =
+	/\bmodels from your army lose the (?<lost>[^.]+?) ability\.|\bas the result of an? (?<included>\p{Lu}\p{Ll}+(?: \p{Lu}\p{Ll}+)*)\b/u;
 
 /** "While a NECRONS CHARACTER model is leading this unit" is about the units that such a leader leads. */
 const LEADER = new RegExp(
@@ -117,12 +135,14 @@ const TARGETED = /\bmakes? an? (?:melee |ranged )?attacks? that targets? $/;
 /**
  * Reads the detachments of the regular game, which leaves out those of Boarding Actions, with their rules and
  * the enhancements that change a fight.
+ * @param armyRules The rules of every army, which some detachments give to more units.
  */
 export function importDetachments(
 	rows: Row[],
 	armies: Map<string, string>,
 	rules: Row[] = [],
 	enhancements: Row[] = [],
+	armyRules: ArmyRule[] = [],
 ): Detachment[] {
 	return rows.flatMap((row) => {
 		const army = armies.get(row.faction_id ?? "");
@@ -143,6 +163,13 @@ export function importDetachments(
 			.filter(({ description }) => IF_ACTIVE.test(description))
 			.map(({ description }) => activateAll(description))
 			.join(" ");
+		const gains = ownRules.flatMap(({ description }) =>
+			readGainedRules(description, armyRules),
+		);
+		const loses = ownRules.flatMap(({ description }) => {
+			const { lost, included } = LOSES.exec(description)?.groups ?? {};
+			return lost ?? (included ? `${included}s` : []);
+		});
 		return {
 			id: row.id,
 			name: toPlainText(row.name ?? ""),
@@ -156,6 +183,8 @@ export function importDetachments(
 					readEnhancement(enhancement, isForUnits, activated),
 				),
 			...(grants.length > 0 && { grants }),
+			...(gains.length > 0 && { gains }),
+			...(loses.length > 0 && { loses }),
 		};
 	});
 }
@@ -243,7 +272,9 @@ export function readKeywordGrants(description: string): KeywordGrant[] {
 		const units = findUnits(sentence);
 		const { named, keyword = named } = GRANT.exec(sentence)?.groups ?? {};
 		if (units?.keywords && keyword) {
-			grants.push({ keyword: keyword.toUpperCase(), ...units });
+			for (const name of keyword.toUpperCase().split(" AND ")) {
+				grants.push({ keyword: name, ...units });
+			}
 		}
 		listed = units?.keywords && / have:$/.test(sentence) ? units : undefined;
 	}
@@ -262,6 +293,22 @@ export function readKeywordGrants(description: string): KeywordGrant[] {
 		grants.push({ keyword, ...readKeywords(names, without), selected: true });
 	}
 	return grants;
+}
+
+/** Reads which units a detachment gives the rule of an army to, such as Dark Pacts to units of the Shadow Legion. */
+function readGainedRules(
+	description: string,
+	armyRules: ArmyRule[],
+): NonNullable<Detachment["gains"]> {
+	let units: UnitKeywords | undefined;
+	return splitSentences(description).flatMap((sentence) => {
+		units = findUnits(sentence) ?? units;
+		const name = GAINS.exec(sentence)?.groups?.rule;
+		const rule = armyRules.find(
+			(other) => other.name === toRuleName(name ?? ""),
+		);
+		return rule && units?.keywords ? { ...rule, ...units } : [];
+	});
 }
 
 /** A keyword such as "KHORNE" that the player selects for units, each of which only has one. */
@@ -298,21 +345,29 @@ function readMarks(description: string): Mark[] {
 
 /**
  * What a rule about marks does, after how they're selected. Says which units each part is for, and that they have the
- * ability that they gained too.
+ * ability that they gained too, which is all that units get if their mark does nothing more for it.
  */
 function rewriteMarks(description: string, marks: Mark[]): string {
-	return [...description.matchAll(GAINED)]
-		.map(([, gained, list = ""]) =>
-			marks.reduce(
-				(text, { keyword, names, excluded }) =>
-					text.replace(
-						`${keyword}: `,
-						`${names} units from your army (excluding ${excluded.join("/")} units): This unit's attacks have ${gained}. `,
-					),
-				list,
-			),
-		)
-		.join(" ");
+	const gains = [...description.matchAll(GAINED)];
+	const texts = gains.map(([, gained, list = ""]) =>
+		marks.reduce(
+			(text, { keyword, names, excluded }) =>
+				text.replace(
+					`${keyword}: `,
+					`${names} units from your army (excluding ${excluded.join("/")} units): This unit's attacks have ${gained}. `,
+				),
+			list,
+		),
+	);
+	const others = gains.flatMap(([, gained, list = ""]) => {
+		const names = marks.flatMap(({ names, keyword }) =>
+			list.includes(`${keyword}: `) ? [] : `${names} ${keyword}`,
+		);
+		return names.length > 0
+			? `${names.join("/")} units from your army: This unit's attacks have ${gained}.`
+			: [];
+	});
+	return [...texts, ...others].join(" ");
 }
 
 /**
@@ -342,7 +397,9 @@ function readEnhancement(
 		/ \((?:Aura|one per army)\)$/i,
 		"",
 	);
-	const text = toPlainText(row.description ?? "")
+	const description = toPlainText(row.description ?? "");
+	const isUnlimited = UNLIMITED.test(description);
+	const text = description
 		.replace(/\bthe bearers\b/gi, "the bearer's")
 		.replace(/\b(the bearer's) pistols\b/gi, "$1 [CLOSE-QUARTERS] weapons")
 		// The only ranged weapon of the only model that can have an enhancement for it.
@@ -354,13 +411,14 @@ function readEnhancement(
 	const bearer = readBearer(first);
 	const isUpgrade = row.upgrade === "true" || (isForUnits && !bearer?.models);
 	const abilities = readArmyRule(name, bearer ? rest.join(" ") : text);
-	if (!row.id || abilities.length === 0) return [];
+	if (!row.id || (abilities.length === 0 && !isUnlimited)) return [];
 
 	return {
 		id: row.id,
 		name,
 		cost: Number.parseInt(row.cost ?? "", 10) || 0,
 		...(isUpgrade && { upgrade: true }),
+		...(isUnlimited && { unlimited: true }),
 		...bearer,
 		abilities,
 	};

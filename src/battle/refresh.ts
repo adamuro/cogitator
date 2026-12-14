@@ -133,7 +133,8 @@ export function refreshUnit(
 
 function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
 	const { id, name, keywords, points } = datasheet;
-	const fresh = createUnit(datasheet);
+	const fresh = createUnit(datasheet, unit.army);
+	const armyRules = fresh.parts[0]?.armyRules;
 	const hasSameModels = hasSameItems(
 		id,
 		unit.models,
@@ -154,7 +155,9 @@ function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
 
 	const parts = keepIfSame(
 		unit.parts.map((part) =>
-			part.id === id ? update(part, { name, keywords, points }) : part,
+			part.id === id
+				? update(part, { name, keywords, points, armyRules })
+				: part,
 		),
 		unit.parts,
 	);

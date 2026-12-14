@@ -19,9 +19,11 @@ export const NO_DETACHMENTS: Battle["detachments"] = {
 	defender: [],
 };
 
-/** What has rules that the player can switch on or off, such as a detachment or an enhancement. */
+/** What has rules that the player can switch on or off, such as a detachment, an enhancement or a rule of the army. */
 export interface Switchable {
 	abilities: UnitAbility[];
+	/** How many alternatives can be used at a time, if that's more than one. */
+	limit?: number;
 	/** The rules that the player switched on or off, by their index, where that isn't how they start. */
 	switched?: Record<number, boolean>;
 }
@@ -48,7 +50,8 @@ export function isActive(
 
 /**
  * Switches a rule on or off, which is only remembered where that isn't how it starts. Of alternatives, switching one
- * on switches the others off, and switching it off again leaves the one that starts switched on, if there is one.
+ * on switches the others off, or the first of them if it's one too many for a rule that allows several. Switching it
+ * off again leaves the one that starts switched on, if there is one.
  */
 export function switchRule<Source extends Switchable>(
 	source: Source,
@@ -56,21 +59,44 @@ export function switchRule<Source extends Switchable>(
 	active: boolean,
 ): Source & Switchable {
 	const { switched: _, ...rest } = source;
+	const { abilities, limit = 1 } = source;
+	const chosen = abilities[index];
+	const others = abilities.flatMap((ability, other) =>
+		other !== index &&
+		isActive(source, other) &&
+		areAlternatives(ability, chosen)
+			? other
+			: [],
+	);
+	const fitting = others.filter(
+		(other) => !doTheSame(abilities[other], chosen),
+	);
+	const kept = active
+		? fitting.slice(Math.max(0, fitting.length - limit + 1))
+		: others;
+
 	const changed: Record<number, boolean> = {};
-	for (const [other, ability] of source.abilities.entries()) {
+	for (const [other, ability] of abilities.entries()) {
 		const starts = !ability.optional;
-		const isAlternative = areAlternatives(ability, source.abilities[index]);
 		const now =
 			other === index
 				? active
-				: isAlternative
-					? starts && !active
+				: areAlternatives(ability, chosen)
+					? kept.includes(other) || (!active && starts)
 					: isActive(source, other);
 		if (now !== starts) changed[other] = now;
 	}
 	return (
 		Object.keys(changed).length > 0 ? { ...rest, switched: changed } : rest
 	) as Source & Switchable;
+}
+
+/** Whether two alternatives have something in common, such as +1 AP and +1 AP with Lance, which doesn't add up. */
+function doTheSame(ability?: UnitAbility, other?: UnitAbility): boolean {
+	const effects = new Set(ability?.effects.map((one) => JSON.stringify(one)));
+	return Boolean(
+		other?.effects.some((effect) => effects.has(JSON.stringify(effect))),
+	);
 }
 
 /** Switches the rules of a newer version that the player had switched, with only one alternative of each on. */
@@ -84,7 +110,10 @@ export function keepSwitched<Source extends Switchable>(
 	);
 }
 
-/** Whether only one of two abilities of the same detachment or enhancement can be used at a time. */
+/**
+ * Whether only one of two abilities of the same source can be used at a time. A unit only plays one side of a fight, so
+ * what they do for the other side is a choice of its own.
+ */
 export function areAlternatives(
 	ability: UnitAbility,
 	other: UnitAbility | undefined,
@@ -92,6 +121,7 @@ export function areAlternatives(
 	return (
 		ability.alternative === true &&
 		other?.alternative === true &&
+		ability.side === other.side &&
 		ability.name === other.name
 	);
 }

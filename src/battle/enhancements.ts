@@ -1,4 +1,5 @@
 import type { Enhancement } from "@/catalogue/types";
+import { getUnitArmyRules } from "./army-rules";
 import {
 	getHolders,
 	getPartKeywords,
@@ -36,7 +37,13 @@ export function getEnhancementOptions(
 				.map((bearer) => ({ enhancement, detachment, bearer }))
 				.filter((option) => {
 					const given = setEnhancement(unit, option);
-					return getEnhancementRules(given, detachments).length > 0;
+					return (
+						getEnhancementRules(given, detachments).length > 0 ||
+						(enhancement.unlimited &&
+							getUnitArmyRules(unit, detachments).some(
+								({ ability }) => ability.alternative,
+							))
+					);
 				}),
 		),
 	);

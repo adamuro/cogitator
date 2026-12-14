@@ -8,6 +8,17 @@ import {
 
 it.each<[string, Effect]>([
 	["+1 to hit", { type: "hitRoll", value: 1 }],
+	["+1 BS/WS", { type: "skill", value: 1 }],
+	["+1 BS", { type: "skill", value: 1, when: { attack: "ranged" } }],
+	[
+		"+1 WS after charging",
+		{
+			type: "skill",
+			value: 1,
+			when: { attack: "melee", situation: "charged" },
+		},
+	],
+	["Ignore negative BS/WS modifiers", { type: "ignoreSkillModifiers" }],
 	[
 		"-1 damage when shooting",
 		{ type: "damage", value: -1, when: { attack: "ranged" } },
@@ -82,6 +93,16 @@ it("describes the effects of an ability together", () => {
 			{ type: "limitedReroll", value: 1, rolls: ["wound"], when: shooting },
 		]),
 	).toBe("Re-roll one hit roll, Re-roll one wound roll when shooting");
+	expect(
+		describeEffects([
+			{ type: "ignoreHitModifiers", when: shooting },
+			{ type: "ignoreSkillModifiers", when: shooting },
+			{ type: "ignoreWoundModifiers", when: shooting },
+			{ type: "save", value: 1, best: 3 },
+		]),
+	).toBe(
+		"Ignore negative hit, BS and wound modifiers when shooting, +1 save (no better than 3+)",
+	);
 });
 
 it("describes the abilities of an enhancement together, with the choices that they give", () => {

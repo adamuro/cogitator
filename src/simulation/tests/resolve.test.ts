@@ -223,7 +223,69 @@ describe("abilities with conditions", () => {
 	});
 });
 
+describe("wound modifiers", () => {
+	it("change when the attack gets weaker or the target less tough", () => {
+		const weaker = createTarget([{ toughness: 4 }], {
+			effects: [{ type: "strength", value: -1 }],
+		});
+		const effects: Effect[] = [{ type: "targetToughness", value: -1 }];
+
+		expect(resolve({ strength: 5 }, {}, weaker).defence.wound.minimum).toBe(4);
+		expect(resolve({ strength: 4, effects }).defence.wound.minimum).toBe(3);
+	});
+
+	it("that make it harder can be ignored", () => {
+		const target = createTarget([{ toughness: 4 }], {
+			effects: [{ type: "woundRoll", value: -1 }],
+		});
+		const effects: Effect[] = [{ type: "ignoreWoundModifiers" }];
+
+		expect(resolve({}, {}, target).defence.wound.minimum).toBe(5);
+		expect(resolve({ effects }, {}, target).defence.wound.minimum).toBe(4);
+	});
+});
+
 describe("saves", () => {
+	it("get worse because of the attacker, unlike invulnerable saves", () => {
+		const effects: Effect[] = [{ type: "targetSave", value: -1 }];
+		const guarded = createTarget([
+			{ save: 4, effects: [{ type: "invulnerable", value: 4 }] },
+		]);
+
+		expect(
+			resolve({ effects }, {}, createTarget([{ save: 3 }])).defence.save
+				.minimum,
+		).toBe(4);
+		expect(resolve({ effects }, {}, guarded).defence.save.minimum).toBe(4);
+	});
+
+	it.each([
+		[5, 4],
+		[4, 3],
+		[3, 3],
+		[2, 2],
+	])("of %i+ become %i+ when they can't improve past 3+", (save, improved) => {
+		const target = createTarget([
+			{ save, effects: [{ type: "save", value: 1, best: 3 }] },
+		]);
+
+		expect(resolve({}, {}, target).defence.save.minimum).toBe(improved);
+	});
+
+	it("improve up to a limit after everything else that changes them", () => {
+		const target = createTarget([
+			{
+				save: 4,
+				effects: [
+					{ type: "save", value: 1, best: 3 },
+					{ type: "save", value: 1 },
+				],
+			},
+		]);
+
+		expect(resolve({}, {}, target).defence.save.minimum).toBe(3);
+	});
+
 	it("use the invulnerable save when it's better", () => {
 		const target = createTarget([
 			{ save: 3, effects: [{ type: "invulnerable", value: 5 }] },

@@ -45,11 +45,22 @@ const CONDITIONS: Record<NonNullable<Condition["situation"]>, string> = {
 	halfRange: "within half range",
 };
 
+/** The skill that each type of attack uses. */
+const SKILLS: Record<AttackType, string> = { ranged: "BS", melee: "WS" };
+
 /**
  * Describes the effects of an ability together, without saying anything twice. Re-rolls of one roll of each kind
- * that apply at the same time are one description, such as "Re-roll one hit and one wound roll when shooting".
+ * that apply at the same time are one description, such as "Re-roll one hit and one wound roll when shooting", and so
+ * are modifiers that the attacks ignore, such as "Ignore negative hit and wound modifiers".
  */
 export function describeEffects(effects: Effect[]): string {
+	const ignored = new Map<string, string[]>();
+	for (const effect of effects) {
+		const key = JSON.stringify(effect.when ?? {});
+		const name = getIgnored(effect);
+		if (name) ignored.set(key, [...(ignored.get(key) ?? []), name]);
+	}
+
 	const getKey = (effect: Effect) =>
 		effect.type === "limitedReroll" && effect.rolls.length === 1
 			? JSON.stringify([effect.value, effect.when ?? {}])
@@ -62,6 +73,13 @@ export function describeEffects(effects: Effect[]): string {
 	}
 
 	const descriptions = effects.map((effect) => {
+		if (getIgnored(effect)) {
+			const names = ignored.get(JSON.stringify(effect.when ?? {})) ?? [];
+			return [
+				`Ignore negative ${listNames([...new Set(names)])} modifiers`,
+				...describeCondition(effect.when),
+			].join(" ");
+		}
 		const rolls = rerolls.get(getKey(effect) ?? "");
 		if (effect.type !== "limitedReroll" || !rolls || rolls.size < 2) {
 			return describeEffect(effect);
@@ -70,11 +88,35 @@ export function describeEffects(effects: Effect[]): string {
 			(roll) => `${NUMBERS[effect.value] ?? effect.value} ${roll}`,
 		);
 		return [
-			`Re-roll ${each.slice(0, -1).join(", ")} and ${each.at(-1)} ${effect.value === 1 ? "roll" : "rolls"}`,
+			`Re-roll ${listNames(each)} ${effect.value === 1 ? "roll" : "rolls"}`,
 			...describeCondition(effect.when),
 		].join(" ");
 	});
 	return [...new Set(descriptions)].join(", ");
+}
+
+/** What an effect ignores the negative modifiers of, if that's what it does. */
+function getIgnored({ type, when }: Effect): string | undefined {
+	switch (type) {
+		case "ignoreHitModifiers":
+			return "hit";
+		case "ignoreSkillModifiers":
+			return getSkill(when);
+		case "ignoreWoundModifiers":
+			return "wound";
+	}
+}
+
+/** The skill of the attacks that an effect is for, which are all of them unless it says otherwise. */
+function getSkill({ attack }: Condition = {}): string {
+	return attack ? SKILLS[attack] : "BS/WS";
+}
+
+/** Lists names such as "hit, BS/WS and wound". */
+function listNames(names: string[]): string {
+	return names.length > 1
+		? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+		: names.join("");
 }
 
 /**
@@ -97,9 +139,14 @@ export function describeAbilities(abilities: UnitAbility[]): string {
 
 /** Describes a modifier in a few words, such as "+1 to hit in melee". */
 export function describeEffect(effect: Effect): string {
+	// "+1 BS" already says that it's for shooting.
+	const when =
+		effect.type === "skill"
+			? { ...effect.when, attack: undefined }
+			: effect.when;
 	return [
 		getDescription(effect),
-		...describeCondition(effect.when, effect.type === "feelNoPain"),
+		...describeCondition(when, effect.type === "feelNoPain"),
 	].join(" ");
 }
 
@@ -110,16 +157,22 @@ function getDescription(effect: Effect): string {
 		case "woundRoll":
 			return `${withSign(effect.value)} to wound`;
 		case "skill":
-			return `${withSign(effect.value)} BS/WS`;
+			return `${withSign(effect.value)} ${getSkill(effect.when)}`;
 		case "ap":
 			return `${withSign(effect.value)} AP`;
 		case "attacks":
 		case "strength":
 		case "damage":
 		case "toughness":
-		case "save":
 		case "wounds":
 			return `${withSign(effect.value)} ${effect.type}`;
+		case "save":
+			return [
+				`${withSign(effect.value)} save`,
+				effect.best ? `(no better than ${effect.best}+)` : "",
+			]
+				.filter(Boolean)
+				.join(" ");
 		case "criticalHits":
 			return `Critical hits on ${effect.value}+`;
 		case "criticalWounds":
@@ -137,9 +190,13 @@ function getDescription(effect: Effect): string {
 		case "keyword":
 			return formatKeyword(effect.value);
 		case "ignoreHitModifiers":
-			return "Ignore negative hit modifiers";
 		case "ignoreSkillModifiers":
-			return "Ignore negative BS/WS modifiers";
+		case "ignoreWoundModifiers":
+			return `Ignore negative ${getIgnored(effect)} modifiers`;
+		case "targetToughness":
+			return `${withSign(effect.value)} target toughness`;
+		case "targetSave":
+			return `${withSign(effect.value)} target save`;
 		case "invulnerable":
 			return `${effect.value}+ invulnerable save`;
 		case "feelNoPain":
