@@ -205,7 +205,7 @@ function Section({
 					aria-expanded={!isFolded}
 					aria-controls={id}
 					onClick={fold}
-					className="group flex w-full items-center justify-between gap-3 rounded-[inherit] px-3 py-3 text-left leading-tight font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-4"
+					className="group flex w-full items-center justify-between gap-3 rounded-[inherit] px-3 py-3 text-left leading-tight font-semibold transition-colors outline-none hover:bg-foreground/3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-4"
 				>
 					{title}
 					<ChevronUp
@@ -637,8 +637,8 @@ function Ability({ ability, text }: AbilityProps) {
 
 	return (
 		<details open={!isShared} className="group py-2 text-sm">
-			<summary className="flex cursor-pointer list-none items-baseline gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-				<ChevronRight className="size-3.5 shrink-0 translate-y-0.5 self-start text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+			<summary className="group/summary flex cursor-pointer list-none items-baseline gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+				<ChevronRight className="size-3.5 shrink-0 translate-y-0.5 self-start text-muted-foreground transition-[rotate,color] group-open:rotate-90 group-hover/summary:text-foreground motion-reduce:transition-none" />
 				<span className="min-w-0 flex-1 leading-tight font-medium">
 					{ability.name}
 				</span>

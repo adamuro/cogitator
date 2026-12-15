@@ -7,9 +7,10 @@ import {
 	Check,
 	LoaderCircle,
 	Pencil,
+	Save,
 	Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { SavedFight } from "@/battle/saved";
 import type { SharedFight } from "@/battle/share";
 import { SignInButtons } from "@/components/sign-in-buttons";
@@ -31,6 +32,9 @@ import { cn } from "@/lib/utils";
 /** Why the fight wasn't saved or opened. */
 type Notice = "full" | "failed" | "broken";
 
+/** What a saved fight only goes through once the player presses the same button again. */
+type Confirmed = "overwrite" | "delete";
+
 interface SavedFightsProps {
 	/** Who fights whom, or null if there's no fight to save. */
 	name: string | null;
@@ -38,11 +42,15 @@ interface SavedFightsProps {
 	fight: SharedFight | null;
 	/** The saved fight that's on show, if it's one of them. */
 	shown: SavedFight | undefined;
+	/** The saved fight that the one on show was, before the player changed it. */
+	changed: SavedFight | undefined;
 	/** Whether saved fights can be opened, which needs the catalogue. */
 	canOpen: boolean;
 	providers: Provider[];
 	/** Shows a saved fight. Returns false if it can't be opened anymore. */
 	onOpen: (fight: SavedFight) => boolean;
+	/** The name that a saved fight gets once the one on show takes its place. */
+	getNewName: (fight: SavedFight) => string;
 	/** Called once a saved fight is on show, to close what the list is in. */
 	onOpened?: () => void;
 	className?: string;
@@ -64,7 +72,7 @@ export function SavedFightsMenu(props: SavedFightsProps) {
 			<PopoverContent
 				align="start"
 				onEscapeKeyDown={keepOpenWhileRenaming}
-				className="flex max-h-[min(36rem,var(--radix-popover-content-available-height))] w-80 flex-col overflow-y-auto p-0"
+				className="flex max-h-[min(36rem,var(--radix-popover-content-available-height))] w-96 flex-col overflow-y-auto p-0"
 			>
 				<SavedFights {...props} onOpened={() => setOpen(false)} />
 			</PopoverContent>
@@ -80,28 +88,33 @@ export function keepOpenWhileRenaming(event: KeyboardEvent) {
 	}
 }
 
-/** Saves the fight on show, and lists the saved ones to open, rename or delete. */
+/** Saves the fight on show, and lists the saved ones to open, overwrite, rename or delete. */
 export function SavedFights({
 	name,
 	fight,
 	shown,
+	changed,
 	canOpen,
 	providers,
 	onOpen,
+	getNewName,
 	onOpened,
 	className,
 }: SavedFightsProps) {
-	const { place, max, fights, isFailed, save, rename, remove } =
+	const { place, max, fights, isFailed, save, replace, rename, remove } =
 		useSavedFights();
 	const [notice, setNotice] = useState<Notice | null>(null);
 	const [isSaving, setSaving] = useState(false);
-	/** The fight whose delete button asks to be pressed again. */
-	const [deleting, setDeleting] = useState<string | null>(null);
+	/** The fight with a button that asks to be pressed again. */
+	const [confirming, setConfirming] = useState<{
+		id: string;
+		action: Confirmed;
+	} | null>(null);
 	/** The fight that the player is renaming, with the name that they're typing. */
 	const [renaming, setRenaming] = useState<{ id: string; name: string }>();
 	/** Whether renaming hasn't ended yet, so that the name losing the focus as it ends doesn't end it again. */
 	const isRenaming = useRef(false);
-	/** The rename buttons of the fights, which get the focus back when renaming ends from the keyboard. */
+	/** The rename buttons of the fights, which get the focus when the button that had it is gone. */
 	const renameButtons = useRef(new Map<string, HTMLButtonElement>());
 	const [focusing, setFocusing] = useState<string>();
 
@@ -113,7 +126,7 @@ export function SavedFights({
 
 	function startRenaming({ id, name }: SavedFight) {
 		isRenaming.current = true;
-		setDeleting(null);
+		setConfirming(null);
 		setRenaming({ id, name });
 	}
 
@@ -148,41 +161,80 @@ export function SavedFights({
 		if (result !== "saved") setNotice(result);
 	}
 
+	/** Saves the fight on show in the place of another one. */
+	async function overwrite(saved: SavedFight) {
+		if (!fight) return;
+		setNotice(null);
+		setSaving(true);
+		const result = await replace(saved.id, getNewName(saved), fight);
+		setSaving(false);
+		if (result !== "saved") setNotice(result);
+	}
+
 	function open(saved: SavedFight) {
 		if (onOpen(saved)) onOpened?.();
 		else setNotice("broken");
 	}
 
-	function deleteFight(id: string) {
-		if (deleting !== id) {
-			setDeleting(id);
-			return;
-		}
-		setDeleting(null);
+	function deleteFight({ id }: SavedFight) {
 		setNotice(null);
 		remove(id);
 	}
+
+	/** Does what a button of a saved fight is for, once the player has pressed it twice. */
+	function confirm(action: Confirmed, saved: SavedFight) {
+		if (confirming?.id !== saved.id) {
+			setConfirming({ id: saved.id, action });
+			return;
+		}
+		setConfirming(null);
+		if (action === "overwrite") {
+			setFocusing(saved.id);
+			void overwrite(saved);
+		} else {
+			const index = fights?.indexOf(saved) ?? 0;
+			setFocusing((fights?.[index + 1] ?? fights?.[index - 1])?.id);
+			deleteFight(saved);
+		}
+	}
+
+	const canSave = Boolean(fight && place && !isSaving && !shown);
+	const current = shown ?? changed;
 
 	return (
 		<div className={cn("flex min-h-0 flex-1 flex-col", className)}>
 			{(name || notice) && (
 				<div className="space-y-3 border-b p-3">
 					{name && (
-						<Button
-							variant="outline"
-							className="w-full"
-							disabled={!fight || !place || isSaving || Boolean(shown)}
-							onClick={saveShown}
-						>
-							{shown ? (
-								<BookmarkCheck />
-							) : isSaving ? (
-								<LoaderCircle className="animate-spin" />
-							) : (
-								<BookmarkPlus />
+						<div className="flex gap-2">
+							{changed && (
+								<Button
+									variant="outline"
+									title={`Save the changes to ${changed.name}`}
+									disabled={!canSave}
+									onClick={() => overwrite(changed)}
+									className="flex-1"
+								>
+									<Save />
+									Save changes
+								</Button>
 							)}
-							{shown ? "Saved" : "Save this fight"}
-						</Button>
+							<Button
+								variant="outline"
+								disabled={!canSave}
+								onClick={saveShown}
+								className="flex-1"
+							>
+								{shown ? (
+									<BookmarkCheck />
+								) : isSaving ? (
+									<LoaderCircle className="animate-spin" />
+								) : (
+									<BookmarkPlus />
+								)}
+								{shown ? "Saved" : changed ? "Save as new" : "Save this fight"}
+							</Button>
+						</div>
 					)}
 					{notice === "full" && place === "browser" && providers.length > 0 ? (
 						<div className="space-y-3">
@@ -235,18 +287,23 @@ export function SavedFights({
 				</p>
 			) : (
 				// At least one fight shows, however little room the rest leaves.
-				<ul className="min-h-12 overflow-y-auto px-1 pb-1">
+				<ul className="min-h-14 space-y-1 overflow-y-auto p-1">
 					{fights.map((saved) => {
-						const isShown = saved.id === shown?.id;
+						const isCurrent = saved.id === current?.id;
+						const isRenamed = saved.id === renaming?.id;
+						const asked =
+							confirming?.id === saved.id ? confirming.action : null;
 						return (
 							<li
 								key={saved.id}
 								className={cn(
-									"flex items-center gap-1 rounded-md pr-1",
-									isShown && "bg-accent",
+									"relative flex items-center rounded-md pr-1 transition-colors",
+									isCurrent
+										? "bg-selected text-selected-foreground"
+										: canOpen && !isRenamed && "hover:bg-accent",
 								)}
 							>
-								{renaming?.id === saved.id ? (
+								{renaming && isRenamed ? (
 									<form
 										data-renaming
 										onSubmit={(event) => {
@@ -278,49 +335,62 @@ export function SavedFights({
 									</form>
 								) : (
 									<>
+										{/* The button reaches over the whole line, below the buttons next to it. */}
 										<button
 											type="button"
 											disabled={!canOpen}
-											aria-current={isShown || undefined}
+											aria-current={isCurrent || undefined}
 											title={saved.name}
 											onClick={() => open(saved)}
-											className="min-w-0 flex-1 cursor-pointer rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+											className="min-w-0 flex-1 cursor-pointer px-2 py-1.5 text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
 										>
-											<span className="block truncate text-sm">
+											<span className="line-clamp-2 text-sm wrap-break-word">
 												{saved.name}
 											</span>
 											<span className="block text-xs text-muted-foreground">
 												{formatDate(saved.createdAt)}
+												{saved.id === changed?.id && " · Changed"}
 											</span>
 										</button>
-										<Button
-											ref={(button) => {
-												if (button) renameButtons.current.set(saved.id, button);
-												else renameButtons.current.delete(saved.id);
-											}}
-											variant="ghost"
-											size="icon-sm"
-											aria-label={`Rename ${saved.name}`}
-											onClick={() => startRenaming(saved)}
-											className="text-muted-foreground"
-										>
-											<Pencil />
-										</Button>
-										<Button
-											variant="ghost"
-											size={deleting === saved.id ? "sm" : "icon-sm"}
-											aria-label={
-												deleting === saved.id
-													? undefined
-													: `Delete ${saved.name}`
-											}
-											onClick={() => deleteFight(saved.id)}
-											onBlur={() => setDeleting(null)}
-											className="text-muted-foreground"
-										>
-											<Trash2 />
-											{deleting === saved.id && "Delete"}
-										</Button>
+										{canSave && asked !== "delete" && (
+											<ConfirmedButton
+												label="Overwrite"
+												name={saved.name}
+												isAsking={asked === "overwrite"}
+												onClick={() => confirm("overwrite", saved)}
+												onBlur={() => setConfirming(null)}
+											>
+												<Save />
+											</ConfirmedButton>
+										)}
+										{!asked && (
+											<Button
+												ref={(button) => {
+													if (button)
+														renameButtons.current.set(saved.id, button);
+													else renameButtons.current.delete(saved.id);
+												}}
+												variant="ghost"
+												size="icon-sm"
+												title="Rename"
+												aria-label={`Rename ${saved.name}`}
+												onClick={() => startRenaming(saved)}
+												className={ROW_BUTTON}
+											>
+												<Pencil />
+											</Button>
+										)}
+										{asked !== "overwrite" && (
+											<ConfirmedButton
+												label="Delete"
+												name={saved.name}
+												isAsking={asked === "delete"}
+												onClick={() => confirm("delete", saved)}
+												onBlur={() => setConfirming(null)}
+											>
+												<Trash2 />
+											</ConfirmedButton>
+										)}
 									</>
 								)}
 							</li>
@@ -329,6 +399,51 @@ export function SavedFights({
 				</ul>
 			)}
 		</div>
+	);
+}
+
+/** The buttons of a saved fight stand out from its line, which is highlighted at the same time. */
+const ROW_BUTTON =
+	"relative z-10 text-muted-foreground hover:bg-foreground/10 focus-visible:bg-foreground/10";
+
+interface ConfirmedButtonProps {
+	/** What the button does. */
+	label: string;
+	/** The name of the saved fight. */
+	name: string;
+	/** Whether the player has pressed it once, so that it says what pressing it again does. */
+	isAsking: boolean;
+	onClick: () => void;
+	onBlur: () => void;
+	/** The icon. */
+	children: ReactNode;
+}
+
+/** A button of a saved fight that does nothing until the player has pressed it twice. */
+function ConfirmedButton({
+	label,
+	name,
+	isAsking,
+	onClick,
+	onBlur,
+	children,
+}: ConfirmedButtonProps) {
+	return (
+		<Button
+			variant="ghost"
+			size={isAsking ? "sm" : "icon-sm"}
+			title={isAsking ? undefined : label}
+			aria-label={isAsking ? undefined : `${label} ${name}`}
+			onClick={onClick}
+			onBlur={onBlur}
+			className={cn(
+				ROW_BUTTON,
+				isAsking && "bg-foreground/10 text-foreground hover:bg-foreground/20",
+			)}
+		>
+			{children}
+			{isAsking && label}
+		</Button>
 	);
 }
 
@@ -372,8 +487,8 @@ function getNotice(notice: Notice, place: "browser" | "account" | null) {
 	switch (notice) {
 		case "full":
 			return place === "account"
-				? `You've saved ${MAX_SAVED_FIGHTS} fights, as many as an account keeps. Delete one to save this one.`
-				: `Your browser keeps up to ${MAX_BROWSER_FIGHTS} fights. Delete one to save this one.`;
+				? `You've saved ${MAX_SAVED_FIGHTS} fights, as many as an account keeps. Overwrite or delete one.`
+				: `Your browser keeps up to ${MAX_BROWSER_FIGHTS} fights. Overwrite or delete one.`;
 		case "failed":
 			return "Saving didn't work. Try again.";
 		case "broken":

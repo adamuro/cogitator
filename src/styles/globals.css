@@ -1,6 +1,21 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/*
+ * The option of a list that Enter chooses. On touch screens, it would look like one that's already chosen, so it's only
+ * marked while the player types.
+ */
+@custom-variant marked {
+	&[data-selected="true"] {
+		@media not (pointer: coarse) {
+			@slot;
+		}
+		[cmdk-root]:has(input:focus) & {
+			@slot;
+		}
+	}
+}
+
 @theme inline {
 	--font-sans: var(--font-mona), ui-sans-serif, system-ui, sans-serif;
 
@@ -30,6 +45,7 @@
 	--color-input: var(--border);
 	--color-ring: var(--ring);
 	--color-selected: var(--selected);
+	--color-selected-hover: var(--selected-hover);
 	--color-selected-foreground: var(--selected-foreground);
 }
 
@@ -49,6 +65,7 @@
 	/* The results, and everything that's switched on. */
 	--primary: #838eed;
 	--selected: color-mix(in oklab, var(--primary) 24%, var(--card));
+	--selected-hover: color-mix(in oklab, var(--primary) 34%, var(--card));
 	--selected-foreground: color-mix(in oklab, var(--primary) 35%, white);
 
 	/*

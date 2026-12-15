@@ -30,9 +30,13 @@ export function ValueInput<T>({
 			aria-label={label}
 			aria-invalid={draft !== null && parse(draft) === null}
 			autoComplete="off"
+			enterKeyHint="done"
 			value={draft ?? value}
 			onFocus={(event) => event.target.select()}
 			onBlur={() => setDraft(null)}
+			onKeyDown={(event) => {
+				if (event.key === "Enter") event.currentTarget.blur();
+			}}
 			onChange={({ target }) => {
 				setDraft(target.value);
 				const parsed = parse(target.value);

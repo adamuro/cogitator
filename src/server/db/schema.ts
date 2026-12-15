@@ -110,6 +110,7 @@ export const fights = createTable(
 		/** Who fights whom, such as "Intercessor Squad vs Boyz". */
 		name: d.text().notNull(),
 		fight: d.jsonb().$type<SharedFight>().notNull(),
+		/** When it was saved, or when another fight took its place. */
 		createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
 	}),
 	(t) => [index("cogitator_fight_user_idx").on(t.userId, t.createdAt)],

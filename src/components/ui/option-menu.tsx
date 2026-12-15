@@ -2,6 +2,7 @@
 
 import { Check } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import {
 	Command,
@@ -69,8 +70,7 @@ export function OptionMenu({
 				align={align}
 				collisionPadding={16}
 				onOpenAutoFocus={(event) => {
-					// The keyboard of a phone would hide the options.
-					if (matchMedia("(pointer: coarse)").matches) event.preventDefault();
+					if (isTouchScreen()) event.preventDefault();
 				}}
 				className={cn(
 					"flex max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-2rem)] flex-col p-0",
@@ -111,8 +111,7 @@ function OptionItem({
 			value={label}
 			onSelect={onSelect}
 			className={cn(
-				multiple &&
-					"bg-accent px-2.5 data-[selected=true]:ring-2 data-[selected=true]:ring-ring",
+				multiple && "bg-accent px-2.5 marked:ring-2 marked:ring-ring",
 				multiple && isSelected && "bg-selected! text-selected-foreground!",
 			)}
 		>

@@ -15,6 +15,7 @@ import {
 	planMove,
 	readSavedFights,
 	renameSavedFight,
+	replaceSavedFight,
 	type SavedFight,
 	toName,
 } from "@/battle/saved";
@@ -37,6 +38,12 @@ interface SavedFights {
 	/** Whether the fights couldn't be loaded. */
 	isFailed: boolean;
 	save: (name: string, fight: SharedFight) => Promise<SaveResult>;
+	/** Saves a fight in the place of another one. */
+	replace: (
+		id: string,
+		name: string,
+		fight: SharedFight,
+	) => Promise<Exclude<SaveResult, "full">>;
 	/** Gives a fight another name. A name with nothing in it changes nothing. */
 	rename: (id: string, name: string) => void;
 	remove: (id: string) => void;
@@ -48,6 +55,7 @@ const LOADING: SavedFights = {
 	fights: undefined,
 	isFailed: false,
 	save: async () => "failed",
+	replace: async () => "failed",
 	rename: () => {},
 	remove: () => {},
 };
@@ -141,6 +149,13 @@ function useBrowserFights(): BrowserFights {
 		},
 		[change],
 	);
+	const replace = useCallback(
+		async (id: string, name: string, fight: SharedFight) =>
+			change((stored) => replaceSavedFight(stored, id, name, fight))
+				? "saved"
+				: "failed",
+		[change],
+	);
 	const rename = useCallback(
 		(id: string, name: string) =>
 			change((stored) => renameSavedFight(stored, id, name)),
@@ -167,6 +182,7 @@ function useBrowserFights(): BrowserFights {
 			fights,
 			isFailed: false,
 			save,
+			replace,
 			rename,
 			remove,
 		},
@@ -197,6 +213,25 @@ function AccountFights({
 				const old = queryClient.getQueryData(listKey);
 				if (old) queryClient.setQueryData(listKey, [created, ...old]);
 				else void queryClient.invalidateQueries({ queryKey: listKey });
+			},
+		}),
+	);
+	// A fight is in the place of the old one at once, which comes back if that didn't work.
+	const replacing = useMutation(
+		trpc.fights.replace.mutationOptions({
+			onMutate: async ({ id, name, fight }) => {
+				await queryClient.cancelQueries({ queryKey: listKey });
+				const old = queryClient.getQueryData(listKey);
+				queryClient.setQueryData(
+					listKey,
+					(fights) => fights && replaceSavedFight(fights, id, name, fight),
+				);
+				return { old };
+			},
+			onError: (_error, _input, context) => {
+				queryClient.setQueryData(listKey, context?.old);
+				// The player may have deleted it on another device since the list loaded.
+				void queryClient.invalidateQueries({ queryKey: listKey });
 			},
 		}),
 	);
@@ -263,6 +298,11 @@ function AccountFights({
 					fights: list.data,
 					isFailed: list.isError,
 					save,
+					replace: (id, name, fight) =>
+						replacing.mutateAsync({ id, name: toName(name), fight }).then(
+							() => "saved",
+							() => "failed",
+						),
 					rename: (id, name) => {
 						const renamed = toName(name);
 						if (renamed) renaming.mutate({ id, name: renamed });

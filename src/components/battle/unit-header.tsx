@@ -125,6 +125,7 @@ export function UnitSetup({ side, unit, onChange }: UnitSetupProps) {
 				<UnitPicker
 					title={`Choose the ${side}`}
 					army={unit.army}
+					chosen={main.custom ? undefined : main.id}
 					onSelect={onChange}
 				>
 					<button

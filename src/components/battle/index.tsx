@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Undo2, X } from "lucide-react";
 import {
 	type CSSProperties,
 	useEffect,
@@ -18,7 +18,13 @@ import {
 import { assignColors, type ColorSlots } from "@/battle/colors";
 import { NO_DETACHMENTS } from "@/battle/detachments";
 import { fitBattle } from "@/battle/refresh";
-import { findSavedFight, type SavedFight } from "@/battle/saved";
+import {
+	findChangedFight,
+	findSavedFight,
+	getFightName,
+	getNameAfter,
+	type SavedFight,
+} from "@/battle/saved";
 import { FIRST_SECTIONS, type Sections } from "@/battle/sections";
 import { describeFight, openFight, rebuildFight } from "@/battle/share";
 import {
@@ -35,7 +41,6 @@ import type {
 	BattleUnit,
 	Side,
 } from "@/battle/types";
-import { getUnitName } from "@/battle/unit";
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { AccountMenu } from "@/components/account-menu";
 import { Footer } from "@/components/footer";
@@ -54,7 +59,12 @@ import { SavedFightsProvider, useSavedFights } from "@/hooks/saved-fights";
 import { forgetStoredState, useStoredState } from "@/hooks/stored-state";
 import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
-import { BATTLE_KEY, OLD_ASIDE_KEY, STORAGE_PREFIX } from "@/lib/storage";
+import {
+	BATTLE_KEY,
+	LAST_SAVED_KEY,
+	OLD_ASIDE_KEY,
+	STORAGE_PREFIX,
+} from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { AttackingWeapon } from "@/simulation/types";
 import { Attacker } from "./attacker";
@@ -159,6 +169,15 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	);
 	const { fights: savedFights } = useSavedFights();
 	const savedFight = findSavedFight(savedFights, description);
+	const savedId = savedFight?.id;
+	// Remembered once the player changes the fight, so that they can save the changes to it.
+	const [lastSavedId, setLastSavedId] = useStoredState<string | null>(
+		LAST_SAVED_KEY,
+		null,
+	);
+	useEffect(() => {
+		if (savedId && savedId !== lastSavedId) setLastSavedId(savedId);
+	});
 	const [storedSections, setSections] = useStoredState(
 		SECTIONS_KEY,
 		FIRST_SECTIONS,
@@ -177,6 +196,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		stored &&
 			((opened: Battle) => {
 				setAside(openLink(stored, opened));
+				// The player didn't make the changes to a fight that someone else shared.
+				setLastSavedId(null);
 				showFight(opened);
 			}),
 		datasheets,
@@ -185,15 +206,17 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	);
 	// Earlier versions remembered the fight that was put aside after the page was closed.
 	useEffect(() => forgetStoredState(OLD_ASIDE_KEY), []);
-	const openSavedFight = ({ fight }: SavedFight) => {
-		if (!stored) return false;
-		let opened: Battle;
+	/** The fight that was saved, or null if one of its datasheets is gone from the catalogue. */
+	const rebuildSaved = ({ fight }: SavedFight) => {
 		try {
-			opened = rebuildFight(fight, datasheets, stratagems, detachments);
+			return rebuildFight(fight, datasheets, stratagems, detachments);
 		} catch {
-			// One of its datasheets is gone from the catalogue.
-			return false;
+			return null;
 		}
+	};
+	const openSavedFight = (saved: SavedFight) => {
+		const opened = stored && rebuildSaved(saved);
+		if (!opened) return false;
 		setAside(openSaved(stored, aside));
 		showFight(opened);
 		return true;
@@ -283,9 +306,14 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		name: isComplete ? getFightName(battle) : null,
 		fight: description,
 		shown: savedFight,
+		changed: savedFight
+			? undefined
+			: findChangedFight(savedFights, lastSavedId, description),
 		canOpen: datasheets.size > 0,
 		providers,
 		onOpen: openSavedFight,
+		getNewName: (saved: SavedFight) =>
+			getNameAfter(saved, rebuildSaved(saved), battle),
 	};
 
 	const header = useRef<HTMLElement>(null);
@@ -547,22 +575,40 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 				</main>
 			) : (
 				<main className="flex min-h-[calc(100dvh-3.5rem)] flex-col px-5 pt-10">
-					<hgroup className="mb-6 space-y-3">
-						<h2 className="text-4xl font-bold [font-stretch:115%]">
-							{attacker
-								? `Who does ${attacker.parts[0]?.name} attack?`
-								: "Who attacks?"}
-						</h2>
-						{!attacker && (
-							<p className="text-pretty text-muted-foreground">
-								Pick two Warhammer 40,000 units, and Cogitator plays out their
-								fight 10,000 times to show how it usually ends.
-							</p>
+					<div className="mb-6 space-y-3">
+						<hgroup className="space-y-3">
+							<h2 className="text-4xl font-bold [font-stretch:115%]">
+								{attacker
+									? `Who does ${attacker.parts[0]?.name} attack?`
+									: "Who attacks?"}
+							</h2>
+							{!attacker && (
+								<p className="text-pretty text-muted-foreground">
+									Pick two Warhammer 40,000 units, and Cogitator plays out their
+									fight 10,000 times to show how it usually ends.
+								</p>
+							)}
+						</hgroup>
+						{attacker && (
+							<Button
+								variant="ghost"
+								size="sm"
+								onClick={() => setBattle(EMPTY_BATTLE)}
+								className="-ml-2.5 text-muted-foreground"
+							>
+								<ArrowLeft />
+								Change the attacker
+							</Button>
 						)}
-					</hgroup>
+					</div>
 					<UnitBrowser
 						key={attacker ? "defender" : "attacker"}
-						onSelect={attacker ? changeDefender : changeAttacker}
+						onSelect={(unit) => {
+							if (attacker) changeDefender(unit);
+							else changeAttacker(unit);
+							// The next page starts at its top, wherever the unit was in the list.
+							window.scrollTo({ top: 0 });
+						}}
 						className="rounded-xl bg-card"
 					/>
 					<Footer className="mt-auto border-t-0 pt-16" />
@@ -608,13 +654,6 @@ function useSharedFight(
 	}, [code, open, datasheets, stratagems, detachments, isError]);
 
 	return [sharing, setSharing] as const;
-}
-
-/** Returns names such as "Intercessor Squad vs Boyz", or just the attacker if there's no defender yet. */
-function getFightName({ attacker, defender }: Battle): string {
-	return [attacker, defender]
-		.flatMap((unit) => (unit ? getUnitName(unit) : []))
-		.join(" vs ");
 }
 
 /** Gives each attacking weapon a colour that it keeps for as long as it's used, and rules like Explosives too. */

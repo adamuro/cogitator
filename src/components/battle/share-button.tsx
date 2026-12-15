@@ -6,6 +6,7 @@ import { shareFight } from "@/battle/share";
 import type { Battle } from "@/battle/types";
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
+import { isTouchScreen } from "@/lib/touch";
 
 interface ShareButtonProps {
 	battle: Battle;
@@ -34,7 +35,7 @@ export function ShareButton({
 	async function share() {
 		const code = await shareFight(battle, datasheets, stratagems, detachments);
 		const url = `${window.location.origin}/fight/${code}`;
-		if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+		if (navigator.share && isTouchScreen()) {
 			const { attacker, defender } = battle;
 			const title = `${attacker?.parts[0]?.name} vs ${defender?.parts[0]?.name}`;
 			// Closing the share sheet without sharing counts as an error.

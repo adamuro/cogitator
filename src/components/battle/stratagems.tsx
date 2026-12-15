@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, X, Zap } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { describeAbilities } from "@/battle/describe";
 import {
@@ -38,6 +38,7 @@ import {
 	useDetachments,
 	useStratagems,
 } from "@/hooks/catalogue";
+import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import type { AttackType } from "@/simulation/types";
 
@@ -189,8 +190,7 @@ function FirstStep({ core, detachments, group, onSelect }: FirstStepProps) {
 	const input = useRef<HTMLInputElement>(null);
 	useEffect(() => {
 		if (!input.current) list.current?.focus();
-		// The keyboard of a phone would hide the options.
-		else if (!matchMedia("(pointer: coarse)").matches) input.current.focus();
+		else if (!isTouchScreen()) input.current.focus();
 	}, []);
 	const armies = [...new Set(detachments.map(({ army }) => army))];
 	const { used } = core;
@@ -223,11 +223,12 @@ function FirstStep({ core, detachments, group, onSelect }: FirstStepProps) {
 										value={name}
 										onSelect={() => onSelect(id)}
 									>
-										{name}
-										{id === used?.detachment && <Check className="ml-auto" />}
+										<span className="min-w-0 flex-1">{name}</span>
+										{id === used?.detachment && <Check />}
 										{id === used?.detachment && (
 											<span className="sr-only">(selected)</span>
 										)}
+										<ChevronRight />
 									</CommandItem>
 								))}
 						</CommandGroup>

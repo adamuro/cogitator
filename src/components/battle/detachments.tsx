@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Flag } from "lucide-react";
-import { useState } from "react";
+import { Check, Flag, X } from "lucide-react";
+import { useRef, useState } from "react";
 import { toggleDetachment } from "@/battle/detachments";
 import { getDetachments } from "@/battle/stratagems";
 import type { BattleDetachment, BattleUnit } from "@/battle/types";
@@ -20,6 +20,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { useDatasheets, useDetachments } from "@/hooks/catalogue";
+import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 
 interface DetachmentMenuProps {
@@ -37,6 +38,7 @@ export function DetachmentMenu({
 }: DetachmentMenuProps) {
 	const detachments = getDetachments(unit, useDatasheets(), useDetachments());
 	const [isOpen, setIsOpen] = useState(false);
+	const trigger = useRef<HTMLButtonElement>(null);
 	if (detachments.length === 0) return null;
 
 	const armies = [...new Set(detachments.map(({ army }) => army))];
@@ -46,10 +48,11 @@ export function DetachmentMenu({
 	};
 
 	return (
-		<div className="flex items-center">
+		<div className="flex items-center gap-0.5">
 			<Popover open={isOpen} onOpenChange={setIsOpen}>
 				<PopoverTrigger asChild>
 					<Button
+						ref={trigger}
 						variant="ghost"
 						size="sm"
 						className={cn(
@@ -68,8 +71,7 @@ export function DetachmentMenu({
 					align="start"
 					collisionPadding={16}
 					onOpenAutoFocus={(event) => {
-						// The keyboard of a phone would hide the options.
-						if (matchMedia("(pointer: coarse)").matches) event.preventDefault();
+						if (isTouchScreen()) event.preventDefault();
 					}}
 					className="flex max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] flex-col p-0"
 				>
@@ -111,6 +113,21 @@ export function DetachmentMenu({
 					</Command>
 				</PopoverContent>
 			</Popover>
+			{chosen.length > 0 && (
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					aria-label={`Remove ${chosen.map(({ name }) => name).join(", ")}`}
+					onClick={() => {
+						onChange([]);
+						// This button disappears, so the one that opens the menu takes the focus.
+						trigger.current?.focus();
+					}}
+					className="text-muted-foreground"
+				>
+					<X />
+				</Button>
+			)}
 		</div>
 	);
 }

@@ -124,6 +124,20 @@ export const fightRouter = createTRPCRouter({
 			}),
 		),
 
+	/** Saves a fight in the place of another one, which is then the newest. */
+	replace: protectedProcedure
+		.input(z.object({ id: z.uuid(), name, fight: sharedFight }))
+		.mutation(async ({ ctx, input: { id, ...changes } }) => {
+			const [replaced] = await ctx.db
+				.update(fights)
+				.set({ ...changes, createdAt: new Date() })
+				.where(and(eq(fights.id, id), eq(fights.userId, ctx.user.id)))
+				.returning(savedFight);
+			// The player may have deleted it on another device.
+			if (!replaced) throw new TRPCError({ code: "NOT_FOUND" });
+			return replaced;
+		}),
+
 	rename: protectedProcedure
 		.input(z.object({ id: z.uuid(), name }))
 		.mutation(async ({ ctx, input }) => {

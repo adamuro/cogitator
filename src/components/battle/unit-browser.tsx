@@ -1,7 +1,14 @@
 "use client";
 
-import { Pencil, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import {
+	ArrowLeft,
+	Check,
+	LoaderCircle,
+	Pencil,
+	RotateCw,
+	X,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { BattleUnit } from "@/battle/types";
 import { createCustomUnit, createUnit } from "@/battle/unit";
 import {
@@ -20,6 +27,7 @@ import {
 	CommandList,
 } from "@/components/ui/command";
 import { useCatalogue } from "@/hooks/catalogue";
+import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 
 /** How many matches from other armies are shown. */
@@ -28,47 +36,74 @@ const MAX_OTHERS = 100;
 interface UnitBrowserProps {
 	/** The army that's open at first. */
 	army?: string;
+	/** The id of the datasheet that's chosen already, which the list starts at. */
+	chosen?: string;
 	onSelect: (unit: BattleUnit) => void;
+	/** Closes what it's in, with a button next to the search. */
+	onClose?: () => void;
 	className?: string;
 }
 
 /** Shows every army, every unit of an army, or the results of a search. */
 export function UnitBrowser({
 	army: initialArmy,
+	chosen,
 	onSelect,
+	onClose,
 	className,
 }: UnitBrowserProps) {
 	const [army, setArmy] = useState(initialArmy);
 	const [query, setQuery] = useState("");
+	const bar = useRef<HTMLDivElement>(null);
+	const input = useRef<HTMLInputElement>(null);
+	const list = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		if (!isTouchScreen()) input.current?.focus({ preventScroll: true });
+		list.current
+			?.querySelector("[data-chosen]")
+			?.scrollIntoView({ block: "center" });
+	}, []);
 
 	function openArmy(name?: string) {
 		setArmy(name);
 		setQuery("");
+		// Another list starts at its top, wherever the player was in the last one.
+		list.current?.scrollTo({ top: 0 });
+		bar.current?.scrollIntoView({ block: "nearest" });
 	}
 
 	return (
 		<Command
 			shouldFilter={false}
+			defaultValue={chosen}
 			className={cn("rounded-none bg-transparent", className)}
 			onKeyDown={({ key }) => {
 				if (key === "Backspace" && !query) openArmy();
 			}}
 		>
-			<div className="flex items-center gap-2 border-b p-2">
+			{/* The army is on a line of its own on phones. The header of the page would cover the bar without the margin. */}
+			<div
+				ref={bar}
+				className="flex scroll-mt-16 flex-wrap items-center gap-2 border-b p-2"
+			>
 				{army && (
-					<Button
-						variant="secondary"
-						aria-label={`Leave ${army}`}
-						onClick={() => openArmy()}
-						className="max-w-[45%]"
-					>
-						<span className="truncate">{army}</span>
-						<X />
-					</Button>
+					<div className="max-sm:order-last max-sm:basis-full sm:max-w-[45%]">
+						<Button
+							variant="secondary"
+							title="Back to all armies"
+							aria-label={`${army}, back to all armies`}
+							onClick={() => openArmy()}
+							className="max-w-full"
+						>
+							<ArrowLeft />
+							<span className="truncate">{army}</span>
+						</Button>
+					</div>
 				)}
-				<div className="flex-1 [&>div]:border-0">
+				<div className="min-w-0 flex-1 [&>div]:border-0">
 					<CommandInput
-						autoFocus
+						ref={input}
 						value={query}
 						onValueChange={setQuery}
 						placeholder="Search units"
@@ -85,11 +120,22 @@ export function UnitBrowser({
 					<Pencil />
 					<span className="hidden sm:block">Custom unit</span>
 				</Button>
+				{onClose && (
+					<Button
+						variant="ghost"
+						size="icon"
+						aria-label="Close"
+						onClick={onClose}
+					>
+						<X />
+					</Button>
+				)}
 			</div>
-			<CommandList className="max-h-none flex-1 p-2">
+			<CommandList ref={list} className="max-h-none flex-1 p-2">
 				<Choices
 					query={query.trim()}
 					army={army}
+					chosen={chosen}
 					onOpenArmy={openArmy}
 					onSelect={(unit) =>
 						onSelect(
@@ -108,17 +154,32 @@ export function UnitBrowser({
 interface ChoicesProps {
 	query: string;
 	army?: string;
+	chosen?: string;
 	onOpenArmy: (army: string) => void;
 	onSelect: (unit: Unit) => void;
 }
 
-function Choices({ query, army, onOpenArmy, onSelect }: ChoicesProps) {
-	const { data: catalogue, isError } = useCatalogue();
+function Choices({ query, army, chosen, onOpenArmy, onSelect }: ChoicesProps) {
+	const { data: catalogue, isError, isFetching, refetch } = useCatalogue();
 	if (isError) {
 		return (
 			<Message>
-				The unit data couldn't be loaded. Run "npm run update-units" to download
-				it, or create a custom unit.
+				The units couldn't be loaded.
+				{process.env.NODE_ENV === "development" &&
+					' Run "npm run update-units" to download them.'}
+				<Button
+					variant="outline"
+					disabled={isFetching}
+					onClick={() => refetch()}
+					className="mx-auto mt-4 flex"
+				>
+					{isFetching ? (
+						<LoaderCircle className="animate-spin" />
+					) : (
+						<RotateCw />
+					)}
+					Try again
+				</Button>
 			</Message>
 		);
 	}
@@ -160,6 +221,7 @@ function Choices({ query, army, onOpenArmy, onSelect }: ChoicesProps) {
 					<UnitItem
 						key={unit.id}
 						unit={unit}
+						isChosen={unit.id === chosen}
 						withBook={
 							group.title !== army &&
 							(Boolean(query) || hasNamesake(unit, group.units))
@@ -179,20 +241,24 @@ function Choices({ query, army, onOpenArmy, onSelect }: ChoicesProps) {
 
 interface UnitItemProps {
 	unit: Unit;
+	isChosen: boolean;
 	/** Shows which book it's from. */
 	withBook: boolean;
 	onSelect: () => void;
 }
 
-function UnitItem({ unit, withBook, onSelect }: UnitItemProps) {
+function UnitItem({ unit, isChosen, withBook, onSelect }: UnitItemProps) {
 	return (
 		<CommandItem
 			value={unit.id}
+			data-chosen={isChosen || undefined}
 			onSelect={onSelect}
 			className="break-inside-avoid items-baseline justify-between gap-4"
 		>
 			<span>
 				{unit.name}
+				{isChosen && <Check className="ml-1.5 inline align-text-bottom" />}
+				{isChosen && <span className="sr-only">(selected)</span>}
 				{withBook && (
 					<span className="block text-xs text-muted-foreground">
 						{unit.faction}
@@ -231,6 +297,8 @@ function Columns({ title, className, children }: ColumnsProps) {
 
 function Message({ children }: { children: ReactNode }) {
 	return (
-		<p className="px-4 py-12 text-center text-muted-foreground">{children}</p>
+		<div className="px-4 py-12 text-center text-muted-foreground">
+			{children}
+		</div>
 	);
 }

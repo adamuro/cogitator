@@ -2,13 +2,21 @@ import { describe, expect, test } from "@jest/globals";
 import { MAX_NAME_LENGTH } from "@/lib/saved-fights";
 import {
 	addSavedFight,
+	findChangedFight,
 	findSavedFight,
+	getFightName,
+	getNameAfter,
 	planMove,
 	readSavedFights,
 	renameSavedFight,
+	replaceSavedFight,
 	type SavedFight,
 } from "../saved";
 import type { SharedFight } from "../share";
+import { NO_SITUATION } from "../simulation";
+import type { Battle } from "../types";
+import { createUnit } from "../unit";
+import { createSquad } from "./fixtures";
 
 function describeFight(attacker: string, defender: string): SharedFight {
 	return { v: 1, u: [[attacker], [defender]], g: [null, null] };
@@ -22,6 +30,17 @@ function save(
 	const [saved] = addSavedFight([], name, fight);
 	if (!saved) throw new Error("Nothing was saved.");
 	return { ...saved, createdAt };
+}
+
+function createBattle(attacker: string, defender: string): Battle {
+	return {
+		attacker: createUnit(createSquad({ name: attacker })),
+		defender: createUnit(createSquad({ name: defender })),
+		attackType: "ranged",
+		situation: NO_SITUATION,
+		stratagems: { attacker: null, defender: null },
+		detachments: { attacker: [], defender: [] },
+	};
 }
 
 const squad = describeFight("squad", "enemy");
@@ -90,6 +109,62 @@ describe("renaming a saved fight", () => {
 
 		expect(renamed?.name).toHaveLength(MAX_NAME_LENGTH);
 	});
+});
+
+describe("overwriting a saved fight", () => {
+	const old = save("Squad vs Enemy", squad, new Date(2026, 0, 1));
+	const other = save("Squad again", squad, new Date(2026, 0, 2));
+
+	test("puts the new fight in its place, as the newest one", () => {
+		const fights = replaceSavedFight([other, old], old.id, " New ", raiders);
+
+		expect(fights).toEqual([
+			{ id: old.id, name: "New", fight: raiders, createdAt: expect.any(Date) },
+			other,
+		]);
+		expect(fights[0]?.createdAt.getTime()).toBeGreaterThan(
+			other.createdAt.getTime(),
+		);
+	});
+
+	test("changes a name that says who fights whom", () => {
+		const before = createBattle("Squad", "Enemy");
+		const after = createBattle("Raiders", "Squad");
+
+		expect(getFightName(before)).toBe("Squad vs Enemy");
+		expect(getNameAfter(old, before, after)).toBe("Raiders vs Squad");
+	});
+
+	test("keeps a name that the player chose", () => {
+		const battle = createBattle("Squad", "Enemy");
+
+		expect(getNameAfter({ ...old, name: "Alpha strike" }, battle, battle)).toBe(
+			"Alpha strike",
+		);
+		expect(getNameAfter(old, null, battle)).toBe(old.name);
+	});
+
+	test("recognises a name that was cut down when it was saved", () => {
+		const long = createBattle("x".repeat(300), "Enemy");
+		const saved = save(getFightName(long), squad);
+
+		expect(getNameAfter(saved, long, createBattle("Squad", "Enemy"))).toBe(
+			"Squad vs Enemy",
+		);
+	});
+});
+
+test("a changed fight is the saved one until it has other units", () => {
+	const saved = save("Squad vs Enemy", squad);
+	const fights = [save("Raiders vs Squad", raiders), saved];
+	const joined: SharedFight = { ...squad, u: [["squad", "lord"], ["enemy"]] };
+
+	expect(findChangedFight(fights, saved.id, joined)).toBe(saved);
+	expect(findChangedFight(fights, saved.id, raiders)).toBe(undefined);
+	expect(findChangedFight(fights, null, joined)).toBe(undefined);
+	expect(findChangedFight(fights, "deleted", joined)).toBe(undefined);
+	expect(findChangedFight(undefined, saved.id, joined)).toBe(undefined);
+	expect(findChangedFight(fights, saved.id, null)).toBe(undefined);
 });
 
 test("a saved fight is found whatever the order of its keys", () => {

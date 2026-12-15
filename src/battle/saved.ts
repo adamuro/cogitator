@@ -1,6 +1,8 @@
 import { isEqual, type Json } from "@/lib/patch";
 import { MAX_NAME_LENGTH } from "@/lib/saved-fights";
 import { isSharedFight, type SharedFight } from "./share";
+import type { Battle } from "./types";
+import { getUnitName } from "./unit";
 
 /** A fight that the player saved, in their browser or in their account. */
 export interface SavedFight {
@@ -9,6 +11,7 @@ export interface SavedFight {
 	/** Who fights whom, such as "Intercessor Squad vs Boyz". */
 	name: string;
 	fight: SharedFight;
+	/** When it was saved, or when another fight took its place. */
 	createdAt: Date;
 }
 
@@ -28,6 +31,19 @@ export function addSavedFight(
 	];
 }
 
+/** Saves a fight in the place of another one, which is then the newest. */
+export function replaceSavedFight(
+	fights: SavedFight[],
+	id: string,
+	name: string,
+	fight: SharedFight,
+): SavedFight[] {
+	return [
+		{ id, name: toName(name), fight, createdAt: new Date() },
+		...fights.filter((other) => other.id !== id),
+	];
+}
+
 /** Gives a saved fight another name. A name with nothing in it leaves the fight as it was. */
 export function renameSavedFight(
 	fights: SavedFight[],
@@ -39,6 +55,26 @@ export function renameSavedFight(
 	return fights.map((fight) =>
 		fight.id === id ? { ...fight, name: renamed } : fight,
 	);
+}
+
+/** Returns names such as "Intercessor Squad vs Boyz", or just the attacker if there's no defender yet. */
+export function getFightName({ attacker, defender }: Battle): string {
+	return [attacker, defender]
+		.flatMap((unit) => (unit ? getUnitName(unit) : []))
+		.join(" vs ");
+}
+
+/**
+ * Returns the name of a saved fight once another one takes its place. A name that the player chose stays, and one that
+ * says who fights whom becomes that of the new fight.
+ * @param old What was saved, or null if it can't be opened anymore.
+ */
+export function getNameAfter(
+	{ name }: SavedFight,
+	old: Battle | null,
+	fight: Battle,
+): string {
+	return old && toName(getFightName(old)) === name ? getFightName(fight) : name;
 }
 
 /** A name that the account takes: without spaces around it, and no longer than it allows. */
@@ -81,6 +117,23 @@ export function findSavedFight(
 	if (!fight) return undefined;
 	// The database can give the keys back in another order, so the fights are compared as values.
 	return fights?.find((saved) => isSameFight(saved.fight, fight));
+}
+
+/**
+ * The saved fight that the player has changed since it was last on show, if the one on show is still between the same
+ * units.
+ * @param lastId The id of the saved fight that was last on show.
+ */
+export function findChangedFight(
+	fights: SavedFight[] | undefined,
+	lastId: string | null,
+	fight: SharedFight | null,
+): SavedFight | undefined {
+	if (!fight) return undefined;
+	const last = fights?.find(({ id }) => id === lastId);
+	const isSameUnit = (side: 0 | 1) =>
+		last?.fight.u[side]?.[0] === fight.u[side]?.[0];
+	return isSameUnit(0) && isSameUnit(1) ? last : undefined;
 }
 
 /**
