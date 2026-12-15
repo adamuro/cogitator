@@ -92,11 +92,13 @@ function patchItems(base: Item[], change: JsonObject): Json[] {
 		...getStrings(change[REMOVED]),
 		...added.map(getKey),
 	]);
+	const moved = findMoved(base.map(getKey), Object.keys(change));
 	const items: Item[] = [
 		...base
 			.filter((item) => !replaced.has(getKey(item)))
 			.map((item) => {
-				const itemChange = change[getKey(item)];
+				const key = getKey(item);
+				const itemChange = change[moved.get(key) ?? key];
 				return itemChange === undefined
 					? item
 					: (patch(item, itemChange) as Item);
@@ -112,6 +114,23 @@ function patchItems(base: Item[], change: JsonObject): Json[] {
 		return place === -1 ? order.length : place;
 	};
 	return items.sort((a, b) => getPlace(a) - getPlace(b));
+}
+
+/**
+ * Ids can end with the place of an item in its list, which is another one once a newer version has new
+ * items before it. Returns the old keys of the items that moved, if there's no doubt about which they are.
+ */
+function findMoved(keys: string[], oldKeys: string[]): Map<string, string> {
+	const getName = (key: string) => key.replace(/\d+(?=\|)/, "");
+	const lost = oldKeys.filter((key) => !keys.includes(key));
+	const moved = new Map<string, string>();
+	for (const oldKey of lost) {
+		const isSame = (key: string) => getName(key) === getName(oldKey);
+		const [key, ...others] = keys.filter(isSame);
+		const isOnly = others.length === 0 && lost.filter(isSame).length === 1;
+		if (key && isOnly) moved.set(key, oldKey);
+	}
+	return moved;
 }
 
 function getStrings(value: Json | undefined): string[] {

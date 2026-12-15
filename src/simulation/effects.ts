@@ -8,6 +8,12 @@ export type Reroll = "ones" | "onesAndTwos" | "failed" | "nonCritical";
  */
 export type LimitedRoll = "attacks" | "hit" | "wound" | "damage" | "save";
 
+/**
+ * How many dice a rule rolls for mortal wounds, if that isn't a number: one for each model of the unit, of the part of
+ * the unit that has the rule, or of the target, or one for each point of a model's Toughness or Wounds.
+ */
+export type MortalDice = "models" | "part" | "targets" | "toughness" | "wounds";
+
 /** Limits an effect to some attacks. Everything that is set has to be true. */
 export interface Condition {
 	attack?: AttackType;
@@ -17,10 +23,17 @@ export interface Condition {
 	stronger?: boolean;
 	/** Something that has to be true of the attacking unit. */
 	situation?: "charged" | "stationary" | "halfRange";
+	/** The Damage characteristic of the weapon, before anything changes it. */
+	damage?: number;
 	/** Whether the attack is psychic. */
 	psychic?: boolean;
-	/** The abilities that make the weapon one of a kind, of which it needs one, such as "TORRENT" or "MELTA/TORRENT". */
+	/**
+	 * The abilities that make the weapon one of a kind, of which it needs one, such as "TORRENT" or "MELTA/TORRENT", or
+	 * which it mustn't have, such as "NON-ONE SHOT".
+	 */
 	weapon?: string;
+	/** Only attacks that are critical wounds, which can have Precision or a better AP. */
+	criticalWound?: true;
 }
 
 type EffectValue =
@@ -28,10 +41,28 @@ type EffectValue =
 	| { type: "hitRoll" | "woundRoll"; value: number }
 	/** Added to the weapon's characteristic. Positive numbers are always an improvement. */
 	| { type: "skill" | "attacks" | "strength" | "ap" | "damage"; value: number }
+	/**
+	 * Takes the place of the weapon's characteristic, which other effects then change. A model that's attacked can have a
+	 * rule that changes the Damage of those attacks, such as to 1.
+	 */
+	| { type: "newSkill" | "newAttacks" | "newAp" | "newDamage"; value: number }
 	/** The lowest unmodified roll that is a critical. */
 	| { type: "criticalHits" | "criticalWounds"; value: number }
+	/** Every roll that succeeds is a critical. */
+	| { type: "onlyCriticalHits" | "onlyCriticalWounds" }
+	/** The lowest unmodified roll that hits, whatever the weapon's skill is. */
+	| { type: "lowestHit"; value: number }
+	/** The unmodified roll that hits with snap shooting, instead of a 6. */
+	| { type: "snapHits"; value: number }
 	| {
-			type: "rerollHits" | "rerollWounds" | "rerollDamage" | "rerollSaves";
+			type:
+				| "rerollAttacks"
+				| "rerollHits"
+				| "rerollWounds"
+				| "rerollDamage"
+				| "rerollSaves"
+				/** Only counts while the invulnerable save is the better one. */
+				| "rerollInvulnerableSaves";
 			value: Reroll;
 	  }
 	/**
@@ -41,26 +72,46 @@ type EffectValue =
 	 */
 	| { type: "limitedReroll"; value: number; rolls: LimitedRoll[] }
 	/**
-	 * Before its attacks, the unit rolls some D6, and each one of at least the value inflicts a mortal wound on the
-	 * target, up to the maximum. There are as many dice as the number, or as the unit has models, or as one of them has
-	 * Toughness. Each dice up to the backfire inflicts a mortal wound on the unit itself.
+	 * Besides its attacks, the unit rolls some D6, and each one of at least the value inflicts mortal wounds on the
+	 * target, up to the maximum for all of them.
 	 */
 	| {
 			type: "mortalWounds";
 			value: number;
-			dice: number | "models" | "toughness";
+			dice: number | MortalDice;
+			/** How many each dice inflicts, such as "D3", if that isn't one. */
+			wounds?: string;
+			/** What each dice inflicts instead from higher values on, from the lowest to the highest. */
+			more?: { value: number; wounds: string }[];
 			max?: number;
+			/** Each dice up to this value inflicts mortal wounds on the unit itself. */
 			backfire?: number;
+			/** How many those are, if that isn't one. */
+			ownWounds?: string;
+			/**
+			 * Set if the unit rolls the dice after its attacks rather than before, which can need one of them to have hit.
+			 */
+			after?: "attacks" | "hits";
+			/** Abilities of weapons that the mortal wounds have too. */
+			keywords?: ("PSYCHIC" | "PRECISION")[];
 	  }
 	/** Gives the weapon an ability, such as "LETHAL HITS". */
 	| { type: "keyword"; value: string }
-	/** Ignores the modifiers that make it harder to hit or wound. */
+	/** Takes an ability away from the weapon whatever its value is, such as "BLAST". */
+	| { type: "lostKeyword"; value: string }
+	/** Ignores the modifiers that make the roll or the characteristic worse. */
 	| {
 			type:
 				| "ignoreHitModifiers"
 				| "ignoreSkillModifiers"
-				| "ignoreWoundModifiers";
+				| "ignoreWoundModifiers"
+				| "ignoreStrengthModifiers"
+				| "ignoreApModifiers"
+				| "ignoreDamageModifiers";
 	  }
+	/** Added to the rolls for whether Hazardous weapons hurt the unit that uses them, or re-rolls those that do. */
+	| { type: "hazardRoll"; value: number }
+	| { type: "rerollHazards" }
 	/** Added to the characteristic of the models that are attacked, because of something that the attacker has. */
 	| { type: "targetToughness" | "targetSave"; value: number }
 	/**
@@ -70,6 +121,8 @@ type EffectValue =
 	| { type: "toughness" | "wounds"; value: number }
 	/** The best value is as far as it can improve a save, such as 3 if it can't make it better than 3+. */
 	| { type: "save"; value: number; best?: number }
+	/** Takes the place of the defending model's Save characteristic if it's better. */
+	| { type: "newSave"; value: number }
 	/** The roll the defending model needs. */
 	| {
 			type: "invulnerable" | "feelNoPain" | "mortalFeelNoPain";

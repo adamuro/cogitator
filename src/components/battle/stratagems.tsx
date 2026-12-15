@@ -2,7 +2,7 @@
 
 import { Check, ChevronLeft, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { describeEffects } from "@/battle/describe";
+import { describeAbilities } from "@/battle/describe";
 import {
 	chooseOption,
 	getDetachments,
@@ -310,7 +310,7 @@ function StratagemGroup({
 				<p className="px-2 py-1.5 text-sm text-muted-foreground">{none}</p>
 			)}
 			{options.map((option) => {
-				const { stratagem, cp, effects, model } = option;
+				const { stratagem, cp, abilities, model } = option;
 				const value = getValue(option);
 				const isSelected = isOptionUsed(option, used);
 				const isAlone = unit.models.every(
@@ -329,7 +329,7 @@ function StratagemGroup({
 								{cp} CP
 							</span>
 							<span className="block text-muted-foreground">
-								{describeEffects(effects)}
+								{describeAbilities(abilities)}
 								{model && !isAlone && ` for ${model.name}`}
 							</span>
 						</span>

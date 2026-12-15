@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { isFor } from "../keywords";
+import { isFor, isNamed } from "../keywords";
 
 describe("keywords of rules", () => {
 	test("are whole keywords of the unit, which a rule can name together", () => {
@@ -28,5 +28,30 @@ describe("keywords of rules", () => {
 
 	test("are for every unit if a rule names none", () => {
 		expect(isFor({}, ["ORKS"])).toBe(true);
+	});
+});
+
+describe("names of weapons", () => {
+	test("can be written in another way than on the datasheet", () => {
+		expect(isNamed("Storm bolters", "Storm Bolter")).toBe(true);
+		expect(isNamed("Wailing Doom", "The Wailing Doom")).toBe(true);
+		expect(isNamed("Storm bolter", "Bolter")).toBe(false);
+	});
+
+	test("can be one of several", () => {
+		const names = "Fidelis/Lance of Illumination";
+
+		expect(isNamed(names, "Lance of Illumination")).toBe(true);
+		expect(isNamed(names, "Lance")).toBe(false);
+	});
+
+	test("can be one profile of a weapon", () => {
+		const strike = "Reaper chain-cleaver - strike";
+
+		expect(isNamed(strike, "Reaper chain-cleaver", "strike")).toBe(true);
+		expect(isNamed(strike, "Reaper chain-cleaver", "sweep")).toBe(false);
+		expect(
+			isNamed("Reaper chain-cleaver", "Reaper chain-cleaver", "sweep"),
+		).toBe(true);
 	});
 });

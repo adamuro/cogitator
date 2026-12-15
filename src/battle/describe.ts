@@ -1,8 +1,9 @@
-import type { UnitAbility } from "@/catalogue/types";
+import type { Ability, UnitAbility } from "@/catalogue/types";
 import type {
 	Condition,
 	Effect,
 	LimitedRoll,
+	MortalDice,
 	Reroll,
 } from "@/simulation/effects";
 import type { AttackType, Situation } from "@/simulation/types";
@@ -28,7 +29,7 @@ export const SITUATIONS: Record<keyof Situation, string> = {
 export const SITUATION_HINTS: Record<keyof Situation, string> = {
 	halfRange: "Rapid Fire and Melta get their bonus",
 	stationary: "The unit didn't move, so Heavy weapons get +1 to hit",
-	charged: "Lance weapons get +1 to wound",
+	charged: "Lance weapons get +1 to wound, and rules for charging units work",
 	cover: "Ranged attacks get −1 BS, unless they Ignore Cover",
 	plungingFire: "Shooting down from high terrain gives +1 BS",
 	engaged:
@@ -47,6 +48,12 @@ const CONDITIONS: Record<NonNullable<Condition["situation"]>, string> = {
 
 /** The skill that each type of attack uses. */
 const SKILLS: Record<AttackType, string> = { ranged: "BS", melee: "WS" };
+/** The effects whose description names that skill. */
+const SKILL_EFFECTS: Effect["type"][] = [
+	"skill",
+	"newSkill",
+	"ignoreSkillModifiers",
+];
 
 /**
  * Describes the effects of an ability together, without saying anything twice. Re-rolls of one roll of each kind
@@ -104,6 +111,12 @@ function getIgnored({ type, when }: Effect): string | undefined {
 			return getSkill(when);
 		case "ignoreWoundModifiers":
 			return "wound";
+		case "ignoreStrengthModifiers":
+			return "strength";
+		case "ignoreApModifiers":
+			return "AP";
+		case "ignoreDamageModifiers":
+			return "damage";
 	}
 }
 
@@ -120,30 +133,56 @@ function listNames(names: string[]): string {
 }
 
 /**
- * Describes the abilities of an enhancement together, with the alternatives among them, such as "Lethal Hits in melee
- * or Sustained Hits 1 in melee".
+ * Describes the abilities of an enhancement or a stratagem together, with the alternatives among them, such as "Lethal
+ * Hits in melee or Sustained Hits 1 in melee". What's only for one weapon comes after the rest.
  */
-export function describeAbilities(abilities: UnitAbility[]): string {
-	const others = abilities.filter(({ alternative }) => !alternative);
+export function describeAbilities(
+	abilities: Pick<UnitAbility, "effects" | "weapon" | "alternative">[],
+): string {
+	const others = abilities.filter(
+		({ alternative, weapon }) => !alternative && !weapon,
+	);
+	const limited = abilities.filter(
+		({ alternative, weapon }) => !alternative && weapon,
+	);
 	const choices = abilities
 		.filter(({ alternative }) => alternative)
 		.map(({ effects }) => describeEffects(effects));
 	const or = choices.some((choice) => choice.includes(",")) ? ", or " : " or ";
 	return [
 		describeEffects(others.flatMap(({ effects }) => effects)),
+		...limited.map(describeAbility),
 		[...new Set(choices)].join(or),
 	]
 		.filter(Boolean)
 		.join(", ");
 }
 
+/** Describes an ability, with the weapons or the characters that it's for if it isn't for all of the unit. */
+export function describeAbility({
+	effects,
+	weapon,
+	characters,
+}: Pick<Ability, "effects" | "weapon" | "characters">): string {
+	if (characters) return `${describeEffects(effects)} for attached characters`;
+	if (!weapon) return describeEffects(effects);
+	// The weapon already says whether it's for shooting or fighting, unless that decides what the effect is called.
+	const description = describeEffects(
+		effects.map((effect) =>
+			SKILL_EFFECTS.includes(effect.type)
+				? effect
+				: { ...effect, when: { ...effect.when, attack: undefined } },
+		),
+	);
+	return `${description} with ${listNames(weapon.toLowerCase().split("/"))}`;
+}
+
 /** Describes a modifier in a few words, such as "+1 to hit in melee". */
 export function describeEffect(effect: Effect): string {
-	// "+1 BS" already says that it's for shooting.
-	const when =
-		effect.type === "skill"
-			? { ...effect.when, attack: undefined }
-			: effect.when;
+	// "+1 BS" already says that it's for shooting, and mortal wounds aren't attacks.
+	const when = ["skill", "newSkill", "mortalWounds"].includes(effect.type)
+		? { ...effect.when, attack: undefined }
+		: effect.when;
 	return [
 		getDescription(effect),
 		...describeCondition(when, effect.type === "feelNoPain"),
@@ -158,6 +197,16 @@ function getDescription(effect: Effect): string {
 			return `${withSign(effect.value)} to wound`;
 		case "skill":
 			return `${withSign(effect.value)} ${getSkill(effect.when)}`;
+		case "newSkill":
+			return `${getSkill(effect.when)} ${effect.value}+`;
+		case "newAttacks":
+			return `${effect.value} attacks`;
+		case "newAp":
+			return `AP-${effect.value}`;
+		case "newDamage":
+			return `Damage ${effect.value}`;
+		case "newSave":
+			return `${effect.value}+ save`;
 		case "ap":
 			return `${withSign(effect.value)} AP`;
 		case "attacks":
@@ -177,6 +226,16 @@ function getDescription(effect: Effect): string {
 			return `Critical hits on ${effect.value}+`;
 		case "criticalWounds":
 			return `Critical wounds on ${effect.value}+`;
+		case "onlyCriticalHits":
+			return "Every hit is a critical hit";
+		case "onlyCriticalWounds":
+			return "Every wound is a critical wound";
+		case "lowestHit":
+			return `Only hit on unmodified ${effect.value}+`;
+		case "snapHits":
+			return `Overwatch hits on ${effect.value}+`;
+		case "rerollAttacks":
+			return "Re-roll the number of attacks";
 		case "rerollHits":
 			return describeReroll("hit", effect.value);
 		case "rerollWounds":
@@ -185,22 +244,27 @@ function getDescription(effect: Effect): string {
 			return describeReroll("damage", effect.value);
 		case "rerollSaves":
 			return describeReroll("save", effect.value);
+		case "rerollInvulnerableSaves":
+			return describeReroll("invulnerable save", effect.value);
 		case "limitedReroll":
 			return describeLimitedReroll(effect.value, effect.rolls);
 		case "mortalWounds":
-			return [
-				`${MORTAL_WOUND_DICE[effect.dice] ?? `${effect.dice}D6`}, a mortal wound for each ${effect.value}+`,
-				effect.max ? ` (up to ${effect.max})` : "",
-				effect.backfire
-					? `, and one to this unit for each ${effect.backfire === 1 ? "1" : `1-${effect.backfire}`}`
-					: "",
-			].join("");
+			return describeMortalWounds(effect);
 		case "keyword":
 			return formatKeyword(effect.value);
+		case "lostKeyword":
+			return `No ${formatKeyword(effect.value)}`;
 		case "ignoreHitModifiers":
 		case "ignoreSkillModifiers":
 		case "ignoreWoundModifiers":
+		case "ignoreStrengthModifiers":
+		case "ignoreApModifiers":
+		case "ignoreDamageModifiers":
 			return `Ignore negative ${getIgnored(effect)} modifiers`;
+		case "hazardRoll":
+			return `${withSign(effect.value)} to hazard rolls`;
+		case "rerollHazards":
+			return "Re-roll hazard rolls";
 		case "targetToughness":
 			return `${withSign(effect.value)} target toughness`;
 		case "targetSave":
@@ -241,11 +305,59 @@ function describeReroll(roll: string, reroll: Reroll): string {
 
 const NUMBERS = ["", "one", "two", "three"];
 
-/** The dice of a rule that depend on the unit, for where it isn't known. */
-const MORTAL_WOUND_DICE: Record<string, string> = {
+/** The dice of a rule that depend on the unit or its target, for where it isn't known. */
+const MORTAL_WOUND_DICE: Record<MortalDice, string> = {
 	models: "1D6 per model",
+	part: "1D6 per model",
+	targets: "1D6 per enemy model",
 	toughness: "1D6 per point of Toughness",
+	wounds: "1D6 per wound",
 };
+
+/** Describes dice for mortal wounds, and what they can do to the unit itself. */
+function describeMortalWounds({
+	dice,
+	value,
+	wounds = "1",
+	more = [],
+	max,
+	backfire = 0,
+	ownWounds = "1",
+}: Extract<Effect, { type: "mortalWounds" }>): string {
+	const each = dice === 1 ? "on" : "for each";
+	const rolls =
+		typeof dice === "number" ? `${dice}D6` : MORTAL_WOUND_DICE[dice];
+	const results = [
+		{ roll: value, wounds },
+		...more.map(({ value: roll, wounds }) => ({ roll, wounds })),
+	];
+	return [
+		describeMortalResults(results, dice === 1 ? undefined : rolls),
+		max ? ` (up to ${max})` : "",
+		backfire >= 6 ? `, and ${ownWounds} to this unit` : "",
+		backfire > 0 && backfire < 6
+			? `, and ${ownWounds === "1" ? "one" : ownWounds} to this unit ${each} ${backfire === 1 ? "1" : `1-${backfire}`}`
+			: "",
+	].join("");
+}
+
+/**
+ * Describes the mortal wounds that a dice inflicts from each result on, such as "D3 mortal wounds on 2+, D3+3 on 6+".
+ * @param dice The dice if there are several, such as in "6D6, a mortal wound for each 4+".
+ */
+export function describeMortalResults(
+	results: { roll: number; wounds: string }[],
+	dice?: string,
+): string {
+	const one = dice ? "a" : "A";
+	const descriptions = results.map(({ roll, wounds }, index) => {
+		const name =
+			wounds === "1" ? `${one} mortal wound` : `${wounds} mortal wounds`;
+		const amount = index > 0 ? wounds : name;
+		return roll > 1 ? `${amount} ${dice ? "for each" : "on"} ${roll}+` : amount;
+	});
+	return [...(dice ? [dice] : []), ...descriptions].join(", ");
+}
 
 /** Every kind of roll that the attacker makes. */
 const ATTACKER_ROLLS: LimitedRoll[] = ["attacks", "hit", "wound", "damage"];
@@ -265,15 +377,20 @@ function describeLimitedReroll(count: number, rolls: LimitedRoll[]): string {
 /** @param isDefence Whether the condition is about the attacks that target the unit. */
 function describeCondition(when: Condition = {}, isDefence = false): string[] {
 	const target = when.target?.replace(/^NON-/, "");
+	const weapon = when.weapon?.replace(/^NON-/, "");
 	return [
+		when.criticalWound ? "on critical wounds" : "",
 		when.attack === "melee" ? "in melee" : "",
 		when.attack === "ranged" ? "when shooting" : "",
 		when.psychic && isDefence ? "against psychic attacks" : "",
 		when.psychic && !isDefence ? "with psychic weapons" : "",
 		when.psychic === false ? "except psychic attacks" : "",
-		when.weapon ? `with ${formatKeyword(when.weapon)} weapons` : "",
+		weapon
+			? `${weapon === when.weapon ? "with" : "except with"} ${formatKeyword(weapon)} weapons`
+			: "",
 		when.situation ? CONDITIONS[when.situation] : "",
 		when.stronger ? "if Strength is higher than Toughness" : "",
+		when.damage === undefined ? "" : `against Damage ${when.damage} attacks`,
 		target
 			? `${target === when.target ? "against" : "except against"} ${formatKeyword(target)}`
 			: "",

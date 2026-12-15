@@ -265,7 +265,7 @@ export function addDetachments(
 /** The abilities that a rule that works gives to a unit, or to each of the parts that have it. */
 export function toAbilities(
 	unit: BattleUnit,
-	{ index, ability, parts, active }: UnitRule<Switchable>,
+	{ index, ability, parts, active }: Omit<UnitRule<Switchable>, "source">,
 	source: string,
 ): BattleAbility[] {
 	if (!active) return [];

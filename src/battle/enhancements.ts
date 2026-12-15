@@ -51,7 +51,7 @@ export function getEnhancementOptions(
 
 /**
  * The characters of a unit that can have an enhancement. Upgrades can be for other units too, which are then given to
- * the whole unit. Epic heroes can't have any.
+ * the whole unit. Epic heroes can only have those that are for them by name, such as "VINDICARE ASSASSIN model only".
  */
 function findBearers(
 	unit: BattleUnit,
@@ -61,9 +61,11 @@ function findBearers(
 	const keywords = getPartKeywords(unit, detachments, enhancement);
 	const own = ({ id }: BattlePart) => keywords.get(id) ?? [];
 	const isOwn = (part: BattlePart) => isFor(enhancement, own(part));
+	const isNamed = ({ name }: BattlePart) =>
+		enhancement.keywords !== undefined && isFor(enhancement, [name]);
 	const candidates = unit.parts.filter(
 		(part) =>
-			!own(part).includes("EPIC HERO") &&
+			(!own(part).includes("EPIC HERO") || isNamed(part)) &&
 			(enhancement.upgrade || own(part).includes("CHARACTER")),
 	);
 	if (enhancement.models) return candidates.filter(isOwn);

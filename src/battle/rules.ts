@@ -1,7 +1,7 @@
 import type { Ability, UnitAbility } from "@/catalogue/types";
 import type { AttackType } from "@/simulation/types";
 import { getUnitArmyRules } from "./army-rules";
-import { describeEffects } from "./describe";
+import { describeAbility } from "./describe";
 import { getRuleSwitches, isSwitchable, type UnitRule } from "./detachments";
 import { getEnhancementRules } from "./enhancements";
 import type {
@@ -35,10 +35,13 @@ export function getSideRules(
 }
 
 /** Describes what a rule does for this type of attack. What it does for the other one would only be in the way. */
-export function describeRule({ effects }: Ability, type: AttackType): string {
-	return describeEffects(
-		effects.filter(({ when }) => !when?.attack || when.attack === type),
-	);
+export function describeRule(ability: Ability, type: AttackType): string {
+	return describeAbility({
+		...ability,
+		effects: ability.effects.filter(
+			({ when }) => !when?.attack || when.attack === type,
+		),
+	});
 }
 
 /** All of them, whatever gives them to the unit. */

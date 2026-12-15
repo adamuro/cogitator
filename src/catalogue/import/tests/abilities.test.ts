@@ -1,14 +1,12 @@
 import { describe, expect, test } from "@jest/globals";
 import type { Effect, LimitedRoll } from "@/simulation/effects";
 import { readAbility } from "../abilities";
+import { getWeaponNames, markWeapons, type OwnWeapons } from "../named-weapons";
 import type { Characteristics } from "../phrases";
 
 /** What the datasheet of a Space Marine has, which rules that set a characteristic are compared with. */
 const OWN: Characteristics = {
 	wounds: 3,
-	save: 4,
-	skill: { ranged: 4, melee: 3 },
-	ap: { ranged: 0, melee: 1 },
 	keywords: ["INFANTRY", "ADEPTUS ASTARTES", "IMPERIUM"],
 };
 
@@ -83,17 +81,165 @@ describe("abilities that always apply", () => {
 		]);
 	});
 
-	test("only affect one weapon", () => {
+	test("protect the characters who are attached to the unit", () => {
+		const protect = (value: number) => [
+			{
+				side: "defence",
+				effects: [{ type: "feelNoPain", value }],
+				characters: true,
+			},
+		];
+
 		expect(
 			read(
-				"Each time this model makes an attack with its volcano cannon that targets a VEHICLE unit, add 1 to the Wound roll.",
+				"While a Character model is leading this unit, that CHARACTER has the Feel No Pain 5+ ability.",
+			),
+		).toEqual(protect(5));
+		expect(
+			read(
+				"While this model is attached to a unit, other CHARACTER models in this unit have Feel No Pain 4+.",
+			),
+		).toEqual(protect(4));
+	});
+});
+
+describe("weapons that a rule names", () => {
+	const SWORDS: OwnWeapons = [
+		{ name: "Aeldari missile launcher", type: "ranged" },
+		{ name: "Storm Sabre", type: "melee" },
+		{ name: "Bloodletting Axe", type: "melee" },
+		{ name: "Close combat weapon", type: "melee" },
+	];
+	const names = getWeaponNames(
+		[
+			"Volcano cannon",
+			"Kustom krumpa",
+			"Exitus rifle",
+			"Reaper chain-cleaver - strike",
+			"Reaper chain-cleaver - sweep",
+			"The Wailing Doom",
+			"Thunder hammer",
+			"Chainsword",
+			...SWORDS.map(({ name }) => name),
+		].map((name) => ({ name })),
+	);
+	const readNamed = (description: string, own: OwnWeapons = []) =>
+		read(markWeapons(description, names, own)).map(({ effects, weapon }) => ({
+			effects,
+			weapon,
+		}));
+
+	test("are the only ones that it changes", () => {
+		expect(
+			read(
+				markWeapons(
+					"Each time this model makes an attack with its volcano cannon that targets a VEHICLE unit, add 1 to the Wound roll.",
+					names,
+				),
 			),
 		).toEqual([
 			{
 				side: "attack",
 				effects: [{ type: "woundRoll", value: 1, when: { target: "VEHICLE" } }],
 				single: true,
-				weapon: "volcano cannon",
+				weapon: "Volcano cannon",
+			},
+		]);
+		expect(
+			readNamed(
+				"Attacks made with this model's Kustom Krumpa weapon can re-roll hit rolls and wound rolls.",
+			),
+		).toEqual([
+			{
+				effects: [
+					{ type: "rerollHits", value: "failed" },
+					{ type: "rerollWounds", value: "failed" },
+				],
+				weapon: "Kustom krumpa",
+			},
+		]);
+	});
+
+	test("can be a profile, with other effects for another one", () => {
+		expect(
+			readNamed(
+				"Add 1 to the Attacks characteristic of this model's Reaper chain-cleaver - strike profile and add 2 to the Attacks characteristic of this model's Reaper chain-cleaver - sweep profile.",
+				[{ name: "Reaper chain-cleaver", type: "melee" }],
+			),
+		).toEqual([
+			{
+				effects: [{ type: "attacks", value: 1 }],
+				weapon: "Reaper chain-cleaver - strike",
+			},
+			{
+				effects: [{ type: "attacks", value: 2 }],
+				weapon: "Reaper chain-cleaver - sweep",
+			},
+		]);
+	});
+
+	test("can be what comes before in the rule", () => {
+		expect(
+			readNamed(
+				"When selecting targets for this model's exitus rifle, it can fire a shieldbreaker round. If it does, until the end of the phase, each time this model makes an attack with that weapon, add 1 to the Wound roll.",
+			),
+		).toEqual([
+			{
+				effects: [{ type: "woundRoll", value: 1 }],
+				weapon: "Exitus rifle",
+			},
+		]);
+	});
+
+	test("can each have something else in a list", () => {
+		expect(
+			readNamed(
+				"This unit's: Thunder hammer weapons have [LETHAL HITS]. Chainsword weapons have +1 A.",
+			),
+		).toEqual([
+			{
+				effects: [{ type: "keyword", value: "LETHAL HITS" }],
+				weapon: "Thunder hammer",
+			},
+			{ effects: [{ type: "attacks", value: 1 }], weapon: "Chainsword" },
+		]);
+	});
+
+	test("can be all of the others that the model fights with", () => {
+		expect(
+			readNamed(
+				"The bearer's Storm Sabre weapon has +1 A. Other melee weapons equipped by the bearer have +1 D.",
+				SWORDS,
+			)[1],
+		).toEqual({
+			effects: [{ type: "damage", value: 1, when: { attack: "melee" } }],
+			weapon: "Bloodletting Axe/Close combat weapon",
+		});
+	});
+
+	test("aren't a kind of weapons, whose name a weapon can end with", () => {
+		expect(
+			readNamed(
+				"Ranged weapons equipped by models in this unit have the [LETHAL HITS] ability.",
+				SWORDS,
+			),
+		).toEqual([
+			{
+				effects: [
+					{ type: "keyword", value: "LETHAL HITS", when: { attack: "ranged" } },
+				],
+				weapon: undefined,
+			},
+		]);
+	});
+
+	test("are known without the article of their name", () => {
+		expect(
+			readNamed("This model's Wailing Doom has the [LANCE] ability."),
+		).toEqual([
+			{
+				effects: [{ type: "keyword", value: "LANCE" }],
+				weapon: "The Wailing Doom",
 			},
 		]);
 	});
@@ -148,6 +294,20 @@ describe("optional abilities", () => {
 				effects: [{ type: "woundRoll", value: 1, when: { attack: "melee" } }],
 				optional: true,
 			},
+		]);
+	});
+
+	test("are for the attacks of their phase, unless they last longer", () => {
+		const readUntil = (duration: string) =>
+			read(
+				`Once per battle, at the start of the Fight phase, this model can use this ability. If it does, until ${duration}, this model has a 3+ invulnerable save.`,
+			).flatMap(({ effects }) => effects);
+
+		expect(readUntil("the end of the phase")).toEqual([
+			{ type: "invulnerable", value: 3, when: { attack: "melee" } },
+		]);
+		expect(readUntil("the start of your next Command phase")).toEqual([
+			{ type: "invulnerable", value: 3 },
 		]);
 	});
 
@@ -379,6 +539,43 @@ describe("re-rolls", () => {
 				},
 			]);
 		}
+	});
+});
+
+describe("rolls that a rule changes altogether", () => {
+	test.each([
+		[
+			"Each time a model in this unit makes a melee attack, a successful Hit roll scores a Critical Hit.",
+			{
+				side: "attack",
+				effects: [{ type: "onlyCriticalHits", when: { attack: "melee" } }],
+			},
+		],
+		[
+			"Each time this model makes an attack, each successful unmodified Wound roll is a Critical Wound.",
+			{
+				side: "attack",
+				effects: [{ type: "onlyCriticalWounds" }],
+				single: true,
+			},
+		],
+		[
+			"This unit can re-roll rolls to determine the A of a weapon.",
+			{
+				side: "attack",
+				effects: [{ type: "rerollAttacks", value: "failed" }],
+			},
+		],
+		[
+			"Each time an attack is allocated to this model, halve the Damage characteristic of that attack.",
+			{
+				side: "defence",
+				effects: [{ type: "halfDamage" }],
+				single: true,
+			},
+		],
+	])("are read from %s", (description, ability) => {
+		expect(read(description)).toEqual([ability]);
 	});
 });
 
@@ -635,14 +832,6 @@ describe("characteristics that are set", () => {
 		]);
 		expect(
 			read(
-				'The bearer has a 3+ Save characteristic and a Move characteristic of 8".',
-				OWN,
-			),
-		).toEqual([
-			{ side: "defence", effects: [{ type: "save", value: 1 }], single: true },
-		]);
-		expect(
-			read(
 				"The bearer's melee weapons have an Armour Penetration characteristic of -2 and the [LETHAL HITS] ability.",
 				OWN,
 			),
@@ -650,8 +839,23 @@ describe("characteristics that are set", () => {
 			{
 				side: "attack",
 				effects: [
-					{ type: "ap", value: 1, when: { attack: "melee" } },
+					{ type: "newAp", value: 2, when: { attack: "melee" } },
 					{ type: "keyword", value: "LETHAL HITS", when: { attack: "melee" } },
+				],
+				single: true,
+			},
+		]);
+		expect(
+			read(
+				"Triple the Attacks and Strength characteristics of this model's weapons.",
+				{ attacks: 2, strength: 4 },
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "attacks", value: 4 },
+					{ type: "strength", value: 8 },
 				],
 				single: true,
 			},
@@ -662,10 +866,46 @@ describe("characteristics that are set", () => {
 		expect(read("This model has a Wounds characteristic of 4.")).toEqual([]);
 	});
 
+	test("take the place of a skill", () => {
+		const effects = [
+			{ type: "newSkill", value: 3, when: { attack: "ranged" } },
+		];
+
+		expect(
+			read(
+				"The bearer's ranged weapons have a Ballistic Skill characteristic of 3+.",
+			),
+		).toEqual([{ side: "attack", effects, single: true }]);
+		expect(
+			read(
+				"Ranged weapons equipped by models in this unit have a Ballistic Skill characteristic of 3+.",
+			),
+		).toEqual([{ side: "attack", effects }]);
+	});
+
+	test("replace a Save, whatever the datasheet's own is", () => {
+		const armour = [
+			{
+				side: "defence",
+				effects: [{ type: "newSave", value: 3 }],
+				single: true,
+			},
+		];
+
+		expect(
+			read(
+				'The bearer has a 3+ Save characteristic and a Move characteristic of 8".',
+				OWN,
+			),
+		).toEqual(armour);
+		expect(read("The bearer has a Save characteristic of 3+.")).toEqual(armour);
+		expect(read("This model has 3+ Sv.")).toEqual(armour);
+	});
+
 	test("for other units aren't compared with the datasheet's own", () => {
 		expect(
 			read(
-				"While this model is leading a unit, models in that unit have a Save characteristic of 2+.",
+				"While this model is leading a unit, models in that unit have a Wounds characteristic of 2.",
 				OWN,
 			),
 		).toEqual([]);
@@ -698,6 +938,195 @@ describe("rules for friendly units nearby", () => {
 				optional: true,
 			},
 		]);
+	});
+
+	test("can be for one of several kinds of units, without some of them", () => {
+		const read5 = (friendly: string, keywords: string[]) =>
+			read(
+				`While a friendly ${friendly} is within 6" of this model, models in that unit have a 5+ invulnerable save.`,
+				{ keywords },
+			);
+		const marines = ["INFANTRY", "HERETIC ASTARTES"];
+		const save = [
+			{ side: "defence", effects: [{ type: "invulnerable", value: 5 }] },
+		];
+
+		expect(
+			read5("Heretic Astartes Infantry or Heretic Astartes Mounted unit", [
+				"MOUNTED",
+				"HERETIC ASTARTES",
+			]),
+		).toEqual(save);
+		expect(
+			read5("HERETIC ASTARTES unit (excluding DAMNED units)", marines),
+		).toEqual(save);
+		expect(
+			read5("HERETIC ASTARTES unit (excluding DAMNED units)", [
+				...marines,
+				"DAMNED",
+			]),
+		).toEqual([]);
+	});
+
+	test("can be for the attacks against an enemy unit that the player selects", () => {
+		expect(
+			read(
+				'In your Shooting phase, select one enemy unit within 18" of this model. Until the end of the phase, each time a friendly ADEPTUS ASTARTES model makes an attack that targets that unit, re-roll a Wound roll of 1.',
+				OWN,
+			),
+		).toMatchObject([
+			{ side: "attack", effects: [{ type: "rerollWounds", value: "ones" }] },
+		]);
+	});
+});
+
+describe("rules for enemy units", () => {
+	const minusOne = { type: "hitRoll", value: -1 };
+
+	test.each([
+		'While an enemy unit (excluding MONSTERS and VEHICLES) is within 3" of this unit, each time a model in that unit makes an attack, subtract 1 from the Hit roll.',
+		"In your Shooting phase, after this unit has shot, select one enemy INFANTRY unit hit by one or more of those attacks. Until the start of your next turn, that enemy unit is suppressed. While a unit is suppressed, each time a model in that unit makes an attack, subtract 1 from the Hit roll.",
+	])("that attack this unit are an option of the defender: %s", (text) => {
+		expect(read(text, OWN)).toEqual([
+			{ side: "defence", effects: [minusOne], optional: true },
+		]);
+	});
+
+	test("that this unit attacks count for its attacks", () => {
+		expect(
+			read(
+				'While an enemy unit is within 6" of this model, subtract 1 from the Toughness characteristic of models in that unit.',
+				OWN,
+			),
+		).toMatchObject([
+			{ side: "attack", effects: [{ type: "targetToughness", value: -1 }] },
+		]);
+	});
+});
+
+describe("rules of a unit or model that the text calls it", () => {
+	test("are about the last one that it has named", () => {
+		const effects = [
+			{
+				type: "keyword",
+				value: "DEVASTATING WOUNDS",
+				when: { situation: "charged", attack: "melee" },
+			},
+		];
+
+		expect(
+			read(
+				"Each time this model makes a Charge move, until the end of the turn, its melee weapons have the [DEVASTATING WOUNDS] ability.",
+			),
+		).toEqual([{ side: "attack", effects, single: true }]);
+		expect(
+			read(
+				"Each time this unit makes a Charge move, until the end of the turn, its melee weapons have the [DEVASTATING WOUNDS] ability.",
+			),
+		).toEqual([{ side: "attack", effects }]);
+	});
+
+	test("can be the datasheet's own models, by their keyword", () => {
+		expect(
+			read(
+				"Add 1 to the Damage characteristic of melee weapons equipped by PALADIN SQUAD models in this unit.",
+				{ keywords: ["INFANTRY", "PALADIN SQUAD"] },
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "damage", value: 1, when: { attack: "melee" } }],
+				single: true,
+			},
+		]);
+	});
+});
+
+describe("critical wounds", () => {
+	test("can be all that a rule is for", () => {
+		const when = { criticalWound: true };
+
+		expect(
+			read(
+				"Each time a model in this unit makes an attack, on a Critical Wound, that attack has the [PRECISION] ability.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "keyword", value: "PRECISION", when }],
+			},
+		]);
+		expect(
+			read(
+				"Each time this model makes a ranged attack, on a Critical Wound, that attack has an Armour Penetration characteristic of -3.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "newAp", value: 3, when: { ...when, attack: "ranged" } },
+				],
+				single: true,
+			},
+		]);
+	});
+
+	test("don't limit what comes before them in the sentence", () => {
+		expect(
+			read(
+				"Ranged weapons equipped by models in this unit have the [IGNORES COVER] ability and each time a model in this unit makes an attack, on a Critical Wound, improve the Armour Penetration characteristic of that attack by 1.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{
+						type: "keyword",
+						value: "IGNORES COVER",
+						when: { attack: "ranged" },
+					},
+					{ type: "ap", value: 1, when: { criticalWound: true } },
+				],
+			},
+		]);
+	});
+
+	test("aren't critical hits, which no rule can be limited to", () => {
+		expect(
+			read(
+				"Each time a model in this unit makes an attack, on a Critical Hit, that attack has the [PRECISION] ability.",
+			),
+		).toEqual([]);
+	});
+});
+
+describe("snap shooting", () => {
+	const hits = (value: number) => [{ type: "snapHits", value }];
+
+	test("can hit on more than a 6, or more still if the player knows why", () => {
+		expect(
+			read(
+				'Each time you target this unit with the Fire Overwatch Stratagem, while resolving that Stratagem, hits are scored on unmodified Hit rolls of 5+, or on unmodified Hit rolls of 4+ instead if this unit is within 6" of one or more friendly Platoon units.',
+			),
+		).toEqual([
+			{ side: "attack", effects: hits(5) },
+			{ side: "attack", effects: hits(4), optional: true },
+		]);
+	});
+});
+
+describe("hazard rolls", () => {
+	test("can be better, or re-rolled", () => {
+		expect(
+			read("This unit has +1 to hazard rolls made for its weapons."),
+		).toEqual([
+			{ side: "attack", effects: [{ type: "hazardRoll", value: 1 }] },
+		]);
+		expect(
+			read(
+				"Each time a Hazardous test is taken for this unit, you can re-roll the result.",
+			),
+		).toEqual([{ side: "attack", effects: [{ type: "rerollHazards" }] }]);
 	});
 });
 
@@ -757,24 +1186,6 @@ describe("targets without the benefit of cover", () => {
 			),
 		).toEqual([]);
 	});
-});
-
-test("only affect the weapon of one model that the rule names", () => {
-	expect(
-		read(
-			"Attacks made with this model's Kustom Krumpa weapon can re-roll hit rolls and wound rolls.",
-		),
-	).toEqual([
-		{
-			side: "attack",
-			effects: [
-				{ type: "rerollHits", value: "failed" },
-				{ type: "rerollWounds", value: "failed" },
-			],
-			single: true,
-			weapon: "kustom krumpa",
-		},
-	]);
 });
 
 test("protect the unit of the model that has the wargear", () => {

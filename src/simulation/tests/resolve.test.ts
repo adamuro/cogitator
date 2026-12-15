@@ -5,6 +5,7 @@ import {
 	getChances,
 	getDamageChances,
 	getWoundRoll,
+	reduceDamage,
 	resolveWeapon,
 } from "../resolve";
 import type { Situation } from "../types";
@@ -206,11 +207,34 @@ describe("abilities with conditions", () => {
 		expect(getMinimum("MELTA", ["BLAST"])).toBe(4);
 	});
 
+	it("can be taken away, whatever their values", () => {
+		const keywords = ["SUSTAINED HITS 2", "LETHAL HITS"];
+		const lost: Effect = { type: "lostKeyword", value: "SUSTAINED HITS" };
+		const without = { sustainedHits: null, lethalHits: true };
+		const target = createTarget([{}], { effects: [lost] });
+
+		expect(resolve({ keywords }, {}, target)).toMatchObject(without);
+		expect(resolve({ keywords, effects: [lost] })).toMatchObject(without);
+	});
+
 	it("don't add up with other instances", () => {
 		const keywords = ["SUSTAINED HITS 1"];
 		const effects: Effect[] = [{ type: "keyword", value: "SUSTAINED HITS 2" }];
 
 		expect(resolve({ keywords, effects }).sustainedHits?.bonus).toBe(2);
+	});
+
+	it("only apply to weapons with a Damage characteristic", () => {
+		const target = createTarget([{ save: 4 }], {
+			effects: [{ type: "save", value: 1, when: { damage: 1 } }],
+		});
+		const getSave = (damage: string, effects: Effect[] = []) =>
+			resolve({ damage, effects }, {}, target).defence.save.minimum;
+
+		expect(getSave("1")).toBe(3);
+		expect(getSave("2")).toBe(4);
+		expect(getSave("D3")).toBe(4);
+		expect(getSave("1", [{ type: "damage", value: 1 }])).toBe(3);
 	});
 
 	it("only apply to stronger attacks when they say so", () => {
@@ -220,6 +244,43 @@ describe("abilities with conditions", () => {
 
 		expect(resolve({ strength: 5 }, {}, target).defence.wound.minimum).toBe(4);
 		expect(resolve({ strength: 4 }, {}, target).defence.wound.minimum).toBe(4);
+	});
+});
+
+describe("rolls that only succeed or are criticals from a result on", () => {
+	it("make every success a critical", () => {
+		const effects: Effect[] = [
+			{ type: "onlyCriticalHits" },
+			{ type: "onlyCriticalWounds" },
+		];
+		const { hit, defence } = resolve({ skill: 4, strength: 8, effects });
+
+		expect(hit).toMatchObject({ minimum: 4, critical: 4 });
+		expect(defence.wound).toMatchObject({ minimum: 2, critical: 2 });
+	});
+
+	it("fail below the lowest unmodified hit, however good the weapon is", () => {
+		const target = createTarget([{}], {
+			effects: [{ type: "lowestHit", value: 4 }],
+		});
+		const effects: Effect[] = [{ type: "rerollHits", value: "failed" }];
+
+		expect(resolve({ skill: 2, effects }, {}, target).hit).toEqual({
+			minimum: 4,
+			critical: 6,
+			rerollUpTo: 3,
+		});
+		expect(resolve({ skill: 5 }, {}, target).hit?.minimum).toBe(5);
+	});
+
+	it("hit with snap shooting from a better result on", () => {
+		const effects: Effect[] = [{ type: "snapHits", value: 5 }];
+		const getMinimum = (weapon: WeaponOptions, snapShooting = true) =>
+			resolve(weapon, { snapShooting }).hit?.minimum;
+
+		expect(getMinimum({})).toBe(6);
+		expect(getMinimum({ effects })).toBe(5);
+		expect(getMinimum({ effects, skill: 3 }, false)).toBe(3);
 	});
 });
 
@@ -245,7 +306,86 @@ describe("wound modifiers", () => {
 	});
 });
 
+describe("modifiers to Strength, AP and Damage", () => {
+	const worse: Effect[] = [
+		{ type: "strength", value: -1 },
+		{ type: "ap", value: -1 },
+		{ type: "damage", value: -1 },
+		{ type: "halfDamage" },
+	];
+	const target = createTarget([{ toughness: 4, save: 3 }], { effects: worse });
+	const weapon = { strength: 5, ap: 2, damage: "4" };
+
+	it("that make attacks worse can be ignored", () => {
+		const effects: Effect[] = [
+			{ type: "ignoreStrengthModifiers" },
+			{ type: "ignoreApModifiers" },
+			{ type: "ignoreDamageModifiers" },
+		];
+		const weakened = resolve(weapon, {}, target).defence;
+		const strong = resolve({ ...weapon, effects }, {}, target).defence;
+
+		expect(weakened.wound.minimum).toBe(4);
+		expect(weakened.save.minimum).toBe(4);
+		expect(reduceDamage(4, weakened)).toBe(1);
+		expect(strong.wound.minimum).toBe(3);
+		expect(strong.save.minimum).toBe(5);
+		expect(reduceDamage(4, strong)).toBe(4);
+	});
+
+	it("that make attacks better still count then", () => {
+		const effects: Effect[] = [
+			{ type: "ignoreApModifiers" },
+			{ type: "ap", value: 1 },
+		];
+
+		expect(
+			resolve({ ...weapon, effects }, {}, target).defence.save.minimum,
+		).toBe(6);
+	});
+});
+
+describe("a new Damage characteristic", () => {
+	it("of a weapon takes the place of its dice, before modifiers", () => {
+		const effects: Effect[] = [
+			{ type: "newDamage", value: 8 },
+			{ type: "damage", value: 1 },
+		];
+
+		expect(resolve({ damage: "D6+2", effects }).damage).toMatchObject({
+			count: 0,
+			bonus: 9,
+		});
+	});
+
+	it("that a model gives to the attacks against it is all that they do", () => {
+		const target = createTarget([
+			{ effects: [{ type: "newDamage", value: 1 }] },
+		]);
+
+		expect(reduceDamage(6, resolve({}, {}, target).defence)).toBe(1);
+	});
+});
+
 describe("saves", () => {
+	it.each([
+		[4, 2],
+		[2, 2],
+	])("of %i+ take a new value of 2+, before AP", (save, expected) => {
+		const effects: Effect[] = [{ type: "newSave", value: 2 }];
+		const target = createTarget([{ save, effects }]);
+
+		expect(resolve({}, {}, target).defence.save.minimum).toBe(expected);
+		expect(resolve({ ap: 1 }, {}, target).defence.save.minimum).toBe(3);
+	});
+
+	it("that are already better don't get worse", () => {
+		const effects: Effect[] = [{ type: "newSave", value: 4 }];
+		const target = createTarget([{ save: 3, effects }]);
+
+		expect(resolve({}, {}, target).defence.save.minimum).toBe(3);
+	});
+
 	it("get worse because of the attacker, unlike invulnerable saves", () => {
 		const effects: Effect[] = [{ type: "targetSave", value: -1 }];
 		const guarded = createTarget([
@@ -293,6 +433,20 @@ describe("saves", () => {
 
 		expect(resolve({ ap: 1 }, {}, target).defence.save.minimum).toBe(4);
 		expect(resolve({ ap: 4 }, {}, target).defence.save.minimum).toBe(5);
+	});
+
+	it("are re-rolled by rules for invulnerable saves only when it's used", () => {
+		const effects: Effect[] = [
+			{ type: "invulnerable", value: 5 },
+			{ type: "rerollInvulnerableSaves", value: "failed" },
+		];
+		const target = createTarget([{ save: 4, effects }]);
+		const getSave = (ap: number) => resolve({ ap }, {}, target).defence.save;
+
+		expect(getSave(0)).toMatchObject({ minimum: 4, rerollUpTo: 0 });
+		// The defender can choose which of two equal saves it uses.
+		expect(getSave(1)).toMatchObject({ minimum: 5, rerollUpTo: 4 });
+		expect(getSave(2)).toMatchObject({ minimum: 5, rerollUpTo: 4 });
 	});
 
 	it("always fail on a 1 and can become impossible", () => {

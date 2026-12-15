@@ -86,6 +86,30 @@ describe("Damage 0 for a failed save", () => {
 		expect(getGain(0)).toBeCloseTo(-(5 / 12));
 		expect(getGain(1)).toBeCloseTo(7 / 12);
 	});
+
+	it("allows for the mortal wounds of a rule that comes later", () => {
+		const grenade = {
+			id: "grenade",
+			attacks: "1",
+			mortalWounds: {
+				name: "Grenade",
+				results: [
+					{ roll: 2, wounds: "D3" },
+					{ roll: 6, wounds: "D3+3" },
+				],
+			},
+		};
+		const survival = createSurvival([bolter, grenade], target, ONCE);
+
+		// With 3 wounds left, only three of D3 or a 6 kill the model. With 2, so do two of D3.
+		expect(
+			survival.getGain(0, "zeroUnsavedDamage", 3, ONCE, {
+				saves: 0,
+				failed: 0,
+				mortals: 0,
+			}),
+		).toBeCloseTo((4 / 6) * (1 / 3));
+	});
 });
 
 describe("a die for a save", () => {
@@ -208,5 +232,23 @@ describe("the chance to survive", () => {
 		expect(
 			Math.abs(survival.getChance(8, ONCE) - (1 - destroyed)),
 		).toBeLessThan(0.015);
+	});
+
+	it("allows for the better AP of critical wounds", () => {
+		const target = createModel(3, 3, []);
+		const claws: WeaponOptions = {
+			...sure,
+			attacks: "6",
+			strength: 4,
+			effects: [{ type: "ap", value: 3, when: { criticalWound: true } }],
+		};
+
+		// Each attack gets through with a wound roll of 4 or 5 and a save of 1 or 2, or with a 6 and a save below 6.
+		const unsaved = (2 / 6) * (2 / 6) + (1 / 6) * (5 / 6);
+		const getChance = (count: number, ways: number) =>
+			ways * unsaved ** count * (1 - unsaved) ** (6 - count);
+		expect(
+			createSurvival([claws], target, NONE).getChance(3, NONE),
+		).toBeCloseTo(getChance(0, 1) + getChance(1, 6) + getChance(2, 15));
 	});
 });

@@ -110,6 +110,30 @@ describe("Applying the changes", () => {
 		expect(patch(newer, change ?? null)).toEqual(newer);
 	});
 
+	test("to a newer version finds an item that has moved, if it's the only one of its name", () => {
+		const isOn = (id: string, name: string, active = false) => ({
+			id,
+			name,
+			active,
+		});
+		const change = diff(
+			[isOn("a-1", "Damaged"), isOn("a-2", "Aura")],
+			[isOn("a-1", "Damaged", true), isOn("a-2", "Aura", true)],
+		);
+		const newer = [
+			isOn("a-1", "New"),
+			isOn("a-2", "Damaged"),
+			isOn("a-3", "Aura"),
+			isOn("a-4", "Aura"),
+			isOn("b-1", "Damaged"),
+		];
+		expect(patch(newer, change ?? null)).toEqual([
+			newer[0],
+			isOn("a-2", "Damaged", true),
+			...newer.slice(2),
+		]);
+	});
+
 	test("to a newer version puts the items that it added after those whose order is known", () => {
 		const change = diff([{ id: "x" }, { id: "y" }], [{ id: "y" }, { id: "x" }]);
 		expect(

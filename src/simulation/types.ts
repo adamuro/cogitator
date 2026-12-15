@@ -1,4 +1,4 @@
-import type { Effect } from "./effects";
+import type { Condition, Effect } from "./effects";
 
 export type AttackType = "ranged" | "melee";
 
@@ -29,18 +29,25 @@ export interface AttackingWeapon {
 	mortalWounds?: MortalWounds;
 }
 
-/** Dice that inflict a mortal wound each if they're high enough. The attacks of the profile are the dice. */
+/** Dice that inflict mortal wounds if they're high enough. The attacks of the profile are the dice. */
 export interface MortalWounds {
 	/** The rule that they come from. */
 	name: string;
-	/** The lowest result that inflicts one. */
-	roll: number;
-	/** The most that they inflict. */
+	/**
+	 * The lowest result that inflicts each number of them, such as "D3" from a 2 on and "D3+3" from a 6 on. From the
+	 * lowest to the highest.
+	 */
+	results: { roll: number; wounds: string }[];
+	/** The most that they inflict together. */
 	max?: number;
-	/** The highest result that inflicts one on the attacking unit itself. */
-	backfire?: number;
-	/** The keywords that the target needs, as in the condition of an effect. */
-	target?: string;
+	/** The highest result that inflicts some on the attacking unit itself, and how many. */
+	backfire?: { roll: number; wounds: string };
+	/** Set if there are as many dice for each model of the target. */
+	isPerTarget?: boolean;
+	/** The ids of the weapons of which one has to hit first. Missing if the rule doesn't need that. */
+	hitBy?: string[];
+	/** What has to be true of the fight. */
+	when?: Pick<Condition, "target" | "situation">;
 }
 
 /** Facts about the fight that switch weapon abilities and modifiers on. */

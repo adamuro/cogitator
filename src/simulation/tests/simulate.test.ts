@@ -587,8 +587,24 @@ describe("mortal wounds of a rule", () => {
 	const explosives = {
 		id: "explosives",
 		attacks: "6",
-		mortalWounds: { name: "Explosives", roll: 4 },
+		mortalWounds: {
+			name: "Explosives",
+			results: [{ roll: 4, wounds: "1" }],
+		},
 	};
+	/** One dice, which inflicts nothing on a 1, D3 mortal wounds on 2-5 and D3+3 on a 6. */
+	const grenade = {
+		id: "grenade",
+		attacks: "1",
+		mortalWounds: {
+			name: "Grenade",
+			results: [
+				{ roll: 2, wounds: "D3" },
+				{ roll: 6, wounds: "D3+3" },
+			],
+		},
+	};
+	const gun = { id: "gun", attacks: "1", strength: 8, keywords: ["TORRENT"] };
 
 	it("are one for each dice that's high enough", () => {
 		const { weapon } = fight(explosives);
@@ -629,7 +645,11 @@ describe("mortal wounds of a rule", () => {
 		const { weapon } = fight({
 			...explosives,
 			attacks: "14",
-			mortalWounds: { name: "Crushing Impact", roll: 2, max: 6 },
+			mortalWounds: {
+				name: "Crushing Impact",
+				results: [{ roll: 2, wounds: "1" }],
+				max: 6,
+			},
 		});
 
 		expect(weapon.damage.chances[6]).toBeCloseTo(1, 2);
@@ -655,15 +675,201 @@ describe("mortal wounds of a rule", () => {
 		const target = createTarget([{ models: 1, wounds: 20, save: 4 }], {
 			effects: [{ type: "limitedReroll", value: 1, rolls: ["save"] }],
 		});
-		const { weapons } = fight(
-			[
-				explosives,
-				{ id: "gun", attacks: "1", strength: 8, keywords: ["TORRENT"] },
-			],
-			target,
-		);
+		const { weapons } = fight([explosives, gun], target);
 
 		expect(weapons[1]?.unsaved.mean).toBeCloseTo((5 / 12) * (1 / 2), 1);
+	});
+
+	it("can depend on what the dice rolls", () => {
+		const { weapon } = fight(grenade);
+
+		expect(weapon.attacks.mean).toBe(1);
+		expect(weapon.damage.mean).toBeCloseTo((4 / 6) * 2 + (1 / 6) * 5, 1);
+		// A 1, then one of D3 on 2-5, and one of D3+3 on a 6.
+		expect(weapon.damage.chances[0]).toBeCloseTo(1 / 6, 1);
+		expect(weapon.damage.chances[3]).toBeCloseTo((4 / 6) * (1 / 3), 1);
+		expect(weapon.damage.chances[6]).toBeCloseTo((1 / 6) * (1 / 3), 1);
+		expect(weapon.damage.chances).toHaveLength(7);
+	});
+
+	it("can roll a dice for each enemy model", () => {
+		const mortalWounds = {
+			name: "Swarm",
+			results: [{ roll: 6, wounds: "1" }],
+			isPerTarget: true,
+		};
+		const { weapon } = fight(
+			{ attacks: "1", mortalWounds },
+			createTarget([{ models: 12 }]),
+		);
+
+		expect(weapon.attacks.mean).toBe(12);
+		expect(weapon.damage.mean).toBeCloseTo(2, 1);
+	});
+
+	it("can go to a character with Precision", () => {
+		const { groups } = fight(
+			{ ...explosives, keywords: ["PRECISION"] },
+			createTarget([
+				{ id: "leader", models: 1, wounds: 9, character: true, attached: true },
+				{ id: "squad", models: 6 },
+			]),
+		);
+
+		expect(groups[0]?.damage.mean).toBeCloseTo(3, 1);
+	});
+
+	describe("that need an attack to hit", () => {
+		const after = {
+			...grenade,
+			mortalWounds: { ...grenade.mortalWounds, hitBy: ["bow", "gun"] },
+		};
+		const bow = { id: "bow", attacks: "1", skill: 5 };
+
+		it("are only rolled once one has", () => {
+			const { weapons } = fight([bow, after]);
+
+			expect(weapons[1]?.attacks.mean).toBeCloseTo(2 / 6, 1);
+			expect(weapons[1]?.damage.mean).toBeCloseTo(
+				(2 / 6) * ((4 / 6) * 2 + (1 / 6) * 5),
+				1,
+			);
+		});
+
+		it("can come after any of several weapons", () => {
+			expect(fight([bow, gun, after]).weapons[2]?.attacks.mean).toBe(1);
+		});
+
+		it("don't count the hits of other weapons, or of other rules", () => {
+			const { weapons } = fight([explosives, { ...gun, id: "pistol" }, after]);
+
+			expect(weapons[2]?.attacks.mean).toBe(0);
+		});
+	});
+});
+
+describe("characteristics that take the place of others", () => {
+	it("are what the modifiers change", () => {
+		const effects: Effect[] = [
+			{ type: "newSkill", value: 4 },
+			{ type: "newAttacks", value: 12 },
+			{ type: "attacks", value: 1 },
+			{ type: "skill", value: 1 },
+		];
+		const { weapon } = fight({ attacks: "D6", skill: 6, effects });
+
+		expect(weapon.attacks.mean).toBe(13);
+		expect(weapon.hits.mean).toBeCloseTo(13 * (4 / 6), 0);
+	});
+
+	it("can have their dice re-rolled below the average", () => {
+		const effects: Effect[] = [{ type: "rerollAttacks", value: "failed" }];
+		const getAttacks = (attacks: string) =>
+			fight({ attacks, effects }).weapon.attacks;
+
+		// A D6 that's re-rolled on 1-3: half of the time 5 on average, and 3.5 otherwise.
+		expect(getAttacks("D6").mean).toBeCloseTo(4.25, 1);
+		expect(getAttacks("D6+3").mean).toBeCloseTo(7.25, 1);
+		expect(getAttacks("D6").chances[1]).toBeCloseTo(1 / 12, 1);
+		expect(getAttacks("4").mean).toBe(4);
+	});
+
+	it("are only for the weapons that they're about", () => {
+		const weapon = "NON-ONE SHOT";
+		const effects: Effect[] = [
+			{ type: "newAttacks", value: 12, when: { weapon } },
+		];
+
+		expect(fight({ effects }).weapon.attacks.mean).toBe(12);
+		expect(fight({ effects, keywords: ["ONE SHOT"] }).weapon.attacks.mean).toBe(
+			6,
+		);
+	});
+
+	it("don't make weapons roll to hit that don't", () => {
+		const effects: Effect[] = [{ type: "newSkill", value: 6 }];
+		const { weapon } = fight({ effects, keywords: ["TORRENT"] });
+
+		expect(weapon.hits.mean).toBe(6);
+	});
+});
+
+describe("rules that are only for critical wounds", () => {
+	const onCriticalWounds = { criticalWound: true } as const;
+	const precision: Effect = {
+		type: "keyword",
+		value: "PRECISION",
+		when: onCriticalWounds,
+	};
+	const squad = createTarget([
+		{ id: "squad", models: 5 },
+		{ id: "captain", models: 1, wounds: 5, character: true },
+	]);
+
+	it.each([
+		{ type: "ap", value: 1, unsaved: 4 / 6 },
+		{ type: "newAp", value: 3, unsaved: 1 },
+	] as const)(
+		"change nothing but their AP ($type)",
+		({ unsaved, ...effect }) => {
+			const { weapon } = fight(
+				{
+					attacks: "12",
+					keywords: ["TORRENT"],
+					effects: [{ ...effect, when: onCriticalWounds }],
+				},
+				createTarget([{ save: 4 }]),
+			);
+
+			expect(weapon.wounds.mean).toBeCloseTo(6, 1);
+			expect(weapon.unsaved.mean).toBeCloseTo(4 * (3 / 6) + 2 * unsaved, 1);
+		},
+	);
+
+	it("don't help hits that wound automatically", () => {
+		const { weapon } = fight(
+			{
+				keywords: ["LETHAL HITS"],
+				effects: [{ type: "ap", value: 1, when: onCriticalWounds }],
+			},
+			createTarget([{ save: 4 }]),
+		);
+
+		// One of the four hits wounds by itself, and the others roll.
+		expect(weapon.unsaved.mean).toBeCloseTo(
+			3 / 6 + 3 * ((2 / 6) * (3 / 6) + (1 / 6) * (4 / 6)),
+			1,
+		);
+	});
+
+	it.each([[[]], [["DEVASTATING WOUNDS"]]])(
+		"let only those pick out a character with Precision (%j)",
+		(keywords) => {
+			const { groups } = fight(
+				{ keywords: ["TORRENT", ...keywords], effects: [precision] },
+				squad,
+			);
+
+			expect(groups[0]?.slain.mean).toBeCloseTo(2, 1);
+			expect(groups[1]?.damage.mean).toBeCloseTo(1, 1);
+		},
+	);
+
+	it("leave the defender its re-roll of a save", () => {
+		// With Strength 1, every wound is a critical one.
+		const { weapon } = fight(
+			{
+				strength: 1,
+				attacks: "1",
+				keywords: ["TORRENT"],
+				effects: [{ type: "ap", value: 1, when: onCriticalWounds }],
+			},
+			createTarget([{ save: 4 }], {
+				effects: [{ type: "limitedReroll", value: 1, rolls: ["save"] }],
+			}),
+		);
+
+		expect(weapon.unsaved.mean).toBeCloseTo((1 / 6) * (4 / 6) ** 2, 2);
 	});
 });
 

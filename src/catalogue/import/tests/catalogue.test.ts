@@ -185,6 +185,107 @@ test("abilities that can only be used a few times per battle start switched off"
 	);
 });
 
+describe("abilities that inflict mortal wounds", () => {
+	const roll =
+		"roll one D6: on a 4+, that enemy unit suffers D3 mortal wounds.";
+	const charge = {
+		datasheet_id: "1",
+		name: "Hammer of Wrath",
+		type: "Datasheet",
+		description: `Each time this unit ends a Charge move, select one enemy unit, then ${roll}`,
+	};
+	const shock = {
+		...charge,
+		name: "Shock Waves",
+		description: `In your Shooting phase, each time you select a target for this model's plasma gun, roll one D6: on a 4+, the unit being rolled for is struck by waves. After resolving those attacks, each unit struck by waves suffers D3 mortal wounds.`,
+	};
+	const read = (tables: Partial<Tables>) =>
+		importUnit(tables).abilities.map(({ name, optional, weapon }) => ({
+			name,
+			...(optional && { optional }),
+			...(weapon && { weapon }),
+		}));
+
+	test("come after the others, which keep their places", () => {
+		const [datasheet] = createTables().Datasheets;
+		const damaged_description =
+			"While this model has 1-4 wounds remaining, each time this model makes an attack, subtract 1 from the Hit roll.";
+		const fury = {
+			...charge,
+			name: "Fury",
+			description: "This unit's melee attacks have: +1 A.",
+		};
+
+		expect(
+			read({
+				Datasheets: [{ ...datasheet, damaged_description }],
+				Datasheets_abilities: [charge, fury],
+			}),
+		).toEqual([
+			{ name: "Fury" },
+			{ name: "Damaged", optional: true },
+			{ name: "Hammer of Wrath" },
+		]);
+	});
+
+	test("are about the weapon of the datasheet that they name", () => {
+		expect(read({ Datasheets_abilities: [shock] })).toEqual([
+			{ name: "Shock Waves", weapon: "Plasma gun" },
+		]);
+	});
+
+	test("start switched off if they come with wargear that isn't standard", () => {
+		const mine = { ...charge, name: "Melta Mine", type: "Wargear" };
+
+		expect(read({ Datasheets_abilities: [mine] })).toEqual([
+			{ name: "Melta Mine", optional: true },
+		]);
+	});
+
+	test("are always used by units without weapons", () => {
+		const spores = {
+			...charge,
+			name: "Floating Death",
+			description: `Each time this unit ends a move, select one enemy unit. That model in this unit is destroyed, then ${roll}`,
+		};
+
+		expect(read({ Datasheets_abilities: [spores] })).toEqual([
+			{ name: "Floating Death", optional: true },
+		]);
+		expect(
+			read({ Datasheets_abilities: [spores], Datasheets_wargear: [] }),
+		).toEqual([{ name: "Floating Death" }]);
+	});
+
+	test("can be psychic abilities, which the player decides to use", () => {
+		const assault = {
+			...charge,
+			name: "Telepathic Assault (psychic level 1)",
+			type: "Psychic",
+			description:
+				'In your Shooting phase, select one visible enemy unit within 24" of this unit. That enemy unit suffers 2D3 mortal wounds.',
+		};
+
+		expect(importUnit({ Datasheets_abilities: [assault] }).abilities).toEqual([
+			{
+				name: "Telepathic Assault",
+				side: "attack",
+				effects: [
+					{
+						type: "mortalWounds",
+						value: 1,
+						dice: 1,
+						wounds: "2D3",
+						keywords: ["PSYCHIC"],
+						when: { attack: "ranged" },
+					},
+				],
+				optional: true,
+			},
+		]);
+	});
+});
+
 describe("dice that replace rolls", () => {
 	const rule =
 		"Keep your Miracle dice to one side - this is your Miracle dice pool. Before making a dice roll, select one of the dice from your Miracle dice pool to substitute that dice roll.";

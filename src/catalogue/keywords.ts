@@ -29,6 +29,20 @@ function hasKeywords(known: Set<string>, name: string): boolean {
 	return isSplit[words.length] === true;
 }
 
+/**
+ * Whether a weapon is one of those that a rule is about, as in "Fidelis/Lance of Illumination". Rules and datasheets can
+ * write the same name in another way, such as "storm bolters" for "Storm Bolter".
+ * @param profile The one that the weapon attacks with, which a rule can be about, as in "Reaper chain-cleaver - strike".
+ */
+export function isNamed(names: string, weapon: string, profile = ""): boolean {
+	const own = [weapon, `${weapon} - ${profile}`].map(normalizeWeapon);
+	return names.split("/").some((name) => own.includes(normalizeWeapon(name)));
+}
+
+function normalizeWeapon(name: string): string {
+	return normalize(name).replace(/^THE /, "");
+}
+
 /** Keywords as rules name them, which can be plural, as in "WAR DOGS" for "WAR DOG" or "HEROES" for "HERO". */
 function normalize(keyword: string): string {
 	return keyword

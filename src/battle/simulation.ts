@@ -1,5 +1,8 @@
+import { isNamed } from "@/catalogue/keywords";
+import type { Ability } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
 import {
+	fitsWeapon,
 	hasAbility,
 	type KeywordName,
 	matchesKeywords,
@@ -7,6 +10,7 @@ import {
 } from "@/simulation/keywords";
 import { simulate } from "@/simulation/simulate";
 import type {
+	Attack,
 	AttackingWeapon,
 	AttackType,
 	Fight,
@@ -29,11 +33,11 @@ import type {
 	BattleWargear,
 	BattleWeapon,
 } from "./types";
-import { getWeaponCount, sortByPart } from "./unit";
+import { getWeaponCount, isForModel, sortByPart } from "./unit";
 import { getBearers, getWargearAbilities } from "./wargear";
 
-/** The chance that a Hazardous weapon hurts the unit that uses it. */
-const HAZARD_CHANCE = 2 / 6;
+/** A Hazardous weapon hurts the unit that uses it if a roll is this low. */
+const HAZARD_ROLL = 2;
 
 /** A squad of Space Marines. */
 const TYPICAL_TARGET: Target = {
@@ -90,7 +94,8 @@ export function getFight({
 			attackType,
 		),
 	);
-	const weapons = getAttackingWeapons(
+	const implied = getImplied(stratagems.attacker, attackType);
+	const attack = getAttack(
 		addStratagem(
 			addRules(attacker, detachments.attacker),
 			stratagems.attacker,
@@ -98,17 +103,44 @@ export function getFight({
 			attackType,
 		),
 		attackType,
-	).filter(
-		({ mortalWounds }) =>
-			!mortalWounds?.target ||
-			matchesKeywords(mortalWounds.target, target.keywords),
-	);
-	if (weapons.length === 0 || target.groups.length === 0) return null;
-
-	const implied = getImplied(stratagems.attacker, attackType);
-	return {
-		attack: { weapons, situation: { ...situation, ...implied } },
+		{ ...situation, ...implied },
 		target,
+	);
+	if (attack.weapons.length === 0 || target.groups.length === 0) return null;
+
+	return { attack, target };
+}
+
+/** What a unit attacks a target with, without the rules that inflict mortal wounds but don't work in this fight. */
+function getAttack(
+	unit: BattleUnit,
+	type: AttackType,
+	situation: Situation,
+	{ keywords, effects }: Target,
+): Attack {
+	// The target's rules can give abilities to the attacks that target it, such as [HAZARDOUS].
+	const given = effects.filter((effect) => effect.type === "keyword");
+	const weapons = getAttackingWeapons(unit, type).map((weapon) =>
+		given.length > 0
+			? { ...weapon, effects: [...weapon.effects, ...given] }
+			: weapon,
+	);
+	// Units only use these rules in their own turn, or after a move.
+	const isOverwatch =
+		type === "ranged" &&
+		situation.snapShooting &&
+		weapons.some(({ mortalWounds }) => !mortalWounds);
+	return {
+		weapons: weapons.filter(({ mortalWounds }) => {
+			if (!mortalWounds) return true;
+			const { when } = mortalWounds;
+			return (
+				!isOverwatch &&
+				(!when?.target || matchesKeywords(when.target, keywords)) &&
+				(!when?.situation || situation[when.situation])
+			);
+		}),
+		situation,
 	};
 }
 
@@ -124,10 +156,7 @@ export function getAttackType(
 	const getDamage = (type: AttackType) =>
 		simulate(
 			{
-				attack: {
-					weapons: getAttackingWeapons(unit, type),
-					situation: NO_SITUATION,
-				},
+				attack: getAttack(unit, type, NO_SITUATION, TYPICAL_TARGET),
 				target: TYPICAL_TARGET,
 			},
 			500,
@@ -138,10 +167,10 @@ export function getAttackType(
 }
 
 /**
- * Returns the weapons of a unit that attack, with everything that modifies them, after the rules that inflict mortal
- * wounds. A weapon that some of its models use with wargear that changes their attacks, such as a weapon support
- * system, attacks in shares: one for the models with the wargear, and one for the rest. The shares have the id of the
- * weapon.
+ * Returns the weapons of a unit that attack, with everything that modifies them, between the rules that inflict mortal
+ * wounds before and after. A weapon that some of its models use with wargear that changes their attacks, such as a
+ * weapon support system, attacks in shares: one for the models with the wargear, and one for the rest. The shares have
+ * the id of the weapon.
  */
 export function getAttackingWeapons(
 	unit: BattleUnit,
@@ -165,7 +194,8 @@ export function getAttackingWeapons(
 			}),
 		);
 	});
-	return [...getMortalWounds(unit, abilities, type), ...weapons];
+	const { before, after } = getMortalWounds(unit, abilities, type, weapons);
+	return [...before, ...weapons, ...after];
 }
 
 /** What a single model has that changes its attacks: its wargear, or an ability that the player selected it for. */
@@ -301,7 +331,7 @@ function getCarriedEffects(carried: Carried[], weapon: BattleWeapon): Effect[] {
 				(ability) =>
 					ability.single &&
 					ability.side === "attack" &&
-					(!ability.weapon || ability.weapon === weapon.name),
+					isForWeapon(ability, weapon),
 			)
 			.flatMap(({ effects }) => effects)
 			.filter(({ when }) => !when?.attack || when.attack === weapon.type),
@@ -318,10 +348,18 @@ function getWeaponEffects(
 			(ability) =>
 				!ability.model &&
 				(!ability.single || ability.partId === weapon.partId) &&
-				(!ability.weapon || ability.weapon === weapon.name),
+				isForWeapon(ability, weapon),
 		)
 		.flatMap(({ effects }) => effects)
 		.filter(({ type }) => type !== "mortalWounds");
+}
+
+/** Whether an ability changes the attacks of a weapon, with the profile that it uses. */
+function isForWeapon(
+	{ weapon: names }: Pick<Ability, "weapon">,
+	{ name, profiles, profile }: BattleWeapon,
+): boolean {
+	return !names || isNamed(names, name, profiles[profile]?.name);
 }
 
 export function getTarget(unit: BattleUnit): Target {
@@ -378,8 +416,7 @@ export function getModelGroups(unit: BattleUnit): ModelGroup[] {
 		.flatMap((model) => {
 			const own = abilities
 				.filter(
-					(ability) =>
-						!isShared(unit, ability) && ability.partId === model.partId,
+					(ability) => !isShared(unit, ability) && isForModel(ability, model),
 				)
 				.flatMap(({ effects }) => effects);
 			const pieces = bearers.get(model.id) ?? [];
@@ -413,9 +450,12 @@ export function getModelGroups(unit: BattleUnit): ModelGroup[] {
 		});
 }
 
-/** Abilities of a single model don't affect the rest of a unit that it's attached to. */
-function isShared(unit: BattleUnit, { single }: BattleAbility): boolean {
-	return !single || unit.parts.length === 1;
+/** Abilities of a single model don't affect the rest of a unit that it's attached to. Some are only for characters. */
+function isShared(
+	unit: BattleUnit,
+	{ single, characters }: BattleAbility,
+): boolean {
+	return !characters && (!single || unit.parts.length === 1);
 }
 
 /** What the wargear of a model does for it, such as the extra wound of each of its shield drones. */
@@ -489,7 +529,7 @@ export function getRelevantSituation(
 	attacks: AttackingWeapon[],
 	situation: Situation,
 ): (keyof Situation)[] {
-	// Nothing changes the dice for mortal wounds.
+	// Nothing changes the dice for mortal wounds, but some rules only roll them after charging.
 	const weapons = attacks.filter(({ mortalWounds }) => !mortalWounds);
 	const keywords = weapons.flatMap(({ profile, effects }) =>
 		[
@@ -499,13 +539,15 @@ export function getRelevantSituation(
 			),
 		].flatMap((keyword) => parseKeyword(keyword)?.name ?? []),
 	);
-	const conditions = weapons.flatMap(({ effects }) =>
-		effects.flatMap(({ when }) => when?.situation ?? []),
+	const conditions = attacks.flatMap(({ effects, mortalWounds }) =>
+		[...effects, ...(mortalWounds ? [mortalWounds] : [])].flatMap(
+			({ when }) => when?.situation ?? [],
+		),
 	);
 	const hasAny = (...names: KeywordName[]) =>
 		names.some((name) => keywords.includes(name));
 
-	if (weapons.some(({ type }) => type === "melee")) {
+	if (attacks.some(({ type }) => type === "melee")) {
 		return hasAny("LANCE") || conditions.includes("charged") ? ["charged"] : [];
 	}
 
@@ -536,13 +578,26 @@ export function getHazardDamage(
 	unit: BattleUnit,
 	weapons: AttackingWeapon[],
 ): number {
-	const count = weapons
+	const failed = weapons
 		.filter((weapon) => hasAbility(weapon, "HAZARDOUS"))
-		.reduce((sum, weapon) => sum + weapon.count, 0);
+		.reduce((sum, weapon) => sum + weapon.count * getHazardChance(weapon), 0);
 	const isBig = unit.parts.every(({ keywords }) =>
 		keywords.some((keyword) => ["MONSTER", "VEHICLE"].includes(keyword)),
 	);
-	return count * HAZARD_CHANCE * (isBig ? 3 : 1);
+	return failed * (isBig ? 3 : 1);
+}
+
+/** The chance that a Hazardous weapon hurts the unit that uses it. */
+function getHazardChance(weapon: AttackingWeapon): number {
+	const effects = weapon.effects.filter(({ when }) => fitsWeapon(weapon, when));
+	const bonus = effects.reduce(
+		(sum, effect) => (effect.type === "hazardRoll" ? sum + effect.value : sum),
+		0,
+	);
+	const chance = Math.max(0, HAZARD_ROLL - bonus) / 6;
+	return effects.some(({ type }) => type === "rerollHazards")
+		? chance ** 2
+		: chance;
 }
 
 /** Adds what a unit's army does for it, the detachments of the army, and the unit's enhancement. */

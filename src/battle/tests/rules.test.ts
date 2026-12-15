@@ -76,6 +76,14 @@ describe("describeRule", () => {
 		expect(describeRule(rule, "ranged")).toBe("+1 to hit");
 		expect(describeRule(rule, "melee")).toBe("+1 to hit, Lethal Hits in melee");
 	});
+
+	test("names the weapon if the rule is only for one", () => {
+		const rule = createRule({
+			effects: [{ ...lethal, when: { attack: "melee" } }],
+			weapon: "Relic blade",
+		});
+		expect(describeRule(rule, "melee")).toBe("Lethal Hits with relic blade");
+	});
 });
 
 describe("listActiveRules", () => {

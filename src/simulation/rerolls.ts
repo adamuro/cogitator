@@ -4,6 +4,7 @@ import {
 	averageLoss,
 	getChances,
 	getOpenFailures,
+	getSaveChance,
 	type ResolvedDefence,
 	type ResolvedWeapon,
 } from "./resolve";
@@ -83,7 +84,7 @@ export class RerollPlan {
 			return defence && canUse(defence) ? { weapon, defence } : null;
 		});
 		this.passing = usable.map(
-			(use) => use && getPassing(use.weapon, use.defence),
+			(use) => use && getPassing(use.weapon, use.defence, group),
 		);
 		this.damage = usable.map((use) =>
 			use && rolls.includes("damage") && use.weapon.damage.count > 0
@@ -165,7 +166,12 @@ export class RerollPlan {
 		const average = count * (averageDice(attacks) + extra);
 		let worth = this.weigh(index, average, 0, 0, 0);
 		const dice = count * attacks.count;
-		if (this.passing[index] && this.rolls.includes("attacks") && dice > 0) {
+		if (
+			this.passing[index] &&
+			this.rolls.includes("attacks") &&
+			dice > 0 &&
+			attacks.rerollUpTo === undefined
+		) {
 			// The lowest of the dice for the number of attacks is the one to re-roll.
 			const { sides } = attacks;
 			const gain = defences[this.group]?.gains.attacks ?? 0;
@@ -226,7 +232,11 @@ function getDamageRolls(
 	};
 }
 
-function getPassing(weapon: ResolvedWeapon, defence: ResolvedDefence): Passing {
+function getPassing(
+	weapon: ResolvedWeapon,
+	defence: ResolvedDefence,
+	group: number,
+): Passing {
 	const { hit, sustainedHits, lethalHits, devastatingWounds } = weapon;
 	const hitChances = hit ? getChances(hit) : { success: 1, critical: 0 };
 	const woundChances = getChances(defence.wound);
@@ -242,7 +252,7 @@ function getPassing(weapon: ResolvedWeapon, defence: ResolvedDefence): Passing {
 		wounds: woundChances.success - devastating,
 		devastating,
 		notWounded: getOpenFailures(defence.wound),
-		unsaved: 1 - getChances(defence.save).success,
+		unsaved: 1 - getSaveChance(weapon, group),
 		notSaved: getOpenFailures(defence.save),
 	};
 }

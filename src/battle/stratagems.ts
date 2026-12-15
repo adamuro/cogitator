@@ -1,4 +1,4 @@
-import { isFor } from "@/catalogue/keywords";
+import { isFor, isNamed } from "@/catalogue/keywords";
 import type {
 	Ability,
 	Detachment,
@@ -6,8 +6,15 @@ import type {
 	StratagemVersion,
 	Unit,
 } from "@/catalogue/types";
-import type { Effect } from "@/simulation/effects";
 import type { AttackType, Situation } from "@/simulation/types";
+import {
+	getHolders,
+	getPartKeywords,
+	isSwitchable,
+	type Switchable,
+	toAbilities,
+	type UnitRule,
+} from "./detachments";
 import { settleDice } from "./mortal-wounds";
 import type {
 	Battle,
@@ -34,7 +41,8 @@ export interface StratagemOption {
 	stratagem: Stratagem;
 	version: number;
 	cp: number;
-	effects: Effect[];
+	/** Those that change this type of attack, for the weapons that the unit has if they're about some. */
+	abilities: Pick<Ability, "effects" | "weapon">[];
 	/** The character that it's for, if the player selects one. */
 	model?: BattleModel;
 }
@@ -75,8 +83,10 @@ export function getUnitStratagems(
 		),
 	);
 	const keywords = unit.parts.flatMap((part) => part.keywords);
-	return [...stratagems.values()].filter((stratagem) =>
-		isCore(stratagem) ? isFor(stratagem, keywords) : ids.has(stratagem.id),
+	return [...stratagems.values()].filter(
+		(stratagem) =>
+			(isCore(stratagem) || ids.has(stratagem.id)) &&
+			isFor(stratagem, keywords),
 	);
 }
 
@@ -98,8 +108,8 @@ export function canUse(
 }
 
 /**
- * The versions of these stratagems that change a unit's side of a fight. Those for a character are there once for each
- * of them.
+ * The versions of these stratagems that are for a unit and change its side of a fight. Those for a character are there
+ * once for each of them.
  */
 export function getStratagemOptions(
 	unit: BattleUnit,
@@ -112,22 +122,59 @@ export function getStratagemOptions(
 		.flatMap((stratagem) => {
 			// Versions that only differ for the other side are the same to this one.
 			const seen = new Set<string>();
-			return stratagem.versions.flatMap(
-				({ cp }, version): StratagemOption[] => {
-					const effects = getEffects(stratagem, version, side, type).map(
-						(effect) => settleDice(unit, effect),
-					);
-					const key = JSON.stringify(effects);
-					if (effects.length === 0 || seen.has(key)) return [];
+			return stratagem.versions.flatMap((details, version) => {
+				const abilities = getRules(unit, details)
+					.filter((rule) => isSwitchable(rule, ABILITY_SIDES[side], type))
+					.flatMap((rule) => getChange(unit, rule, type));
+				const key = JSON.stringify(abilities);
+				if (abilities.length === 0 || seen.has(key)) return [];
 
-					seen.add(key);
-					const option = { stratagem, version, cp, effects };
-					return stratagem.forCharacter
-						? getCharacters(unit).map((model) => ({ ...option, model }))
-						: [option];
-				},
-			);
+				seen.add(key);
+				const option = { stratagem, version, cp: details.cp, abilities };
+				return stratagem.forCharacter
+					? getCharacters(unit).map((model) => ({ ...option, model }))
+					: [option];
+			});
 		});
+}
+
+/** What a stratagem does for a unit, and for which of its parts. */
+type StratagemRule = Omit<UnitRule<Switchable>, "source">;
+
+/** What a version of a stratagem does for a unit, which is nothing if it's for units with other keywords. */
+function getRules(
+	unit: BattleUnit,
+	version: StratagemVersion | undefined,
+): StratagemRule[] {
+	const keywords = getPartKeywords(unit, []);
+	if (!version || !isFor(version, [...keywords.values()].flat())) return [];
+
+	return version.abilities.flatMap((ability, index) => {
+		const parts = getHolders(unit, ability, keywords);
+		return parts.length > 0 ? { index, ability, parts, active: true } : [];
+	});
+}
+
+/** What a rule does to this type of attack, for the weapons that the unit has if it's about some. */
+function getChange(
+	unit: BattleUnit,
+	{ ability, parts: [part] }: StratagemRule,
+	type: AttackType,
+): StratagemOption["abilities"] {
+	const weapon = ability.weapon
+		?.split("/")
+		.filter((name) =>
+			unit.weapons.some(({ name: own, profiles }) =>
+				profiles.some((profile) => isNamed(name, own, profile.name)),
+			),
+		)
+		.join("/");
+	if (weapon === "") return [];
+
+	const effects = ability.effects
+		.filter(({ when }) => !when?.attack || when.attack === type)
+		.map((effect) => settleDice(unit, effect, part?.id));
+	return [{ effects, ...(weapon && { weapon }) }];
 }
 
 /** The models of a unit that are characters. Those of a custom unit are if its keywords say so. */
@@ -171,10 +218,10 @@ export function isUsed(
 	side: Side,
 	type: AttackType,
 ): stratagem is BattleStratagem {
-	return (
-		!!stratagem &&
-		canUse(stratagem, side, type) &&
-		getEffects(stratagem, stratagem.version, side, type).length > 0
+	if (!stratagem || !canUse(stratagem, side, type)) return false;
+	const { abilities = [] } = stratagem.versions[stratagem.version] ?? {};
+	return abilities.some((ability) =>
+		isSwitchable({ ability }, ABILITY_SIDES[side], type),
 	);
 }
 
@@ -199,55 +246,49 @@ export function addStratagem(
 
 	const { id, versions, version } = stratagem;
 	const model = unit.models.find((other) => other.id === stratagem.model);
-	const partId = model?.partId ?? unit.parts[0]?.id ?? "";
-	const abilities = getAbilities(versions[version], side).map(
-		(ability, index): BattleAbility => ({
-			...ability,
-			...(model && { model: model.id, single: true }),
-			id: `${id}-${index}`,
-			partId,
-			active: true,
-		}),
+	const abilities = getRules(unit, versions[version]).flatMap(
+		(rule): BattleAbility[] =>
+			model
+				? [
+						{
+							...rule.ability,
+							id: `${id}-${rule.index}`,
+							partId: model.partId,
+							model: model.id,
+							single: true,
+							active: true,
+						},
+					]
+				: toAbilities(unit, rule, id),
 	);
 	return { ...unit, abilities: [...unit.abilities, ...abilities] };
 }
 
-/** Keeps the stratagem if the unit can still use it, with its latest rules. */
+/**
+ * Keeps the stratagem if the unit can still use it, with its latest rules. If the version that it used is for other
+ * units now, such as once a character has left it, it uses the first one that it can.
+ */
 export function refreshStratagem(
 	used: BattleStratagem | null,
 	usable: Stratagem[],
 	unit: BattleUnit | null,
 ): BattleStratagem | null {
-	if (!used) return null;
+	if (!used || !unit) return null;
 	const stratagem = usable.find(({ id }) => id === used.id);
 	if (!stratagem) return null;
 
 	const model = stratagem.forCharacter
-		? unit && getCharacters(unit).find(({ id }) => id === used.model)
+		? getCharacters(unit).find(({ id }) => id === used.model)
 		: undefined;
 	if (stratagem.forCharacter && !model) return null;
 
-	const version = Math.min(used.version, stratagem.versions.length - 1);
+	const canUseVersion = (version?: StratagemVersion) =>
+		getRules(unit, version).length > 0;
+	const version = canUseVersion(stratagem.versions[used.version])
+		? used.version
+		: stratagem.versions.findIndex(canUseVersion);
+	if (version === -1) return null;
+
 	const fresh = { ...stratagem, version, ...(model && { model: model.id }) };
 	return JSON.stringify(fresh) === JSON.stringify(used) ? used : fresh;
-}
-
-function getAbilities(
-	version: StratagemVersion | undefined,
-	side: Side,
-): Ability[] {
-	return (version?.abilities ?? []).filter(
-		(ability) => ability.side === ABILITY_SIDES[side],
-	);
-}
-
-function getEffects(
-	{ versions }: Stratagem,
-	version: number,
-	side: Side,
-	type: AttackType,
-): Effect[] {
-	return getAbilities(versions[version], side)
-		.flatMap(({ effects }) => effects)
-		.filter(({ when }) => !when?.attack || when.attack === type);
 }

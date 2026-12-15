@@ -5,6 +5,8 @@ export interface Dice {
 	count: number;
 	sides: number;
 	bonus: number;
+	/** Totals up to this one are re-rolled once. Left out if there are no re-rolls. */
+	rerollUpTo?: number;
 }
 
 /** Returns a number from 0 up to, but not including, 1. */
@@ -33,11 +35,33 @@ export function parseDice(text: string): Dice {
 }
 
 export function averageDice(dice: Dice): number {
+	if (dice.rerollUpTo !== undefined) {
+		let average = 0;
+		for (const [total, chance] of getTotals(dice)) average += total * chance;
+		return average;
+	}
 	return (dice.count * (dice.sides + 1)) / 2 + dice.bonus;
 }
 
 /** The chance of each total of a roll, by the total. */
-export function getTotals({ count, sides, bonus }: Dice): Map<number, number> {
+export function getTotals({
+	count,
+	sides,
+	bonus,
+	rerollUpTo,
+}: Dice): Map<number, number> {
+	if (rerollUpTo !== undefined) {
+		const first = getTotals({ count, sides, bonus });
+		const again = [...first]
+			.filter(([total]) => total <= rerollUpTo)
+			.reduce((sum, [, chance]) => sum + chance, 0);
+		return new Map(
+			[...first].map(([total, chance]) => [
+				total,
+				chance * ((total > rerollUpTo ? 1 : 0) + again),
+			]),
+		);
+	}
 	let totals = new Map([[bonus, 1]]);
 	for (let i = 0; i < count; i++) {
 		const next = new Map<number, number>();
@@ -61,8 +85,15 @@ export function rollDie(sides: number, random: Random): number {
 }
 
 export function rollDice(dice: Dice, random: Random): number {
-	let total = dice.bonus;
-	for (let i = 0; i < dice.count; i++) total += rollDie(dice.sides, random);
+	const total = rollOnce(dice, random);
+	return dice.rerollUpTo !== undefined && total <= dice.rerollUpTo
+		? rollOnce(dice, random)
+		: total;
+}
+
+function rollOnce({ count, sides, bonus }: Dice, random: Random): number {
+	let total = bonus;
+	for (let i = 0; i < count; i++) total += rollDie(sides, random);
 	return total;
 }
 

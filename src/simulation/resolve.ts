@@ -16,8 +16,7 @@ import {
 } from "./effects";
 import { countModels } from "./groups";
 import {
-	hasAbility,
-	isOfKind,
+	fitsWeapon,
 	type Keyword,
 	type KeywordName,
 	matchesKeywords,
@@ -95,8 +94,8 @@ export interface ResolvedWeapon {
 	extraAttacks: Dice[];
 	/** Null when the weapon hits automatically. */
 	hit: Check | null;
-	/** The most hits that count, which only rules that inflict mortal wounds limit. */
-	maxHits?: number;
+	/** Set for a rule that inflicts mortal wounds, whose dice are its attacks and whose mortal wounds are its hits. */
+	mortalWounds?: ResolvedMortalWounds;
 	sustainedHits: Dice | null;
 	lethalHits: boolean;
 	devastatingWounds: boolean;
@@ -106,6 +105,17 @@ export interface ResolvedWeapon {
 	rerollDamageUpTo: number;
 	/** In the same order as the target's groups. */
 	defences: ResolvedDefence[];
+	/** The weapon as it is for attacks that are critical wounds, if a rule improves only those. */
+	critical?: ResolvedWeapon;
+}
+
+export interface ResolvedMortalWounds {
+	/** What each dice inflicts from a result on, from the lowest to the highest. */
+	results: { roll: number; wounds: Dice }[];
+	/** The most that they inflict together. */
+	max: number;
+	/** The ids of the weapons of which one has to hit first, if the rule needs that. */
+	hitBy?: string[];
 }
 
 /** Everything that affects one weapon's attacks in one fight. */
@@ -138,41 +148,50 @@ export function resolveWeapon(
 	}
 	const { keywords, attackEffects, targetEffects } = context;
 	const { profile } = weapon;
+	const [newSkill] = getValues(attackEffects, "newSkill").sort((a, b) => a - b);
+	const newAttacks = getBest(attackEffects, "newAttacks");
+	const newDamage = getBest(attackEffects, "newDamage");
 
 	const meltaDamage = situation.halfRange
 		? getKeywordValue(keywords, "MELTA").bonus
 		: 0;
+	const attacks = addBonus(
+		newAttacks ? fixed(newAttacks) : parseDice(profile.attacks),
+		sumValues([...attackEffects, ...targetEffects], "attacks"),
+	);
+	const rerollUpTo = getTotalReroll(
+		attacks,
+		getReroll(attackEffects, "rerollAttacks"),
+	);
 	const damage = addBonus(
-		parseDice(profile.damage),
+		newDamage ? fixed(newDamage) : parseDice(profile.damage),
 		sumValues(attackEffects, "damage") + meltaDamage,
 	);
 	const offence: Offence = {
 		hit:
 			profile.skill === undefined || hasKeyword(keywords, "TORRENT")
 				? null
-				: resolveHit(context, profile.skill),
+				: resolveHit(context, newSkill ?? profile.skill),
 		sustainedHits: hasKeyword(keywords, "SUSTAINED HITS")
 			? getKeywordValue(keywords, "SUSTAINED HITS")
 			: null,
 		lethalHits: hasKeyword(keywords, "LETHAL HITS"),
 		devastatingWounds: hasKeyword(keywords, "DEVASTATING WOUNDS"),
 		damage,
-		rerollDamageUpTo: getDamageReroll(
+		rerollDamageUpTo: getTotalReroll(
 			damage,
 			getReroll(attackEffects, "rerollDamage"),
 		),
 	};
-	const defences = target.groups.map((group) =>
-		resolveDefence(context, group, offence),
+	const critical = resolveCritical(weapon, situation, target);
+	const defences = target.groups.map((group, index) =>
+		resolveDefence(context, group, offence, critical?.defences[index]?.save),
 	);
 
 	return {
 		id: weapon.id,
 		count: weapon.count,
-		attacks: addBonus(
-			parseDice(profile.attacks),
-			sumValues([...attackEffects, ...targetEffects], "attacks"),
-		),
+		attacks: { ...attacks, ...(rerollUpTo > 0 && { rerollUpTo }) },
 		extraAttacks: getExtraAttacks(context),
 		...offence,
 		lethalHits:
@@ -180,23 +199,39 @@ export function resolveWeapon(
 			!(offence.devastatingWounds && isWoundRollBetter(defences[0])),
 		precision: hasKeyword(keywords, "PRECISION"),
 		defences,
+		...(critical && { critical }),
 	};
 }
 
+/** Works out the weapon with the effects that are only for critical wounds, if it has any. */
+function resolveCritical(
+	weapon: AttackingWeapon,
+	situation: Situation,
+	target: Target,
+): ResolvedWeapon | undefined {
+	if (!weapon.effects.some(({ when }) => when?.criticalWound)) return undefined;
+
+	const effects = weapon.effects.map((effect) => ({
+		...effect,
+		when: { ...effect.when, criticalWound: undefined },
+	}));
+	return resolveWeapon({ ...weapon, effects }, situation, target);
+}
+
 /**
- * Works out dice that inflict mortal wounds. Each dice that's high enough is like a hit that always is a critical wound
- * with Devastating Wounds, so only Feel No Pain can save the target from it. What changes attacks doesn't change it.
+ * Works out dice that inflict mortal wounds. Each mortal wound is like a hit that always is a critical wound with
+ * Devastating Wounds, so only Feel No Pain can save the target from it. What changes attacks doesn't change it.
  */
 function resolveMortalWounds(
-	{ weapon, situation, target }: Context,
-	{ roll, max }: MortalWounds,
+	{ weapon, situation, target, keywords }: Context,
+	{ results, max, isPerTarget, hitBy }: MortalWounds,
 ): ResolvedWeapon {
 	const context = getContext(weapon, situation, {
 		...target,
 		effects: target.effects.filter(isFeelNoPain),
 	});
 	const offence: Offence = {
-		hit: { minimum: roll, critical: NEVER, rerollUpTo: 0 },
+		hit: null,
 		sustainedHits: null,
 		lethalHits: false,
 		devastatingWounds: true,
@@ -205,12 +240,19 @@ function resolveMortalWounds(
 	};
 	return {
 		id: weapon.id,
-		count: weapon.count,
+		count: weapon.count * (isPerTarget ? countModels(target.groups) : 1),
 		attacks: parseDice(weapon.profile.attacks),
 		extraAttacks: [],
 		...offence,
-		maxHits: max,
-		precision: false,
+		mortalWounds: {
+			results: results.map(({ roll, wounds }) => ({
+				roll,
+				wounds: parseDice(wounds),
+			})),
+			max: max ?? Number.POSITIVE_INFINITY,
+			...(hitBy && { hitBy }),
+		},
+		precision: hasKeyword(keywords, "PRECISION"),
 		defences: target.groups.map((group) => ({
 			...resolveDefence(
 				context,
@@ -243,21 +285,24 @@ function getContext(
 	situation: Situation,
 	target: Target,
 ): Context {
-	const psychic = hasAbility(weapon, "PSYCHIC");
-
 	function applies({ when = {} }: Effect): boolean {
 		return (
-			(!when.attack || when.attack === weapon.type) &&
+			!when.criticalWound &&
+			fitsWeapon(weapon, when) &&
 			(!when.target || matchesKeywords(when.target, target.keywords)) &&
 			(!when.situation || situation[when.situation]) &&
-			(when.psychic === undefined || when.psychic === psychic) &&
-			(!when.weapon || isOfKind(weapon, when.weapon))
+			(when.damage === undefined ||
+				Number(weapon.profile.damage) === when.damage)
 		);
 	}
 
 	const attackEffects = weapon.effects.filter(applies);
+	const targetEffects = target.effects.filter(applies);
 	const gainedKeywords = attackEffects.flatMap((effect) =>
 		effect.type === "keyword" ? effect.value : [],
+	);
+	const lostKeywords = [...attackEffects, ...targetEffects].flatMap(
+		(effect): string[] => (effect.type === "lostKeyword" ? [effect.value] : []),
 	);
 
 	return {
@@ -268,10 +313,11 @@ function getContext(
 			.flatMap((text) => parseKeyword(text) ?? [])
 			.filter(
 				(keyword) =>
-					!keyword.target || matchesKeywords(keyword.target, target.keywords),
+					!lostKeywords.includes(keyword.name) &&
+					(!keyword.target || matchesKeywords(keyword.target, target.keywords)),
 			),
 		attackEffects,
-		targetEffects: target.effects.filter(applies),
+		targetEffects,
 	};
 }
 
@@ -294,7 +340,8 @@ function resolveHit(context: Context, skill: number): Check {
 	const ranged = weapon.type === "ranged";
 
 	if (ranged && situation.snapShooting) {
-		return { minimum: 6, critical: NEVER, rerollUpTo: 0 };
+		const minimum = Math.min(6, ...getValues(attackEffects, "snapHits"));
+		return { minimum, critical: NEVER, rerollUpTo: 0 };
 	}
 
 	const indirect = situation.indirect && hasKeyword(keywords, "INDIRECT FIRE");
@@ -339,6 +386,8 @@ function resolveHit(context: Context, skill: number): Check {
 			...getValues(effects, "criticalHits"),
 		),
 		reroll: getReroll(effects, "rerollHits"),
+		lowest: getBest(targetEffects, "lowestHit"),
+		onlyCritical: hasEffect(effects, "onlyCriticalHits"),
 	});
 	if (!indirect) return check;
 
@@ -355,7 +404,10 @@ function resolveWound(context: Context, toughness: number): Check {
 	const strength = Math.max(
 		1,
 		weapon.profile.strength +
-			sumValues([...attackEffects, ...targetEffects], "strength"),
+			sumModifiers(
+				getValues([...attackEffects, ...targetEffects], "strength"),
+				hasEffect(attackEffects, "ignoreStrengthModifiers"),
+			),
 	);
 	const effects = [...attackEffects, ...targetEffects].filter(
 		({ when }) => !when?.stronger || strength > toughness,
@@ -378,13 +430,16 @@ function resolveWound(context: Context, toughness: number): Check {
 			getReroll(effects, "rerollWounds"),
 			hasKeyword(keywords, "TWIN-LINKED") ? "failed" : null,
 		]),
+		onlyCritical: hasEffect(effects, "onlyCriticalWounds"),
 	});
 }
 
+/** @param criticalSave The save against critical wounds, if that's another one. */
 function resolveDefence(
 	context: Context,
 	group: TargetGroup,
 	offence: Offence,
+	criticalSave?: Check,
 ): ResolvedDefence {
 	const { weapon, situation, target, attackEffects } = context;
 	const own = getContext(weapon, situation, {
@@ -399,22 +454,39 @@ function resolveDefence(
 			sumValues(attackEffects, "targetToughness"),
 	);
 	const save = getSave(group.save, own, sumValues(attackEffects, "targetSave"));
+	const [newAp = weapon.profile.ap] = getValues(attackEffects, "newAp");
 	const ap = Math.max(
 		0,
-		weapon.profile.ap + sumValues([...attackEffects, ...own], "ap"),
+		newAp +
+			sumModifiers(
+				getValues([...attackEffects, ...own], "ap"),
+				hasEffect(attackEffects, "ignoreApModifiers"),
+			),
 	);
+	const ignoresDamage = hasEffect(attackEffects, "ignoreDamageModifiers");
+	// An attack never does less than 1 damage, which is also all that it can be changed to.
+	const damageReduction = hasEffect(own, "newDamage")
+		? Number.POSITIVE_INFINITY
+		: -sumValues(own, "damage");
 	const feelNoPain = Math.min(NEVER, ...getValues(own, "feelNoPain"));
+	const invulnerable = Math.min(NEVER, ...getValues(own, "invulnerable"));
+	const isInvulnerable = invulnerable <= Math.min(6, save + ap);
 
 	const defence: Rolls = {
 		wound: resolveWound(context, toughness),
 		save: getCheck({
-			required: Math.min(save + ap, ...getValues(own, "invulnerable")),
+			required: Math.min(save + ap, invulnerable),
 			modifier: 0,
 			critical: NEVER,
-			reroll: getReroll(own, "rerollSaves"),
+			reroll: getBestReroll([
+				getReroll(own, "rerollSaves"),
+				isInvulnerable ? getReroll(own, "rerollInvulnerableSaves") : null,
+			]),
 		}),
-		damageReduction: -sumValues(own, "damage"),
-		halfDamage: hasEffect(own, "halfDamage"),
+		damageReduction: ignoresDamage
+			? Math.min(0, damageReduction)
+			: damageReduction,
+		halfDamage: hasEffect(own, "halfDamage") && !ignoresDamage,
 		feelNoPain,
 		mortalFeelNoPain: Math.min(
 			feelNoPain,
@@ -423,12 +495,18 @@ function resolveDefence(
 	};
 	return {
 		...defence,
-		...weighAttack(offence, defence, group.wounds, {
-			hit: getBest(attackEffects, "substituteHit"),
-			wound: getBest(attackEffects, "substituteWound"),
-			damage: getBest(attackEffects, "substituteDamage"),
-			save: getBest(own, "substituteSave"),
-		}),
+		...weighAttack(
+			offence,
+			defence,
+			group.wounds,
+			{
+				hit: getBest(attackEffects, "substituteHit"),
+				wound: getBest(attackEffects, "substituteWound"),
+				damage: getBest(attackEffects, "substituteDamage"),
+				save: getBest(own, "substituteSave"),
+			},
+			criticalSave,
+		),
 		rerolls: getLimitedRerolls(attackEffects),
 		rerollSave:
 			getLimitedRerolls(own).find(({ key }) => key === "save")?.count ?? 0,
@@ -443,7 +521,7 @@ function getSave(base: number, own: Effect[], change: number): number {
 		.filter((effect) => effect.type === "save")
 		// How far one that has a limit can improve it depends on all of the others.
 		.sort((a, b) => (a.best ? 1 : 0) - (b.best ? 1 : 0));
-	let save = base - change;
+	let save = Math.min(base, ...getValues(own, "newSave")) - change;
 	for (const { value, best } of effects) {
 		const changed = save - value;
 		save = best ? Math.min(save, Math.max(best, changed)) : changed;
@@ -467,20 +545,25 @@ type Rolls = Omit<
  * Works out what an allocated attack is worth, and the dice that replace rolls and the limited re-rolls, in the wounds
  * that a model loses on average. That decides where each side uses them.
  * @param values The value of the die that replaces each roll, or 0 if there's none.
+ * @param criticalSave The save against critical wounds.
  */
 function weighAttack(
 	offence: Offence,
 	defence: Rolls,
 	wounds: number,
 	values: Record<SubstitutedRoll, number>,
+	criticalSave = defence.save,
 ): Pick<ResolvedDefence, "substitutes" | "gains" | "unsavedDamage"> {
 	const inflict = (damage: number) => averageLoss(damage, defence, wounds);
 	const unsaved = averageDamage(offence, inflict);
-	const danger = (1 - getChances(defence.save).success) * unsaved;
+	const getDanger = (save: Check) => (1 - getChances(save).success) * unsaved;
+	const danger = getDanger(defence.save);
 	const devastating = averageDamage(offence, (damage) =>
 		averageLoss(damage, defence, wounds, true),
 	);
-	const criticalWound = offence.devastatingWounds ? devastating : danger;
+	const criticalWound = offence.devastatingWounds
+		? devastating
+		: getDanger(criticalSave);
 	const hit = getAverage(defence.wound, danger, criticalWound);
 	const criticalHit =
 		(offence.lethalHits ? danger : hit) +
@@ -671,26 +754,35 @@ function getCheck(roll: {
 	modifier: number;
 	critical: number;
 	reroll: Reroll | null;
+	/** The lowest unmodified result that can succeed. */
+	lowest?: number;
+	/** Whether everything that succeeds is a critical. */
+	onlyCritical?: boolean;
 }): Check {
 	const modifier = clamp(roll.modifier, -1, 1);
 	// An unmodified 1 always fails and a critical always succeeds.
-	const minimum = clamp(roll.required - modifier, 2, roll.critical);
+	const minimum = clamp(
+		roll.required - modifier,
+		Math.max(2, roll.lowest ?? 0),
+		roll.critical,
+	);
+	const critical = roll.onlyCritical ? minimum : roll.critical;
 	const rerollUpTo = {
 		none: 0,
 		ones: 1,
 		onesAndTwos: Math.min(2, minimum - 1),
 		failed: minimum - 1,
-		nonCritical: roll.critical - 1,
+		nonCritical: critical - 1,
 	}[roll.reroll ?? "none"];
 
-	return { minimum, critical: roll.critical, rerollUpTo };
+	return { minimum, critical, rerollUpTo };
 }
 
-/** Re-rolls any result below the average, or only the lowest possible one. */
-function getDamageReroll(damage: Dice, reroll: Reroll | null): number {
-	if (!reroll || damage.count === 0) return 0;
-	if (reroll === "ones") return damage.count + damage.bonus;
-	return Math.ceil(averageDice(damage)) - 1;
+/** Re-rolls any total below the average, or only the lowest possible one. */
+function getTotalReroll(dice: Dice, reroll: Reroll | null): number {
+	if (!reroll || dice.count === 0) return 0;
+	if (reroll === "ones") return dice.count + dice.bonus;
+	return Math.ceil(averageDice(dice)) - 1;
 }
 
 /** The chance that a check succeeds and the chance that it's a critical, after re-rolls. */
@@ -700,6 +792,23 @@ export function getChances({ minimum, critical, rerollUpTo }: Check) {
 		return (NEVER - kept + (rerollUpTo * (NEVER - lowest)) / 6) / 6;
 	}
 	return { success: getChance(minimum), critical: getChance(critical) };
+}
+
+/** The chance that a group saves a wound of the weapon, on average if critical wounds have another save. */
+export function getSaveChance(
+	{ defences, devastatingWounds, critical }: ResolvedWeapon,
+	group: number,
+): number {
+	const defence = defences[group];
+	if (!defence) return 1;
+
+	const save = getChances(defence.save).success;
+	const criticalSave = critical?.defences[group]?.save;
+	// Nothing saves a model from Devastating Wounds.
+	if (!criticalSave || devastatingWounds) return save;
+	const wound = getChances(defence.wound);
+	const share = wound.critical / wound.success;
+	return save + share * (getChances(criticalSave).success - save);
 }
 
 /** The chance that a check fails and can still be re-rolled, because no other rule has re-rolled it. */
@@ -765,7 +874,13 @@ function hasEffect(effects: Effect[], type: EffectType): boolean {
 
 function getReroll(
 	effects: Effect[],
-	type: "rerollHits" | "rerollWounds" | "rerollDamage" | "rerollSaves",
+	type:
+		| "rerollAttacks"
+		| "rerollHits"
+		| "rerollWounds"
+		| "rerollDamage"
+		| "rerollSaves"
+		| "rerollInvulnerableSaves",
 ): Reroll | null {
 	return getBestReroll(
 		effects.map((effect) => (effect.type === type ? effect.value : null)),

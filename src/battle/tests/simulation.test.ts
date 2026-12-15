@@ -1,14 +1,17 @@
 import { describe, expect, it } from "@jest/globals";
 import type { Ability, Weapon } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
+import { NO_DETACHMENTS } from "../detachments";
 import {
 	getAttackingWeapons,
 	getAttackType,
+	getFight,
 	getHazardDamage,
 	getRelevantSituation,
 	getTarget,
 	NO_SITUATION,
 } from "../simulation";
+import { NO_STRATAGEMS } from "../stratagems";
 import {
 	attachUnit,
 	createWeapon as createCustomWeapon,
@@ -122,6 +125,29 @@ describe("target", () => {
 		expect(getTarget(createUnit(leader)).effects).toEqual([minusOne]);
 	});
 
+	it("keeps what's for the attached characters to them", () => {
+		const bodyguard = createAbility({
+			side: "defence",
+			effects: [{ type: "feelNoPain", value: 5 }],
+			characters: true,
+		});
+		const guards = createUnit(createSquad({ abilities: [bodyguard] }));
+		const getEffects = (unit: typeof guards) => {
+			const { effects, groups } = getTarget(unit);
+			return [effects, ...groups.map((group) => group.effects)];
+		};
+
+		expect(getEffects(guards)).toEqual([[], []]);
+		expect(getEffects(attachUnit(guards, createLeader()))).toEqual([
+			[],
+			[],
+			[
+				{ type: "invulnerable", value: 4 },
+				{ type: "feelNoPain", value: 5 },
+			],
+		]);
+	});
+
 	it("has the keywords of every datasheet", () => {
 		const target = getTarget(attachUnit(createUnit(createSquad()), leader));
 
@@ -130,6 +156,8 @@ describe("target", () => {
 });
 
 describe("weapons with special rules", () => {
+	const hazardous: Effect = { type: "keyword", value: "HAZARDOUS" };
+
 	function getWeapons(keywords: string[], keywordsOfUnit = ["INFANTRY"]) {
 		const [profile] = createWeapon().profiles;
 		if (!profile) throw new Error("The weapon needs a profile.");
@@ -157,11 +185,44 @@ describe("weapons with special rules", () => {
 	});
 
 	it("can get them from a modifier of the whole unit", () => {
-		const hazardous: Effect = { type: "keyword", value: "HAZARDOUS" };
 		const unit = toggleModifier(getWeapons([]).unit, "attack", hazardous);
 
 		expect(
 			getHazardDamage(unit, getAttackingWeapons(unit, "ranged")),
 		).toBeCloseTo(5 / 3);
+	});
+
+	it("hurt their own unit less if a rule helps its hazard rolls", () => {
+		const getDamage = (...effects: Effect[]) => {
+			const { unit, weapons } = getWeapons(["HAZARDOUS"]);
+			const helped = weapons.map((weapon) => ({ ...weapon, effects }));
+			return getHazardDamage(unit, helped);
+		};
+		const plusOne: Effect = { type: "hazardRoll", value: 1 };
+
+		expect(getDamage(plusOne)).toBeCloseTo(5 / 6);
+		expect(getDamage({ type: "rerollHazards" })).toBeCloseTo(5 / 9);
+		expect(getDamage(plusOne, { type: "rerollHazards" })).toBeCloseTo(5 / 36);
+		// Rules for other attacks don't help.
+		expect(getDamage({ ...plusOne, when: { attack: "melee" } })).toBeCloseTo(
+			5 / 3,
+		);
+	});
+
+	it("can get them from the rules of their target", () => {
+		const { unit } = getWeapons([]);
+		const curse = createAbility({ side: "defence", effects: [hazardous] });
+		const fight = getFight({
+			attacker: unit,
+			defender: createUnit(createSquad({ abilities: [curse] })),
+			attackType: "ranged",
+			situation: NO_SITUATION,
+			stratagems: NO_STRATAGEMS,
+			detachments: NO_DETACHMENTS,
+		});
+
+		expect(getHazardDamage(unit, fight?.attack.weapons ?? [])).toBeCloseTo(
+			5 / 3,
+		);
 	});
 });

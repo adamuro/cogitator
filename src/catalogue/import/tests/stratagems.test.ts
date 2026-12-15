@@ -1,5 +1,13 @@
 import { describe, expect, test } from "@jest/globals";
-import { importStratagems, readStratagem, readTargets } from "../stratagems";
+import type { Detachment, KeywordGrant, Unit } from "../../types";
+import { getWeaponNames } from "../named-weapons";
+import {
+	importStratagems,
+	type Known,
+	linkHelped,
+	readStratagem,
+	readTargets,
+} from "../stratagems";
 
 /** A stratagem used on a unit of the player's army in their Shooting phase. */
 function createRow(effect: string, row: Record<string, string> = {}) {
@@ -89,11 +97,84 @@ describe("effects", () => {
 	});
 
 	test.each([
-		"Until the end of the phase, Torrent weapons equipped by models in your unit have the [DEVASTATING WOUNDS] ability.",
-		"Until the end of the phase, models in your unit have the Feel No Pain 5+ ability against attacks with an unmodified Damage characteristic of 1.",
-		"Until the end of the phase, each time a model in your unit makes an attack, on a Critical Wound, improve the Armour Penetration characteristic of that attack by 1.",
+		[
+			"Torrent weapons equipped by models in your unit have the [DEVASTATING WOUNDS] ability.",
+			"attack",
+			{
+				type: "keyword",
+				value: "DEVASTATING WOUNDS",
+				when: { weapon: "TORRENT" },
+			},
+		],
+		[
+			"models in your unit have the Feel No Pain 5+ ability against attacks with an unmodified Damage characteristic of 1.",
+			"defence",
+			{ type: "feelNoPain", value: 5, when: { damage: 1 } },
+		],
+		[
+			"each time a model in your unit makes an attack, on a Critical Wound, improve the Armour Penetration characteristic of that attack by 1.",
+			"attack",
+			{ type: "ap", value: 1, when: { criticalWound: true } },
+		],
+	])("can be only for some attacks: %s", (effect, side, expected) => {
+		expect(readVersions(`Until the end of the phase, ${effect}`)).toEqual([
+			[1, [[side, [expected]]]],
+		]);
+	});
+
+	test.each([
+		[
+			"Ranged attacks that target your unit fail on an unmodified hit roll of 1-3.",
+			"defence",
+			[{ type: "lowestHit", value: 4, when: { attack: "ranged" } }],
+		],
+		[
+			"Until the end of the phase, each time an invulnerable saving throw is made for a model in your unit, re-roll a saving throw of 1.",
+			"defence",
+			[{ type: "rerollInvulnerableSaves", value: "ones" }],
+		],
+		[
+			"Until the end of the phase, your unit is treated as containing fewer than five models for the purpose of the [BLAST] ability.",
+			"defence",
+			[{ type: "lostKeyword", value: "BLAST" }],
+		],
+		[
+			"Your unit's Torrent weapons: Do not have [Blast]. Have +1 A.",
+			"attack",
+			[
+				{ type: "lostKeyword", value: "BLAST", when: { weapon: "TORRENT" } },
+				{ type: "attacks", value: 1, when: { weapon: "TORRENT" } },
+			],
+		],
+		[
+			"Until the end of the phase, each time a model in your unit makes an attack, you can ignore any or all modifiers to that attack's Ballistic Skill, Weapon skill, Strength, Armour Penetration and Damage characteristics and/or any or all modifiers to the Hit roll.",
+			"attack",
+			[
+				{ type: "ignoreHitModifiers" },
+				{ type: "ignoreSkillModifiers" },
+				{ type: "ignoreStrengthModifiers" },
+				{ type: "ignoreApModifiers" },
+				{ type: "ignoreDamageModifiers" },
+			],
+		],
+		[
+			"Until the end of the phase, your unit can ignore modifiers to your unit's: M. BS. Hit rolls and wound rolls.",
+			"attack",
+			[
+				{ type: "ignoreHitModifiers" },
+				{ type: "ignoreSkillModifiers" },
+				{ type: "ignoreWoundModifiers" },
+			],
+		],
+	])("can change how rolls work: %s", (effect, side, effects) => {
+		expect(readVersions(effect)).toEqual([[1, [[side, effects]]]]);
+	});
+
+	test.each([
 		"When an enemy model engaged with your unit selects targets, if that enemy model does not select your unit as the target of all of its attacks, that enemy model's attacks have: -1 to hit rolls.",
-	])("are left out if they only apply to some attacks: %s", (effect) => {
+		"Until the end of the phase, while your unit has not already inflicted 6 wounds, your unit's attacks have [LETHAL HITS].",
+		"Until the end of the phase, your unit's [RAPID FIRE] weapons have +1 to the value of that [RAPID FIRE].",
+	])("are left out if a fight doesn't know when they apply: %s", (effect) => {
 		expect(readVersions(effect)).toEqual([]);
 	});
 
@@ -208,12 +289,8 @@ describe("mortal wounds", () => {
 	});
 
 	test.each([
-		// How many dice there are depends on what the unit is.
-		roll(
-			"one D6 for each model in your unit, or roll six D6 instead if your unit is a MONSTER unit: for each 4+, that enemy unit suffers 1 mortal wound.",
-		),
-		// One roll decides about all of them.
-		roll("one D6: On a 2+, that enemy unit suffers D3 mortal wounds."),
+		// A trap for units that move there later.
+		"When an enemy unit ends a move within range of that objective, roll one D6: On a 2+, that enemy unit suffers D6 mortal wounds.",
 		// The unit is gone by then.
 		"Roll eight D6: For each 4+, that enemy unit suffers 1 mortal wound. Then remove your unit from the battlefield.",
 	])("are left out if they can't be told: %s", (effect) => {
@@ -236,8 +313,445 @@ describe("mortal wounds", () => {
 		expect(read({ phase: "Charge phase", turn: "Opponent’s turn" })).toEqual({
 			attacks: ["melee"],
 		});
-		expect(read({ phase: "Movement phase" })).toEqual({ attacks: [] });
+		expect(read({ phase: "Movement phase" })).toEqual({
+			attacks: ["ranged", "melee"],
+		});
 	});
+});
+
+describe("versions for some kinds of units", () => {
+	const known: Known = {
+		keywords: ["KHORNE", "MONSTER", "WRAITHBLADES", "CULT MECHANICUS", "LOCUS"],
+		weapons: new Map(),
+	};
+	const read = (effect: string, grants?: KeywordGrant[]) =>
+		readStratagem(createRow(effect), known, grants).versions.map(
+			({ keywords, excluded, abilities }) => ({
+				keywords,
+				excluded,
+				effects: abilities.flatMap(({ effects }) => effects),
+			}),
+		);
+	const lance = { type: "keyword", value: "LANCE", when: { attack: "melee" } };
+	const ap = { type: "ap", value: 1 };
+
+	test("add to what the stratagem does for the others", () => {
+		expect(
+			read(
+				"Until the end of the phase, melee weapons equipped by models in your unit have the [LANCE] ability. If your unit has the Khorne keyword, until the end of the phase, improve the Armour Penetration characteristic of those weapons by 1 as well.",
+			),
+		).toEqual([
+			{ excluded: ["KHORNE"], effects: [lance] },
+			{
+				keywords: ["KHORNE"],
+				effects: [lance, { ...ap, when: { attack: "melee" } }],
+			},
+		]);
+	});
+
+	test("can be all that it does", () => {
+		expect(
+			read(
+				"If your unit has the Khorne keyword, until the end of the phase, models in your unit have a 5+ invulnerable save. If your unit has the Monster keyword, until the end of the phase, models in your unit have a 4+ invulnerable save.",
+			),
+		).toEqual([
+			{ keywords: ["KHORNE"], effects: [{ type: "invulnerable", value: 5 }] },
+			{ keywords: ["MONSTER"], effects: [{ type: "invulnerable", value: 4 }] },
+		]);
+	});
+
+	test("can replace what it does for the others", () => {
+		expect(
+			read(
+				"Until the end of the phase, each time a model in your unit makes an attack, re-roll a Wound roll of 1. If your unit has the Khorne keyword, until the end of the phase, each time a model in your unit makes an attack, you can re-roll the Wound roll instead.",
+			),
+		).toEqual([
+			{
+				excluded: ["KHORNE"],
+				effects: [{ type: "rerollWounds", value: "ones" }],
+			},
+			{
+				keywords: ["KHORNE"],
+				effects: [{ type: "rerollWounds", value: "failed" }],
+			},
+		]);
+	});
+
+	test("are up to the player if no datasheet has the keyword", () => {
+		expect(
+			read(
+				"Your unit's attacks have [LANCE]. If your unit is a HALO OVERRIDE unit, your unit's attacks have +1 AP as well.",
+			).map(({ keywords, excluded }) => ({ keywords, excluded })),
+		).toEqual([{}, {}]);
+	});
+
+	test("use the keywords that the detachment gives", () => {
+		const effect =
+			"Your unit's attacks have [LANCE]. If your unit has the KILLER keyword, your unit's attacks have +1 AP as well.";
+		const grant = { keyword: "KILLER", keywords: ["KELERMORPH", "LOCUS"] };
+
+		expect(read(effect, [grant])[1]).toMatchObject({
+			keywords: ["KELERMORPH", "LOCUS"],
+		});
+		// The player selects which of them have it, so it's the player who knows.
+		expect(read(effect, [{ ...grant, selected: true }])[1]).toEqual({
+			effects: [{ type: "keyword", value: "LANCE" }, ap],
+		});
+	});
+
+	test("can roll other dice for mortal wounds", () => {
+		const roll = { type: "mortalWounds", value: 4 };
+
+		expect(
+			read(
+				"Select one enemy unit engaged with your unit, then roll one D6 for each model in your unit, or roll six D6 instead if your unit is a MONSTER unit: for each 4+, that enemy unit suffers 1 mortal wound.",
+			),
+		).toEqual([
+			{ excluded: ["MONSTER"], effects: [{ ...roll, dice: "models" }] },
+			{ keywords: ["MONSTER"], effects: [{ ...roll, dice: 6 }] },
+		]);
+	});
+
+	test.each([
+		[
+			"Until the end of the phase, CULT MECHANICUS models in your unit have a 4+ invulnerable save.",
+			["CULT MECHANICUS"],
+		],
+		[
+			"Select one enemy unit engaged with your unit and roll one D6 for each WRAITHBLADES model in your unit: for each 3+, that enemy unit suffers 1 mortal wound.",
+			["WRAITHBLADES"],
+		],
+	])("can be only for some models of a unit: %s", (effect, keywords) => {
+		const { versions } = readStratagem(createRow(effect), known);
+
+		expect(versions[0]?.abilities[0]).toMatchObject({ keywords, models: true });
+	});
+});
+
+describe("stratagems that help other units", () => {
+	const known: Known = {
+		keywords: ["TYRANIDS", "HARVESTER", "DAMNED"],
+		weapons: new Map(),
+	};
+	const attack =
+		"each time a friendly TYRANIDS model makes an attack that targets the enemy unit that just destroyed your HARVESTER unit, add 1 to the Wound roll.";
+
+	test("are for those units, and not for the one that they target", () => {
+		const { keywords, versions } = readStratagem(
+			createRow("", {
+				description: `WHEN: Any phase. TARGET: One Harvester unit from your army that was just destroyed. EFFECT: Until the end of the battle, ${attack}`,
+			}),
+			known,
+		);
+
+		expect(keywords).toEqual(["TYRANIDS"]);
+		expect(versions[0]?.abilities).toEqual([
+			expect.objectContaining({
+				side: "attack",
+				effects: [{ type: "woundRoll", value: 1 }],
+			}),
+		]);
+	});
+
+	test("can leave out some of them", () => {
+		expect(
+			readStratagem(
+				createRow(
+					"Until the end of the phase, each time a TYRANIDS model (excluding HARVESTER models) from your army makes an attack that targets that enemy unit, add 1 to the Hit roll.",
+				),
+				known,
+			),
+		).toMatchObject({ keywords: ["TYRANIDS"], excluded: ["HARVESTER"] });
+	});
+
+	test("are linked to every unit of the army that they're for", () => {
+		const row = {
+			id: "broodguard",
+			description: `TARGET: One Harvester unit. EFFECT: ${attack}`,
+		};
+		const createUnit = (keywords: string[], armies = ["Tyranids"]) =>
+			({ keywords, armies, stratagems: ["other"] }) as unknown as Unit;
+		const detachment = { id: "swarm", army: "Tyranids" } as Detachment;
+		const stratagem = {
+			...readStratagem(createRow(attack), known),
+			id: row.id,
+			detachment: detachment.id,
+		};
+
+		expect(
+			linkHelped(
+				[
+					createUnit(["INFANTRY", "TYRANIDS"]),
+					createUnit(["INFANTRY", "ORKS"]),
+					createUnit(["INFANTRY", "TYRANIDS"], ["Genestealer Cults"]),
+				],
+				[detachment],
+				[stratagem],
+				[row],
+			).map(({ stratagems }) => stratagems),
+		).toEqual([["other", "broodguard"], ["other"], ["other"]]);
+	});
+});
+
+describe("stratagems that name weapons", () => {
+	test("are only for those", () => {
+		const { versions } = readStratagem(
+			createRow(
+				"Until the end of the phase, your model's Wailing Doom ranged weapon has a Range characteristic of 18\" and a Damage characteristic of 8.",
+			),
+			{
+				keywords: [],
+				weapons: getWeaponNames([{ name: "The Wailing Doom" }]),
+			},
+		);
+
+		expect(versions[0]?.abilities).toEqual([
+			expect.objectContaining({
+				effects: [{ type: "newDamage", value: 8, when: { attack: "ranged" } }],
+				weapon: "The Wailing Doom",
+			}),
+		]);
+	});
+});
+
+describe("mortal wounds of one roll", () => {
+	const D3 = { type: "mortalWounds", dice: 1, wounds: "D3" };
+	const effect =
+		'Roll one D6 for each enemy unit within 6" of your unit, adding 1 to the result if your unit includes Castellan Crowe: on a 4+, that enemy unit suffers D3 mortal wounds.';
+
+	test("have a stronger version for units that add to it", () => {
+		expect(readVersions(effect)).toEqual([
+			[1, [["attack", [{ ...D3, value: 4 }]]]],
+			[1, [["attack", [{ ...D3, value: 3 }]]]],
+		]);
+	});
+
+	test("come after the attacks at the end of the phase", () => {
+		const { versions } = readStratagem(
+			createRow("", {
+				phase: "Fight phase",
+				description: `WHEN: End of the Fight phase. TARGET: One unit from your army. EFFECT: ${effect}`,
+			}),
+		);
+
+		expect(versions[0]?.abilities[0]?.effects).toEqual([
+			{ ...D3, value: 4, after: "attacks" },
+		]);
+	});
+
+	test.each([
+		"Your opponent's Movement phase, just after an enemy unit ends a move.",
+		"Any phase, just after a Shadow Legion unit from your army is destroyed.",
+		"Fight phase, just after an enemy unit destroys a Character model from your army.",
+	])("aren't part of a fight: %s", (when) => {
+		const { versions } = readStratagem(
+			createRow("", {
+				description: `WHEN: ${when} TARGET: That unit. EFFECT: ${effect}`,
+			}),
+		);
+
+		expect(versions).toEqual([]);
+	});
+
+	test("can be only for some of the units", () => {
+		const { keywords, versions } = readStratagem(
+			createRow(
+				"Until the end of the turn, your unit is eligible to declare a charge in a turn in which it Fell Back. If it is an Anhrathe unit, also select one enemy unit, and roll six D6: for each 4+, that enemy unit suffers 1 mortal wound.",
+				{ phase: "Movement phase" },
+			),
+		);
+
+		expect(keywords).toEqual(["ANHRATHE"]);
+		expect(versions).toHaveLength(1);
+	});
+});
+
+describe("stratagems of earlier phases", () => {
+	const hits = "your unit's attacks have +1 to hit rolls.";
+	const read = (effect: string, phase: string, turn = "Your turn") => {
+		const { attacks, turn: used } = readStratagem(
+			createRow(effect, { phase, turn }),
+		);
+		return [used, attacks];
+	};
+
+	test.each([
+		["Until the end of the turn", "Command phase", "own", ["ranged", "melee"]],
+		[
+			"Until the end of your next Fight phase",
+			"Movement phase",
+			"own",
+			["ranged", "melee"],
+		],
+		[
+			"Until the start of your next Command phase",
+			"Command phase",
+			"either",
+			["ranged", "melee"],
+		],
+		[
+			"Until the end of the battle round",
+			"Command phase",
+			"either",
+			["ranged", "melee"],
+		],
+		["Until the end of the turn", "Charge phase", "own", ["melee"]],
+		["Until the end of the phase", "Movement phase", "own", []],
+	])("%s, used in the %s", (duration, phase, turn, attacks) => {
+		expect(read(`${duration}, ${hits}`, phase)).toEqual([turn, attacks]);
+	});
+
+	test("don't last longer if they're used in the phase of the attacks", () => {
+		expect(
+			read(`Until the end of the turn, ${hits}`, "Shooting phase"),
+		).toEqual(["own", ["ranged"]]);
+	});
+
+	test("are for the enemy's attacks if the unit has shot when they're used", () => {
+		expect(
+			readStratagem(
+				createRow("", {
+					description:
+						"WHEN: Your Shooting phase, just after a unit from your army has shot. TARGET: That unit. EFFECT: Until the start of your next turn, your unit has the benefit of cover.",
+				}),
+			),
+		).toMatchObject({ turn: "either", attacks: ["ranged", "melee"] });
+	});
+
+	test("do what they say for that long", () => {
+		expect(
+			readVersions(
+				'Until the start of your next Command phase, your unit has: +1" M. +1 T. +1 Ld. +1 OC. +1 to hit rolls.',
+			),
+		).toEqual([
+			[
+				1,
+				[
+					["defence", [{ type: "toughness", value: 1 }]],
+					["attack", [{ type: "hitRoll", value: 1 }]],
+				],
+			],
+		]);
+	});
+
+	test("can be for units that charge because of them", () => {
+		const stratagem = readStratagem(
+			createRow(
+				"Your unit can declare a charge. In addition, if it is a CALLIDUS ASSASSIN unit and it makes a Charge move as a result of this Stratagem, until the end of the turn, each time a model in your unit makes a melee attack, add 1 to the Wound roll.",
+				{ phase: "Charge phase", turn: "Opponent’s turn" },
+			),
+		);
+
+		expect(stratagem).toMatchObject({
+			turn: "opponent",
+			attacks: ["melee"],
+			charged: true,
+			keywords: ["CALLIDUS ASSASSIN"],
+		});
+	});
+
+	test("can be a choice between effects", () => {
+		const versions = readVersions(
+			"Select one of the following effects: Improve the Ballistic Skill characteristic of ranged weapons equipped by models in this unit by 1. Improve the Attacks characteristic of Rapid Fire weapons equipped by models in this unit by 1. Improve the Save characteristic of models in this unit by 1. Until the start of your next turn, your unit has the benefit of that effect.",
+		);
+
+		expect(versions).toEqual([
+			[
+				1,
+				[["attack", [{ type: "skill", value: 1, when: { attack: "ranged" } }]]],
+			],
+			[
+				1,
+				[
+					[
+						"attack",
+						[{ type: "attacks", value: 1, when: { weapon: "RAPID FIRE" } }],
+					],
+				],
+			],
+			[1, [["defence", [{ type: "save", value: 1 }]]]],
+		]);
+	});
+
+	test("can leave out some of the weapons", () => {
+		const ranged = { attack: "ranged" };
+
+		expect(
+			readVersions(
+				"Until the end of the battle round, ranged weapons equipped by models in your unit (excluding [ONE SHOT] weapons) have the [HAZARDOUS] ability, and each time a model in your unit makes a ranged attack, you can ignore any or all modifiers to the Hit roll.",
+			),
+		).toEqual([
+			[
+				1,
+				[
+					[
+						"attack",
+						[
+							{
+								type: "keyword",
+								value: "HAZARDOUS",
+								when: { ...ranged, weapon: "NON-ONE SHOT" },
+							},
+							{ type: "ignoreHitModifiers", when: ranged },
+						],
+					],
+				],
+			],
+		]);
+	});
+
+	test("can give weapons another skill", () => {
+		const when = { attack: "ranged" };
+
+		expect(
+			readVersions(
+				"Until the start of your next Command phase, ranged weapons equipped by models in your unit have a Ballistic Skill characteristic of 3+ and the [IGNORES COVER] ability.",
+			),
+		).toEqual([
+			[
+				1,
+				[
+					[
+						"attack",
+						[
+							{ type: "newSkill", value: 3, when },
+							{ type: "keyword", value: "IGNORES COVER", when },
+						],
+					],
+				],
+			],
+		]);
+	});
+});
+
+test("can be only for the weapons that they name", () => {
+	const when = { attack: "melee" };
+	const { versions } = readStratagem(
+		createRow(
+			"Until the end of the phase, the Attacks characteristic of any armoured Feet melee weapons equipped by your model is 8, the Attacks characteristic of any titanic Feet melee weapons equipped by your model is 12, and improve the Armour Penetration characteristic of those weapons by 1.",
+			{ name: "THUNDERSTOMP", phase: "Fight phase" },
+		),
+	);
+
+	expect(versions).toEqual([
+		{
+			cp: 1,
+			abilities: (
+				[
+					["Armoured feet", 8],
+					["Titanic feet", 12],
+				] as const
+			).map(([weapon, value]) => ({
+				name: "Thunderstomp",
+				side: "attack",
+				effects: [
+					{ type: "newAttacks", value, when },
+					{ type: "ap", value: 1, when },
+				],
+				weapon,
+			})),
+		},
+	]);
 });
 
 test("can re-roll whichever roll they're used after", () => {
@@ -346,6 +860,27 @@ describe("versions", () => {
 		expect(versions).toEqual([
 			[1, [["attack", [{ type: "keyword", value: "LETHAL HITS" }]]]],
 			[1, [["attack", [{ type: "keyword", value: "SUSTAINED HITS 1" }]]]],
+		]);
+	});
+
+	test("are one or two of several abilities", () => {
+		const versions = readVersions(
+			"Select one of the following abilities, or select two of the following abilities if you removed an Aspect Shrine token during this usage of this Stratagem: [IGNORES COVER], [LETHAL HITS], [SUSTAINED HITS 1]. Until the end of the phase, weapons equipped by models in your unit have the selected abilities.",
+		);
+
+		expect(
+			versions.map(([, abilities]) =>
+				(abilities as [string, { value: string }[]][]).flatMap(([, effects]) =>
+					effects.map(({ value }) => value),
+				),
+			),
+		).toEqual([
+			["IGNORES COVER"],
+			["LETHAL HITS"],
+			["SUSTAINED HITS 1"],
+			["IGNORES COVER", "LETHAL HITS"],
+			["IGNORES COVER", "SUSTAINED HITS 1"],
+			["LETHAL HITS", "SUSTAINED HITS 1"],
 		]);
 	});
 

@@ -17,6 +17,8 @@ import {
 	readKeywords,
 	splitKeywords,
 } from "./keywords";
+import { readMortalWoundsAbility } from "./mortal-wounds";
+import { addAttack, markWeapons, type WeaponNames } from "./named-weapons";
 import type { Row } from "./tables";
 import { toPlainText, toRuleName } from "./text";
 
@@ -140,6 +142,7 @@ const TARGETED = /\bmakes? an? (?:melee |ranged )?attacks? that targets? $/;
  * Reads the detachments of the regular game, which leaves out those of Boarding Actions, with their rules and
  * the enhancements that change a fight.
  * @param armyRules The rules of every army, which some detachments give to more units.
+ * @param weapons The names of every weapon, which enhancements can be about.
  */
 export function importDetachments(
 	rows: Row[],
@@ -147,6 +150,7 @@ export function importDetachments(
 	rules: Row[] = [],
 	enhancements: Row[] = [],
 	armyRules: ArmyRule[] = [],
+	weapons: WeaponNames = new Map(),
 ): Detachment[] {
 	return rows.flatMap((row) => {
 		const army = armies.get(row.faction_id ?? "");
@@ -178,13 +182,17 @@ export function importDetachments(
 			id: row.id,
 			name: toPlainText(row.name ?? ""),
 			army,
-			abilities: ownRules.flatMap(({ name, description }) =>
-				readArmyRule(name, description),
-			),
+			abilities: ownRules.flatMap(({ name, description }) => [
+				...readArmyRule(name, description),
+				...readInflicted(name, description).map((ability) => ({
+					...ability,
+					...findUnits(description),
+				})),
+			]),
 			enhancements: enhancements
 				.filter(own)
 				.flatMap((enhancement) =>
-					readEnhancement(enhancement, isForUnits, activated),
+					readEnhancement(enhancement, isForUnits, activated, weapons),
 				),
 			...(grants.length > 0 && { grants }),
 			...(gains.length > 0 && { gains }),
@@ -207,9 +215,13 @@ function activateAll(description: string): string {
  * last one named, and is read as if those were this unit.
  */
 export function readArmyRule(name: string, description: string): UnitAbility[] {
-	const marks = readMarks(description);
+	const text = OTHER_WORDS.reduce(
+		(text, [pattern, known]) => text.replace(pattern, known),
+		description,
+	);
+	const marks = readMarks(text);
 	const sentences = splitSentences(
-		marks.length > 0 ? rewriteMarks(description, marks) : description,
+		marks.length > 0 ? rewriteMarks(text, marks) : text,
 	);
 	// Sentences before the first that names units, such as "select one of the following abilities", are about them.
 	const parts: { units?: UnitKeywords; text: string }[] = [];
@@ -396,6 +408,7 @@ function readEnhancement(
 	row: Row,
 	isForUnits: boolean,
 	activated: string,
+	weapons: WeaponNames,
 ): Enhancement | [] {
 	const name = toPlainText(row.name ?? "").replace(
 		/ \((?:Aura|one per army)\)$/i,
@@ -406,15 +419,37 @@ function readEnhancement(
 	const text = description
 		.replace(/\bthe bearers\b/gi, "the bearer's")
 		.replace(/\b(the bearer's) pistols\b/gi, "$1 [CLOSE-QUARTERS] weapons")
-		// The only ranged weapon of the only model that can have an enhancement for it.
-		.replace(/\bShokk Attack Gun weapon has\b/g, "ranged weapons have")
+		// "Each time you roll to determine the number of attacks made with a flamer equipped by a model in that unit, you
+		// can re-roll the result, and each time you make a Damage roll for a model equipped with a fusion gun in that unit,
+		// you can re-roll the result"
+		.replace(
+			/\beach time you roll to determine the number of attacks made with an? ([a-z ]+ equipped by )a model (in that unit), you can re-roll the result\b/gi,
+			"$1models $2 can re-roll rolls to determine the A of a weapon",
+		)
+		.replace(
+			/\beach time you make a (Damage roll) for a model equipped with an? ([a-z ]+) (in that unit), you can re-roll the result\b/gi,
+			"$2 equipped by models $3 can re-roll $1s",
+		)
+		// "Select one melee weapon equipped by the bearer; add 1 to the Attacks characteristic of that weapon": a model only
+		// fights with one of them.
+		.replace(
+			/\bat the start of the battle, select one melee weapon equipped by the bearer; (.*)$/i,
+			(_, rest: string) =>
+				rest.replace(/\bthat weapon\b/g, "the bearer's melee weapons"),
+		)
 		// The Chaos Spawn of the only army with an enhancement for them have both words as one keyword.
 		.replace(/^Spawn unit only\b/i, "Chaos Spawn unit only")
 		.replace(ALL_ACTIVE, () => activated);
 	const [first = "", ...rest] = text.split(/(?<=\.) +/);
 	const bearer = readBearer(first);
 	const isUpgrade = row.upgrade === "true" || (isForUnits && !bearer?.models);
-	const abilities = readArmyRule(name, bearer ? rest.join(" ") : text);
+	const rules = bearer ? rest.join(" ") : text;
+	const abilities = [
+		...readArmyRule(name, markWeapons(rules, weapons)).map((ability) =>
+			addAttack(ability, weapons),
+		),
+		...readInflicted(name, rules),
+	];
 	if (!row.id || (abilities.length === 0 && !isUnlimited)) return [];
 
 	return {
@@ -426,6 +461,12 @@ function readEnhancement(
 		...bearer,
 		abilities,
 	};
+}
+
+/** Reads the mortal wounds that a rule inflicts, as an ability with the whole name of the rule. */
+function readInflicted(name: string, description: string): UnitAbility[] {
+	const ability = readMortalWoundsAbility(name, description);
+	return ability ? [{ ...ability, name }] : [];
 }
 
 /**
@@ -449,7 +490,7 @@ function readBearer(sentence: string): UnitKeywords | undefined {
  * Finds out whether a rule about some units is only for some of their models, such as "that unit's CHARACTER models".
  * Returns those, if so, and the text without their keywords.
  */
-function findSomeModels(
+export function findSomeModels(
 	text: string,
 	units?: UnitKeywords,
 ): { some?: UnitKeywords; rest: string } {
@@ -488,6 +529,23 @@ function findUnits(sentence: string): UnitKeywords | undefined {
 	}
 	return undefined;
 }
+
+/** Other words for what the reader knows, in the rules of detachments. */
+const OTHER_WORDS: [pattern: RegExp, known: string][] = [
+	[/\bthat disembarking unit\b/g, "that unit"],
+	// "Each time a TYRANIDS model with this Hyper-adaptation makes an attack"
+	[/\b(model) with this Hyper-adaptation\b/g, "$1 from your army"],
+	// Those are the unit of the WARLORD at first, and later that of another character.
+	[
+		/\beach time a model in your army['’]s Favoured Champions unit makes\b/gi,
+		"While an EMPEROR'S CHILDREN CHARACTER unit from your army is its Favoured Champions, each time a model in that unit makes",
+	],
+	// "While an enemy unit is unravelling, each time an attack targets that unit, improve …"
+	[
+		/\bwhile an enemy unit is ([a-z]+), each time an attack targets that unit, (?=improve )/gi,
+		"Each time a model from your army makes an attack that targets an enemy unit that is $1, ",
+	],
+];
 
 /** An aura of the bearer of an enhancement always reaches the bearer's own unit. */
 const BEARER_AURA =

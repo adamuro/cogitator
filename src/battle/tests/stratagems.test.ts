@@ -355,7 +355,12 @@ describe("stratagems that inflict mortal wounds", () => {
 		expect(weapons[0]).toMatchObject({
 			count: 1,
 			profile: { attacks: "6" },
-			mortalWounds: { name: "Explosives", roll: 4, max: 6, backfire: 1 },
+			mortalWounds: {
+				name: "Explosives",
+				results: [{ roll: 4, wounds: "1" }],
+				max: 6,
+				backfire: { roll: 1, wounds: "1" },
+			},
 		});
 		expect(weapons[1]?.effects).toEqual([]);
 	});
@@ -388,6 +393,9 @@ describe("stratagems that inflict mortal wounds", () => {
 		expect(getBackfires(getWeapons({ backfire: 1 }))).toEqual([
 			["Explosives", 1],
 		]);
+		expect(
+			getBackfires(getWeapons({ dice: 1, backfire: 6, ownWounds: "3D3" })),
+		).toEqual([["Explosives", 6]]);
 		expect(getBackfires(getWeapons({}))).toEqual([]);
 	});
 
@@ -414,7 +422,152 @@ describe("stratagems that inflict mortal wounds", () => {
 			"ranged",
 		);
 
-		expect(option?.effects).toEqual([{ ...effects[0], dice: 5 }]);
+		expect(option?.abilities).toEqual([
+			{ effects: [{ ...effects[0], dice: 5 }] },
+		]);
+	});
+});
+
+test("stratagems for one weapon are only there for units with it", () => {
+	const stomp = createStratagem({
+		id: "stomp",
+		turn: "either",
+		attacks: ["melee"],
+		versions: [
+			{
+				cp: 1,
+				abilities: ["Knife", "Titanic feet"].map((weapon) => ({
+					name: "Thunderstomp",
+					side: "attack",
+					effects: [{ type: "newAttacks", value: 12 }],
+					weapon,
+				})),
+			},
+		],
+	});
+	const getOptions = (weapons: string[]) =>
+		getStratagemOptions(
+			createUnit(
+				createSquad({
+					weapons: weapons.map((name) => createWeapon({ name, type: "melee" })),
+				}),
+			),
+			[stomp],
+			"attacker",
+			"melee",
+		).map(({ abilities }) => abilities.map(({ weapon }) => weapon));
+
+	expect(getOptions(["Knife", "Sword"])).toEqual([["Knife"]]);
+	expect(getOptions(["Sword"])).toEqual([]);
+
+	const unit = createUnit(
+		createSquad({
+			weapons: ["Knife", "Sword"].map((name) =>
+				createWeapon({ name, type: "melee" }),
+			),
+		}),
+	);
+	const fight = getFight({
+		attacker: unit,
+		defender: createSide(),
+		attackType: "melee",
+		situation: NO_SITUATION,
+		stratagems: { attacker: { ...stomp, version: 0 }, defender: null },
+		detachments: NO_DETACHMENTS,
+	});
+	expect(fight?.attack.weapons.map(({ effects }) => effects.length)).toEqual([
+		1, 0,
+	]);
+});
+
+test("stratagems of a detachment can be for some of its units only", () => {
+	const ruse = createStratagem({ id: "ruse", keywords: ["ANHRATHE"] });
+	const getIds = (keywords: string[]) => {
+		const datasheet = createSquad({ stratagems: ["ruse"], keywords });
+		return getUnitStratagems(
+			createUnit(datasheet),
+			new Map([[datasheet.id, datasheet]]),
+			new Map([[ruse.id, ruse]]),
+		).map(({ id }) => id);
+	};
+
+	expect(getIds(["AELDARI"])).toEqual([]);
+	expect(getIds(["AELDARI", "ANHRATHE"])).toEqual(["ruse"]);
+});
+
+describe("stratagems with versions for some units", () => {
+	const plusOneSkill: Effect = { type: "skill", value: 1 };
+	const createAbility = (effect: Effect) => ({
+		name: "Storm of Fire",
+		side: "attack" as const,
+		effects: [effect],
+	});
+	const kinds = createStratagem({
+		versions: [
+			{ cp: 1, abilities: [createAbility(plusOneSkill)], keywords: ["HERO"] },
+			{ cp: 1, abilities: [createAbility(plusOneToHit)], excluded: ["HERO"] },
+		],
+	});
+	const hero = createLeader({ keywords: ["CHARACTER", "HERO"] });
+	const led = attachUnit(createSide(), hero);
+
+	test("offer the one for the unit, with its characters", () => {
+		const getVersions = (unit: BattleUnit) =>
+			getStratagemOptions(unit, [kinds], "attacker", "ranged").map(
+				({ version, abilities }) => [version, abilities[0]?.effects],
+			);
+
+		expect(getVersions(createSide())).toEqual([[1, [plusOneToHit]]]);
+		expect(getVersions(led)).toEqual([[0, [plusOneSkill]]]);
+	});
+
+	test("use that one once the unit's characters change", () => {
+		const used: BattleStratagem = { ...kinds, version: 0 };
+
+		expect(refreshStratagem(used, [kinds], led)).toBe(used);
+		expect(refreshStratagem(used, [kinds], createSide())?.version).toBe(1);
+	});
+
+	test("are left out if none is for the unit", () => {
+		const versions = kinds.versions.slice(0, 1);
+		const heroic: Stratagem = { ...kinds, versions };
+		const used: BattleStratagem = { ...heroic, version: 0 };
+
+		expect(
+			getStratagemOptions(createSide(), [heroic], "attacker", "ranged"),
+		).toEqual([]);
+		expect(refreshStratagem(used, [heroic], createSide())).toBeNull();
+	});
+
+	test("only change the models that they name", () => {
+		const fury = createStratagem({
+			attacks: ["melee"],
+			versions: [
+				{
+					cp: 1,
+					abilities: [
+						{
+							...createAbility(plusOneToHit),
+							keywords: ["HERO"],
+							models: true,
+						},
+					],
+				},
+			],
+		});
+		const unit = addStratagem(
+			led,
+			{ ...fury, version: 0 },
+			"attacker",
+			"melee",
+		);
+
+		expect(
+			getAttackingWeapons(unit, "melee").map(({ effects }) => effects),
+		).toEqual([[], [plusOneToHit]]);
+		expect(
+			getStratagemOptions(createSide(), [fury], "attacker", "melee"),
+		).toEqual([]);
 	});
 });
 
@@ -456,7 +609,12 @@ describe("stratagems", () => {
 
 		expect(attacker.map(({ stratagem }) => stratagem.id)).toEqual(["fire"]);
 		expect(defender).toEqual([
-			{ stratagem: wall, version: 0, cp: 2, effects: [minusOneToWound] },
+			{
+				stratagem: wall,
+				version: 0,
+				cp: 2,
+				abilities: [{ effects: [minusOneToWound] }],
+			},
 		]);
 	});
 

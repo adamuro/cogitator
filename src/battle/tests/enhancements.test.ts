@@ -79,7 +79,7 @@ const medic = createLeader({
 const hero = createLeader({
 	id: "hero",
 	name: "Hero",
-	keywords: ["FACTION", "INFANTRY", "CHARACTER", "EPIC HERO"],
+	keywords: ["FACTION", "INFANTRY", "CHARACTER", "EPIC HERO", "HERO"],
 });
 const datasheets = new Map(
 	[squad, captain, medic, hero].map((unit) => [unit.id, unit]),
@@ -142,6 +142,14 @@ describe("the enhancements that a unit can have", () => {
 		expect(
 			getOptions(ledUnit, createEnhancement({ keywords: ["VEHICLE"] })),
 		).toEqual([]);
+	});
+
+	test("are for epic heroes if they name them", () => {
+		const own = createEnhancement({ keywords: ["HERO"] });
+
+		expect(getOptions(createUnit(hero), own)).toEqual([
+			"Artificer Blade · Hero",
+		]);
 	});
 
 	test("are for each of the characters that can have them", () => {

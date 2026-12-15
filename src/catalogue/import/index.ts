@@ -6,8 +6,9 @@ import { addArmyRules, importArmyRules } from "./army-rules";
 import { mergeCopies } from "./copies";
 import { importDetachments } from "./detachments";
 import { importModels } from "./models";
+import { getWeaponNames } from "./named-weapons";
 import { importPoints } from "./points";
-import { importStratagems } from "./stratagems";
+import { importStratagems, linkHelped } from "./stratagems";
 import { getCurrentDatasheets, groupBy, type Row, type Tables } from "./tables";
 import { toPlainText } from "./text";
 import {
@@ -39,12 +40,14 @@ export function buildCatalogue(
 		tables.Datasheets_abilities,
 		tables.Detachment_abilities,
 	);
+	const weaponNames = getWeaponNames(tables.Datasheets_wargear);
 	const ownDetachments = importDetachments(
 		tables.Detachments,
 		factions,
 		tables.Detachment_abilities,
 		tables.Enhancements,
 		armyRules.map(({ rule }) => rule),
+		weaponNames,
 	);
 	const allyRules = importAllyRules(
 		tables.Abilities,
@@ -53,7 +56,18 @@ export function buildCatalogue(
 		factions,
 	);
 	const detachments = grantAllyKeywords(ownDetachments, allyRules);
-	const stratagems = importStratagems(tables.Stratagems, detachments);
+	const datasheets = getCurrentDatasheets(tables);
+	const stratagems = importStratagems(tables.Stratagems, detachments, {
+		keywords: [
+			...new Set(
+				[
+					...datasheets.map(({ name }) => name),
+					...tables.Datasheets_keywords.map(({ keyword }) => keyword),
+				].map((name = "") => toPlainText(name).toUpperCase()),
+			),
+		],
+		weapons: weaponNames,
+	});
 	// Core stratagems say themselves which units they're for, custom ones included.
 	const stratagemIds = new Set(
 		stratagems.flatMap(({ id, detachment }) => (detachment ? id : [])),
@@ -73,7 +87,7 @@ export function buildCatalogue(
 	const links = groupBy(tables.Datasheets_stratagems, "datasheet_id");
 
 	// Datasheets of Warhammer Legends are left out: they're no longer part of the regular game.
-	const units = getCurrentDatasheets(tables).flatMap((row): Unit | [] => {
+	const units = datasheets.flatMap((row): Unit | [] => {
 		const id = row.id ?? "";
 		const source = sources.get(row.source_id ?? "");
 		const unitKeywords = keywords.get(id) ?? [];
@@ -109,12 +123,17 @@ export function buildCatalogue(
 				),
 			),
 		];
-		const read = importAbilities(unitAbilities, abilityNames, {
-			loadout: toPlainText(row.loadout ?? ""),
-			weapons,
-			models: unitModels,
-			keywords: unitKeywordNames,
-		});
+		const read = importAbilities(
+			unitAbilities,
+			abilityNames,
+			{
+				loadout: toPlainText(row.loadout ?? ""),
+				weapons,
+				models: unitModels,
+				keywords: unitKeywordNames,
+			},
+			weaponNames,
+		);
 		// Wargear that only changes the models that have it comes before drones and the like.
 		const unitWargear = [
 			...importCarriedWargear(
@@ -143,6 +162,8 @@ export function buildCatalogue(
 			abilities: [
 				...read.abilities,
 				...readAbility("Damaged", toPlainText(row.damaged_description ?? "")),
+				// Those that inflict mortal wounds go last, so that the others keep their places.
+				...read.mortalWounds,
 			],
 			...(unitWargear.length > 0 && { wargear: unitWargear }),
 			leads: (leads.get(id) ?? []).flatMap((lead) => lead.attached_id ?? []),
@@ -159,10 +180,15 @@ export function buildCatalogue(
 			.flatMap(({ keyword }) => keyword ?? []);
 
 	const updated = tables.Last_update[0]?.last_update?.split(" ")[0] ?? "";
-	const merged = limitAllies(
-		mergeCopies(units),
+	const merged = linkHelped(
+		limitAllies(
+			mergeCopies(units),
+			detachments,
+			allyRules,
+			stratagems,
+			tables.Stratagems,
+		),
 		detachments,
-		allyRules,
 		stratagems,
 		tables.Stratagems,
 	);

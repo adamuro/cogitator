@@ -213,9 +213,19 @@ export function createWeapon(
 	};
 }
 
+/** Whether an ability that isn't for the whole unit is for these models. */
+export function isForModel(
+	{ partId, characters }: Pick<BattleAbility, "partId" | "characters">,
+	model: BattleModel,
+): boolean {
+	return characters
+		? Boolean(model.character) && model.partId !== partId
+		: model.partId === partId;
+}
+
 /** Returns the abilities from the datasheets of a unit that matter for this type of attack. */
 export function getDatasheetAbilities(
-	{ parts, abilities }: BattleUnit,
+	{ parts, models, abilities }: BattleUnit,
 	side: BattleAbility["side"],
 	type: AttackType,
 ): BattleAbility[] {
@@ -224,6 +234,8 @@ export function getDatasheetAbilities(
 			!ability.custom &&
 			ability.side === side &&
 			(!ability.leading || ability.partId !== parts[0]?.id) &&
+			(!ability.characters ||
+				models.some((model) => isForModel(ability, model))) &&
 			ability.effects.some(({ when }) => !when?.attack || when.attack === type),
 	);
 }

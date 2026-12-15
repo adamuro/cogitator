@@ -3,8 +3,10 @@ import {
 	getChances,
 	getDamageChances,
 	getOpenFailures,
+	getSaveChance,
 	getSuffered,
 	type ResolvedDefence,
+	type ResolvedMortalWounds,
 	type ResolvedWeapon,
 	reduceDamage,
 } from "./resolve";
@@ -135,10 +137,7 @@ export class Survival {
 		limits: Resources,
 	) {
 		const defences = weapons.map(({ defences }) => defences[group]);
-		this.threats = weapons.map((weapon, index) => {
-			const defence = defences[index];
-			return defence ? getThreat(weapon, defence) : HARMLESS;
-		});
+		this.threats = weapons.map((weapon) => getThreat(weapon, group));
 
 		const getLimit = (rule: keyof Resources) =>
 			defences.some((defence) => defence && protects(defence, rule))
@@ -514,11 +513,21 @@ function sufferDamage(
 	return chance;
 }
 
-function getThreat(weapon: ResolvedWeapon, defence: ResolvedDefence): Threat {
-	const save = getChances(defence.save).success;
+function getThreat(weapon: ResolvedWeapon, group: number): Threat {
+	const defence = weapon.defences[group];
+	if (!defence) return HARMLESS;
+
+	const save = getSaveChance(weapon, group);
 	const wound = getChances(defence.wound);
 	const devastating = weapon.devastatingWounds ? wound.critical : 0;
 	const damage = getDamageChances(weapon);
+	if (weapon.mortalWounds) {
+		return {
+			...HARMLESS,
+			mortalLoss: getLoss(damage, (rolled) => rolled, defence.mortalFeelNoPain),
+			mortals: countMortalWounds(weapon.mortalWounds, countAttacks(weapon)),
+		};
+	}
 
 	return {
 		save,
@@ -587,10 +596,26 @@ function countHits(
 		scale(critical, hit.critical),
 	);
 	attack[0] = (attack[0] ?? 0) + 1 - hit.success;
-	return limit(
-		trim(mixPowers(attack, countAttacks(weapon))),
-		weapon.maxHits ?? Number.POSITIVE_INFINITY,
+	return trim(mixPowers(attack, countAttacks(weapon)));
+}
+
+/**
+ * The chance of each number of mortal wounds that a rule inflicts. If it needs a weapon to hit first, it's taken to have.
+ * @param dice The chance of each number of dice.
+ */
+function countMortalWounds(
+	{ results, max }: ResolvedMortalWounds,
+	dice: Chances,
+): Chances {
+	const first = results[0]?.roll ?? 7;
+	const each = results.reduce(
+		(sum, { roll, wounds }, index) => {
+			const faces = (results[index + 1]?.roll ?? 7) - roll;
+			return add(sum, scale(mix(getTotals(wounds), single), faces / 6));
+		},
+		[(first - 1) / 6],
 	);
+	return limit(trim(mixPowers(each, dice)), max);
 }
 
 /** Puts every number above the most together with it. */

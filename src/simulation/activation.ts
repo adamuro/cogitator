@@ -41,11 +41,13 @@ const SAVE: LimitedRoll[] = ["save"];
  */
 export class Activation {
 	private readonly weapons: readonly ResolvedWeapon[];
+	/** The place of each weapon among them, which its version for critical wounds shares. */
+	private readonly places = new Map<ResolvedWeapon, number>();
 	private readonly limits: Record<Limited, number>;
 	/** How many rolls the attacker's limited re-rolls can re-roll in an activation, by the rolls that they're for. */
 	private readonly rerollLimits = new Map<string, number>();
-	/** What each weapon is the best one left for, by the group that its attacks are allocated to. */
-	private readonly plans = new Map<ResolvedWeapon, Set<string>[]>();
+	/** What each weapon is the best one left for, by its place and the group that its attacks are allocated to. */
+	private readonly plans: Set<string>[][] = [];
 	/** What each limited re-roll is worth, by its rolls and then by the group, worked out once it's needed. */
 	private readonly rerollPlans = new Map<string, RerollPlan[]>();
 	/** The chance that the last model of a group survives, by the group, worked out once it's needed. */
@@ -54,6 +56,9 @@ export class Activation {
 	private rerollsLeft = new Map<string, number>();
 	/** All of the attacker's re-rolls that are left, so that once they're used up nothing has to be looked up. */
 	private rerollCount = 0;
+	/** The ids of the weapons that have hit, of those that a rule waits for. */
+	private readonly hit = new Set<string>();
+	private readonly awaited: ReadonlySet<string>;
 
 	/** @param groups The models that the weapons attack. */
 	constructor(
@@ -61,6 +66,9 @@ export class Activation {
 		private readonly groups: readonly Pick<TargetGroup, "wounds">[],
 	) {
 		this.weapons = weapons;
+		this.awaited = new Set(
+			weapons.flatMap(({ mortalWounds }) => mortalWounds?.hitBy ?? []),
+		);
 		const limits = { ...NOTHING };
 		for (const defence of weapons.flatMap(({ defences }) => defences)) {
 			for (const roll of Object.keys(defence.substitutes)) {
@@ -86,8 +94,10 @@ export class Activation {
 
 		// The weapons are planned from the last one, so that the best of the later ones is known.
 		const best = new Map<string, number>();
-		for (const weapon of [...weapons].reverse()) {
-			const plan = weapon.defences.map((defence, group) => {
+		for (const [place, weapon] of [...weapons.entries()].reverse()) {
+			this.places.set(weapon, place);
+			if (weapon.critical) this.places.set(weapon.critical, place);
+			this.plans[place] = weapon.defences.map((defence, group) => {
 				const uses = new Set<string>();
 				for (const [limited, gain] of getGains(defence)) {
 					const key = `${limited} ${group}`;
@@ -97,17 +107,27 @@ export class Activation {
 				}
 				return uses;
 			});
-			this.plans.set(weapon, plan);
 		}
 	}
 
 	/** Starts another activation, with everything available again. */
 	public reset(): void {
 		this.left = { ...this.limits };
+		this.hit.clear();
 		if (this.rerollLimits.size === 0) return;
 		this.rerollsLeft = new Map(this.rerollLimits);
 		this.rerollCount = 0;
 		for (const count of this.rerollLimits.values()) this.rerollCount += count;
+	}
+
+	/** Whether a weapon attacks: rules for the target of some attacks only work once one of those has hit. */
+	public canAttack({ mortalWounds }: ResolvedWeapon): boolean {
+		return mortalWounds?.hitBy?.some((id) => this.hit.has(id)) ?? true;
+	}
+
+	/** Remembers that an attack of the weapon has hit. */
+	public noteHit({ id }: ResolvedWeapon): void {
+		if (this.awaited.has(id)) this.hit.add(id);
 	}
 
 	/** Whether the attacker has any of its limited re-rolls left. */
@@ -276,7 +296,7 @@ export class Activation {
 	): boolean {
 		if (countProtected(weapon, choice, unit) === 1) {
 			const gain = this.getSurvival(group).getGain(
-				this.weapons.indexOf(weapon),
+				this.getPlace(weapon),
 				choice,
 				unit.getWoundsLeft(group),
 				this.left,
@@ -319,7 +339,11 @@ export class Activation {
 		}
 		const plan = plans[group];
 		if (!plan) return false;
-		return gain >= plan.getWorth(this.weapons.indexOf(weapon), upcoming) - TIE;
+		return gain >= plan.getWorth(this.getPlace(weapon), upcoming) - TIE;
+	}
+
+	private getPlace(weapon: ResolvedWeapon): number {
+		return this.places.get(weapon) ?? -1;
 	}
 
 	private getSurvival(group: number): Survival {
@@ -341,7 +365,7 @@ export class Activation {
 		limited: string,
 		group: number,
 	): boolean {
-		return this.plans.get(weapon)?.[group]?.has(limited) ?? false;
+		return this.plans[this.getPlace(weapon)]?.[group]?.has(limited) ?? false;
 	}
 }
 

@@ -11,6 +11,7 @@ import type { Upcoming } from "./rerolls";
 import {
 	averageLoss,
 	type ResolvedDefence,
+	type ResolvedMortalWounds,
 	type ResolvedWeapon,
 	reduceDamage,
 } from "./resolve";
@@ -28,6 +29,16 @@ export interface AttackResult {
 	/** Damage beyond the last wound of a model. */
 	wasted: number;
 }
+
+/** What a weapon does that doesn't attack. */
+const NOTHING: AttackResult = {
+	attacks: 0,
+	hits: 0,
+	wounds: 0,
+	unsaved: 0,
+	damage: 0,
+	wasted: 0,
+};
 
 /** What the attacks of one weapon did after they wounded. */
 type Damage = Pick<AttackResult, "unsaved" | "damage" | "wasted">;
@@ -47,11 +58,18 @@ export function attackWith(
 	activation: Activation,
 	random: Random,
 ): AttackResult {
+	if (!activation.canAttack(weapon)) return NOTHING;
+
 	const target = {
 		unit,
 		pickedOut: weapon.precision ? unit.getCharacter() : -1,
 		activation,
 	};
+	// Rules can give Precision or a better AP to critical wounds only.
+	const forCriticals = weapon.critical ?? weapon;
+	const criticalTarget = forCriticals.precision
+		? { ...target, pickedOut: unit.getCharacter() }
+		: target;
 	// The group that the attacks would go to decides whether the attacker uses its dice on this weapon.
 	const aimedAt = Math.max(0, unit.getNextGroup(target.pickedOut));
 	const reroll = activation.hasRerolls
@@ -66,24 +84,32 @@ export function attackWith(
 		: undefined;
 
 	const attacks =
-		reroll && weapon.attacks.count > 0
+		reroll &&
+		weapon.attacks.count > 0 &&
+		weapon.attacks.rerollUpTo === undefined
 			? rollAttacksAgain(weapon, random, (missing, attacks) =>
 					reroll("attacks", { attacks }, missing),
 				)
 			: rollAttacks(weapon, random);
-	const { hits, lethalHits } = rollHits(
-		weapon,
-		attacks,
-		weapon.hit ? activation.substitute(weapon, "hit", aimedAt) : 0,
-		random,
-		reroll &&
-			((hits, lethalHits) => reroll("hit", { hits, wounds: lethalHits })),
-	);
+	const { hits, lethalHits } = weapon.mortalWounds
+		? {
+				hits: rollMortalWounds(weapon.mortalWounds, attacks, random),
+				lethalHits: 0,
+			}
+		: rollHits(
+				weapon,
+				attacks,
+				weapon.hit ? activation.substitute(weapon, "hit", aimedAt) : 0,
+				random,
+				reroll &&
+					((hits, lethalHits) => reroll("hit", { hits, wounds: lethalHits })),
+			);
+	if (hits + lethalHits > 0) activation.noteHit(weapon);
 
 	// Wounds are rolled even if the unit is already destroyed, so that the statistics of each weapon
 	// don't depend on the weapons before it.
 	const defence = weapon.defences[Math.max(0, unit.getToughestGroup())];
-	const { wounds, devastating } = rollWounds(
+	const { wounds, critical, devastating } = rollWounds(
 		weapon,
 		hits,
 		defence,
@@ -104,16 +130,46 @@ export function attackWith(
 		target,
 		random,
 	);
-	const mortal = inflictMortalWounds(weapon, devastating, target, random);
+	const improved = inflictDamage(
+		forCriticals,
+		critical,
+		devastating,
+		criticalTarget,
+		random,
+	);
+	const mortal = inflictMortalWounds(
+		forCriticals,
+		devastating,
+		criticalTarget,
+		random,
+	);
 
 	return {
 		attacks,
 		hits: hits + lethalHits,
-		wounds: wounds + lethalHits + devastating,
-		unsaved: normal.unsaved + mortal.unsaved,
-		damage: normal.damage + mortal.damage,
-		wasted: normal.wasted + mortal.wasted,
+		wounds: wounds + lethalHits + critical + devastating,
+		unsaved: normal.unsaved + improved.unsaved + mortal.unsaved,
+		damage: normal.damage + improved.damage + mortal.damage,
+		wasted: normal.wasted + improved.wasted + mortal.wasted,
 	};
+}
+
+/** Rolls the dice of a rule that inflicts mortal wounds. Returns how many it inflicts. */
+function rollMortalWounds(
+	{ results, max }: ResolvedMortalWounds,
+	dice: number,
+	random: Random,
+): number {
+	let inflicted = 0;
+	for (let i = 0; i < dice; i++) {
+		const rolled = rollDie(6, random);
+		let wounds: Dice | undefined;
+		for (const result of results) {
+			if (rolled >= result.roll) wounds = result.wounds;
+		}
+		if (wounds) inflicted += rollDice(wounds, random);
+	}
+	return Math.min(inflicted, max);
 }
 
 function rollAttacks(weapon: ResolvedWeapon, random: Random): number {
@@ -164,7 +220,7 @@ function rollAttacksAgain(
  * @param reroll Whether the attacker uses one of its limited re-rolls, by what the attacks did so far.
  */
 function rollHits(
-	{ hit, sustainedHits, lethalHits: isLethal, maxHits }: ResolvedWeapon,
+	{ hit, sustainedHits, lethalHits: isLethal }: ResolvedWeapon,
 	attacks: number,
 	substitute: number,
 	random: Random,
@@ -193,19 +249,16 @@ function rollHits(
 			rolls++;
 		}
 	}
-	return {
-		hits: maxHits === undefined ? hits : Math.min(hits, maxHits),
-		lethalHits,
-	};
+	return { hits, lethalHits };
 }
 
 /**
- * Rolls to wound for every hit, like rollHits().
+ * Rolls to wound for every hit, like rollHits(). Critical wounds are counted apart if they're any different.
  * @param substitute The value of a die that replaces the first roll, or 0.
  * @param reroll Whether the attacker uses one of its limited re-rolls, by what the hits did so far.
  */
 function rollWounds(
-	{ devastatingWounds }: ResolvedWeapon,
+	{ devastatingWounds, critical: forCriticals }: ResolvedWeapon,
 	hits: number,
 	defence: ResolvedDefence | undefined,
 	substitute: number,
@@ -213,8 +266,9 @@ function rollWounds(
 	reroll?: (wounds: number, devastating: number) => boolean,
 ) {
 	let wounds = 0;
+	let critical = 0;
 	let devastating = 0;
-	if (!defence) return { wounds, devastating };
+	if (!defence) return { wounds, critical, devastating };
 
 	const { wound } = defence;
 	let failed = 0;
@@ -226,14 +280,19 @@ function rollWounds(
 		}
 		if (roll >= wound.minimum) {
 			if (devastatingWounds && roll >= wound.critical) devastating++;
+			else if (forCriticals && roll >= wound.critical) critical++;
 			else wounds++;
 		}
-		if (i === rolls - 1 && failed > 0 && reroll?.(wounds, devastating)) {
+		if (
+			i === rolls - 1 &&
+			failed > 0 &&
+			reroll?.(wounds + critical, devastating)
+		) {
 			failed--;
 			rolls++;
 		}
 	}
-	return { wounds, devastating };
+	return { wounds, critical, devastating };
 }
 
 /**

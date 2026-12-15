@@ -1,4 +1,5 @@
 import { type Dice, fixed, isDice, parseDice } from "./dice";
+import type { Condition } from "./effects";
 import type { AttackingWeapon } from "./types";
 
 /** Weapon abilities that change the result of an attack. */
@@ -77,21 +78,42 @@ export function parseKeyword(text: string): Keyword | null {
 
 /** Checks an ability that has no value, no matter whether the weapon always has it. */
 export function hasAbility(
-	{ profile, effects }: AttackingWeapon,
+	weapon: AttackingWeapon,
 	ability: KeywordName,
 ): boolean {
-	return (
-		profile.keywords.includes(ability) ||
-		effects.some(
-			(effect) => effect.type === "keyword" && effect.value === ability,
-		)
+	if (weapon.profile.keywords.includes(ability)) return true;
+	return weapon.effects.some(
+		({ when, ...effect }) =>
+			effect.type === "keyword" &&
+			effect.value === ability &&
+			// What makes a weapon psychic can't depend on whether it is.
+			(ability === "PSYCHIC"
+				? when?.psychic === undefined && fitsWeapon(weapon, when)
+				: fitsWeapon(weapon, when)),
 	);
 }
 
-/** Whether a weapon has one of the abilities in "MELTA/TORRENT" of its own, whatever their values. */
-export function isOfKind({ profile }: AttackingWeapon, kinds: string): boolean {
-	const own = profile.keywords.map((text) => parseKeyword(text)?.name);
-	return kinds.split("/").some((kind) => own.some((name) => name === kind));
+/** Checks the part of a condition that's about the weapon, whatever it attacks. */
+export function fitsWeapon(
+	weapon: AttackingWeapon,
+	{ attack, weapon: kinds, psychic }: Condition = {},
+): boolean {
+	return (
+		(!attack || attack === weapon.type) &&
+		(!kinds || isOfKind(weapon, kinds)) &&
+		(psychic === undefined || psychic === hasAbility(weapon, "PSYCHIC"))
+	);
+}
+
+/**
+ * Whether a weapon has one of the abilities in "MELTA/TORRENT" of its own, whatever their values, or none of those in
+ * "NON-ONE SHOT".
+ */
+function isOfKind({ profile }: AttackingWeapon, kinds: string): boolean {
+	const own: string[] = profile.keywords.flatMap(
+		(text) => parseKeyword(text)?.name ?? [],
+	);
+	return matchesKeywords(kinds, own);
 }
 
 /** Whether an ability changes the result of an attack. */

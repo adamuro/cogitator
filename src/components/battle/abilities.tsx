@@ -1,4 +1,4 @@
-import { describeEffects } from "@/battle/describe";
+import { describeAbility } from "@/battle/describe";
 import { listActive } from "@/battle/rules";
 import type { BattleAbility, BattleUnit } from "@/battle/types";
 import { getDatasheetAbilities, groupByPart, replaceItem } from "@/battle/unit";
@@ -56,7 +56,7 @@ export function Abilities({
 								>
 									{ability.name}
 									<span className="block text-muted-foreground">
-										{describeEffects(ability.effects)}
+										{describeAbility(ability)}
 									</span>
 								</Switch>
 							))}

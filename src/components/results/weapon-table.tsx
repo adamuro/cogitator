@@ -1,3 +1,4 @@
+import { describeMortalResults } from "@/battle/describe";
 import { formatNumber } from "@/battle/outcome";
 import { formatRoll } from "@/lib/parse";
 import { resolveWeapon } from "@/simulation/resolve";
@@ -64,7 +65,7 @@ export function WeaponTable({ weapons, fight, result }: WeaponTableProps) {
 									{!weapon.weapon.mortalWounds && `${weapon.weapon.count}× `}
 									{weapon.name}
 								</span>
-								<span className="ml-3 inline-block text-sm whitespace-nowrap text-muted-foreground">
+								<span className="ml-3 inline-block text-sm text-muted-foreground">
 									{describeRolls(weapon, fight)}
 								</span>
 							</th>
@@ -114,7 +115,7 @@ function describeRolls(
 	{ attack, target }: Fight,
 ): string {
 	if (weapon.mortalWounds) {
-		return `Mortal wound ${formatRoll(weapon.mortalWounds.roll)}`;
+		return describeMortalResults(weapon.mortalWounds.results);
 	}
 	const { hit, defences } = resolveWeapon(weapon, attack.situation, target);
 	const [defence] = defences;

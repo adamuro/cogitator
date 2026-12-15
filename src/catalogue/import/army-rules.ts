@@ -1,8 +1,8 @@
 import type { Effect } from "@/simulation/effects";
 import type { AttackType } from "@/simulation/types";
 import type { Ability, ArmyRule, Unit, UnitAbility } from "../types";
-import { readPhase } from "./abilities";
 import { readArmyRule } from "./detachments";
+import { readPhase } from "./phrases";
 import type { Row } from "./tables";
 import { toPlainText, toRuleName, toRulesText } from "./text";
 

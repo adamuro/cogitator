@@ -199,7 +199,18 @@ describe("saved fights", () => {
 		turn: "own",
 		attacks: ["ranged", "melee"],
 		detachment: "gladius",
-		versions: [{ cp: 1, abilities: [] }],
+		versions: [
+			{
+				cp: 1,
+				abilities: [
+					{
+						name: "Storm of Fire",
+						side: "attack",
+						effects: [{ type: "hitRoll", value: 1 }],
+					},
+				],
+			},
+		],
 	};
 	const stratagems = new Map([[fire.id, fire]]);
 	const enemy = createSquad({ id: "enemy", name: "Enemy" });

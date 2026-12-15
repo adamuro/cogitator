@@ -4,6 +4,7 @@ import {
 	readArmyRule,
 	readKeywordGrants,
 } from "../detachments";
+import { getWeaponNames, type WeaponNames } from "../named-weapons";
 
 const ARMIES = new Map([["NEC", "Necrons"]]);
 
@@ -15,6 +16,19 @@ function read(description: string) {
 	return readArmyRule("Rule", description).map(
 		({ name, ...ability }) => ability,
 	);
+}
+
+/** Reads an enhancement that can name these weapons. */
+function readEnhancement(description: string, weapons: WeaponNames) {
+	const [detachment] = importDetachments(
+		[{ id: "dynasty", faction_id: "NEC", name: "Awakened Dynasty" }],
+		ARMIES,
+		[],
+		[{ id: "1", detachment_id: "dynasty", name: "Veil", description }],
+		[],
+		weapons,
+	);
+	return detachment?.enhancements[0];
 }
 
 /** Reads the enhancements of a detachment from rows of the export. */
@@ -517,11 +531,83 @@ describe("rules of an army", () => {
 				keywords: ["NOBLE", "LYCHGUARD", "TRIARCH"],
 			},
 		]);
+	});
+
+	test("are an option for attacks against enemy units that something has happened to", () => {
 		expect(
 			read(
 				'Necrons Monster units from your army have the following ability: Distortion Fields (Aura): While an enemy unit is within 6" of this unit, it is unravelling. While an enemy unit is unravelling, each time an attack targets that unit, improve the Armour Penetration characteristic of that attack by 1.',
 			),
-		).toEqual([]);
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "ap", value: 1 }],
+				optional: true,
+			},
+		]);
+	});
+
+	test("are an option for units that something has happened to", () => {
+		expect(
+			read(
+				"Each time a Drukhari unit from your army disembarks from a Transport, until the end of the turn: Ranged weapons equipped by models in that disembarking unit have the [ignores cover] ability. Melee weapons equipped by models in that disembarking unit have the [lance] ability.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{
+						type: "keyword",
+						value: "IGNORES COVER",
+						when: { attack: "ranged" },
+					},
+					{ type: "keyword", value: "LANCE", when: { attack: "melee" } },
+				],
+				optional: true,
+				keywords: ["DRUKHARI"],
+			},
+		]);
+		expect(
+			read(
+				"At the start of the battle, your WARLORD 's unit is your army's Favoured Champions. Each time a model in your army's Favoured Champions unit makes an attack, you can re-roll the Wound roll.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "rerollWounds", value: "failed" }],
+				optional: true,
+				keywords: ["EMPEROR'S CHILDREN CHARACTER"],
+			},
+		]);
+	});
+
+	test("can be one of several for the whole army, as far as a fight knows them", () => {
+		expect(
+			read(
+				"At the start of the first battle round, select one of the following Hyper-adaptations to be active for TYRANIDS units from your army until the end of the battle: Swarming Instincts Each time a TYRANIDS model with this Hyper-adaptation makes an attack that targets an INFANTRY or SWARM unit, that attack has the [SUSTAINED HITS 1] ability. Hyper-aggression Each time a TYRANIDS model with this Hyper-adaptation makes an attack that targets a MONSTER or VEHICLE unit, that attack has the [LETHAL HITS] ability. Hive Predators Each time a TYRANIDS model with this Hyper-adaptation makes an attack that targets a CHARACTER unit, on a Critical Hit, that attack has the [PRECISION] ability.",
+			).map(({ effects, alternative }) => ({ effects, alternative })),
+		).toEqual([
+			{
+				effects: [
+					{
+						type: "keyword",
+						value: "SUSTAINED HITS 1",
+						when: { target: "INFANTRY/SWARM" },
+					},
+				],
+				alternative: true,
+			},
+			{
+				effects: [
+					{
+						type: "keyword",
+						value: "LETHAL HITS",
+						when: { target: "MONSTER/VEHICLE" },
+					},
+				],
+				alternative: true,
+			},
+		]);
 	});
 
 	test("give keywords to units", () => {
@@ -648,6 +734,34 @@ describe("enhancements", () => {
 								type: "keyword",
 								value: "IGNORES COVER",
 								when: { attack: "ranged" },
+							},
+						],
+					},
+				],
+			},
+		]);
+	});
+
+	test("can inflict mortal wounds", () => {
+		expect(
+			readEnhancements({
+				name: "Digital Weapons",
+				description:
+					"NECRONS model only. Each time the bearer is selected to fight, roll three D6: for each 4+, one enemy unit within Engagement Range of the bearer suffers 1 mortal wound. Mortal wounds inflicted by this Enhancement are allocated as if they had the [PRECISION] ability.",
+			}),
+		).toMatchObject([
+			{
+				models: true,
+				abilities: [
+					{
+						name: "Digital Weapons",
+						effects: [
+							{
+								type: "mortalWounds",
+								value: 4,
+								dice: 3,
+								keywords: ["PRECISION"],
+								when: { attack: "melee" },
 							},
 						],
 					},
@@ -839,12 +953,63 @@ describe("enhancements", () => {
 		]);
 	});
 
-	test("don't make the bearer's unit worse with what they do to enemy units", () => {
+	test("can be for the weapons that they name", () => {
+		expect(
+			readEnhancement(
+				"Big Mek with Shokk Attack Gun model only. The bearer's Shokk attack gun has the [BLAST] ability.",
+				getWeaponNames([{ name: "Shokk attack gun" }]),
+			)?.abilities,
+		).toEqual([
+			{
+				name: "Veil",
+				side: "attack",
+				effects: [{ type: "keyword", value: "BLAST" }],
+				single: true,
+				weapon: "Shokk attack gun",
+			},
+		]);
+	});
+
+	test("can be for a melee weapon that the player selects, as models only fight with one", () => {
+		const when = { attack: "melee" };
+
+		expect(
+			readEnhancement(
+				"NECRONS model only. At the start of the battle, select one melee weapon equipped by the bearer; add 1 to the Attacks characteristic of that weapon. In addition, each time the bearer is selected to fight, it can use this Enhancement. If it does, while resolving those attacks, add 1 to the Damage characteristic of that weapon and that weapon has the [devastating wounds] and [hazardous] abilities.",
+				new Map(),
+			)?.abilities,
+		).toMatchObject([
+			{ effects: [{ type: "attacks", value: 1, when }], single: true },
+			{
+				effects: [
+					{ type: "damage", value: 1, when },
+					{ type: "keyword", value: "DEVASTATING WOUNDS", when },
+					{ type: "keyword", value: "HAZARDOUS", when },
+				],
+				single: true,
+				optional: true,
+			},
+		]);
+	});
+
+	test("make enemy units worse at attacking the bearer's unit, rather than the bearer's unit itself", () => {
 		expect(
 			readEnhancements({
 				description:
 					"NECRONS model only. At the start of your opponent's Shooting phase, select one enemy VEHICLE unit within 12\" of and visible to the bearer. That unit must take a Leadership test: if that test is passed, until the end of the phase, each time a model in that unit makes an attack, subtract 1 from the Hit roll.",
 			}),
-		).toEqual([]);
+		).toMatchObject([
+			{
+				abilities: [
+					{
+						side: "defence",
+						effects: [
+							{ type: "hitRoll", value: -1, when: { attack: "ranged" } },
+						],
+						optional: true,
+					},
+				],
+			},
+		]);
 	});
 });

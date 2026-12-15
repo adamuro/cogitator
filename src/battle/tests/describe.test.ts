@@ -2,9 +2,12 @@ import { expect, it } from "@jest/globals";
 import type { Effect } from "@/simulation/effects";
 import {
 	describeAbilities,
+	describeAbility,
 	describeEffect,
 	describeEffects,
 } from "../describe";
+
+const CRITICAL = { criticalWound: true } as const;
 
 it.each<[string, Effect]>([
 	["+1 to hit", { type: "hitRoll", value: 1 }],
@@ -81,6 +84,22 @@ it.each<[string, Effect]>([
 		"Re-roll one save roll",
 		{ type: "limitedReroll", value: 1, rolls: ["save"] },
 	],
+	[
+		"Re-roll invulnerable save rolls of 1",
+		{ type: "rerollInvulnerableSaves", value: "ones" },
+	],
+	["AP-3 on critical wounds", { type: "newAp", value: 3, when: CRITICAL }],
+	[
+		"Precision on critical wounds in melee",
+		{
+			type: "keyword",
+			value: "PRECISION",
+			when: { ...CRITICAL, attack: "melee" },
+		},
+	],
+	["No Blast", { type: "lostKeyword", value: "BLAST" }],
+	["+1 to hazard rolls", { type: "hazardRoll", value: 1 }],
+	["Re-roll hazard rolls", { type: "rerollHazards" }],
 ])("describes %s", (description, effect) => {
 	expect(describeEffect(effect)).toBe(description);
 });
@@ -100,6 +119,77 @@ it("describes the dice for mortal wounds, and what they do to the unit itself", 
 	expect(describeDice({ when: { target: "MONSTER/VEHICLE" } })).toBe(
 		"6D6, a mortal wound for each 4+ against Monster/Vehicle",
 	);
+});
+
+it("describes what a single dice inflicts", () => {
+	const describeDice = (
+		effect: Partial<Extract<Effect, { type: "mortalWounds" }>>,
+	) => describeEffect({ type: "mortalWounds", value: 2, dice: 1, ...effect });
+	const more = [{ value: 6, wounds: "D3+3" }];
+
+	expect(describeDice({})).toBe("A mortal wound on 2+");
+	expect(describeDice({ value: 1, wounds: "2D3" })).toBe("2D3 mortal wounds");
+	expect(describeDice({ wounds: "D3", more })).toBe(
+		"D3 mortal wounds on 2+, D3+3 on 6+",
+	);
+	expect(describeDice({ wounds: "D6", backfire: 6, ownWounds: "3D3" })).toBe(
+		"D6 mortal wounds on 2+, and 3D3 to this unit",
+	);
+	expect(
+		describeDice({ when: { attack: "melee", situation: "charged" } }),
+	).toBe("A mortal wound on 2+ after charging");
+});
+
+it("describes what's only for one weapon, or for all but some", () => {
+	const when = { attack: "melee" } as const;
+	const stomp = (weapon: string, value: number) => ({
+		effects: [
+			{ type: "newAttacks" as const, value, when },
+			{ type: "ap" as const, value: 1, when },
+		],
+		weapon,
+	});
+
+	expect(describeAbility(stomp("Titanic feet", 12))).toBe(
+		"12 attacks, +1 AP with titanic feet",
+	);
+	expect(
+		describeAbilities([
+			stomp("Titanic feet", 12),
+			{ effects: [{ type: "hitRoll", value: 1 }] },
+		]),
+	).toBe("+1 to hit, 12 attacks, +1 AP with titanic feet");
+	expect(
+		describeAbility({
+			effects: [{ type: "skill", value: 1, when }],
+			weapon: "Titanic feet",
+		}),
+	).toBe("+1 WS with titanic feet");
+	expect(
+		describeEffect({
+			type: "keyword",
+			value: "HAZARDOUS",
+			when: { weapon: "NON-ONE SHOT" },
+		}),
+	).toBe("Hazardous except with One Shot weapons");
+	expect(
+		describeEffect({ type: "newSkill", value: 3, when: { attack: "ranged" } }),
+	).toBe("BS 3+");
+});
+
+it("describes what's only for several weapons, or for attached characters", () => {
+	expect(
+		describeAbility({
+			effects: [{ type: "newAp", value: 3, when: { attack: "melee" } }],
+			weapon: "Power fist/Thunder hammer/Chainfist",
+		}),
+	).toBe("AP-3 with power fist, thunder hammer and chainfist");
+	expect(
+		describeAbility({
+			effects: [{ type: "feelNoPain", value: 5 }],
+			characters: true,
+		}),
+	).toBe("Feel No Pain 5+ for attached characters");
 });
 
 it("describes the effects of an ability together", () => {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "@jest/globals";
-import { matchesKeywords, parseKeyword } from "../keywords";
+import type { Effect } from "../effects";
+import {
+	fitsWeapon,
+	hasAbility,
+	matchesKeywords,
+	parseKeyword,
+} from "../keywords";
+import { createWeapon } from "./fixtures";
 
 describe("parseKeyword", () => {
 	it("reads abilities with a value", () => {
@@ -32,6 +39,43 @@ describe("parseKeyword", () => {
 	it("returns null for unknown abilities", () => {
 		expect(parseKeyword("PLASMA WARHEAD")).toBeNull();
 		expect(parseKeyword("PSYCHIC ASSASSIN")).toBeNull();
+	});
+});
+
+describe("hasAbility", () => {
+	const hazardous: Effect = { type: "keyword", value: "HAZARDOUS" };
+
+	it("counts what a weapon always has, and what its attacks get", () => {
+		const has = (weapon: Parameters<typeof createWeapon>[0]) =>
+			hasAbility(createWeapon(weapon), "HAZARDOUS");
+
+		expect(has({ keywords: ["HAZARDOUS"] })).toBe(true);
+		expect(has({ effects: [hazardous] })).toBe(true);
+		expect(
+			has({ effects: [{ ...hazardous, when: { attack: "melee" } }] }),
+		).toBe(false);
+		expect(has({})).toBe(false);
+	});
+});
+
+describe("fitsWeapon", () => {
+	it("checks the type of attack, the weapon's abilities and whether it's psychic", () => {
+		const weapon = createWeapon({ keywords: ["PSYCHIC", "MELTA 2"] });
+
+		expect(fitsWeapon(weapon)).toBe(true);
+		expect(
+			fitsWeapon(weapon, { attack: "ranged", weapon: "MELTA", psychic: true }),
+		).toBe(true);
+		expect(fitsWeapon(weapon, { attack: "melee" })).toBe(false);
+		expect(fitsWeapon(weapon, { weapon: "NON-MELTA" })).toBe(false);
+		expect(fitsWeapon(weapon, { psychic: false })).toBe(false);
+	});
+
+	it("knows that a rule can make a weapon psychic", () => {
+		const psychic: Effect = { type: "keyword", value: "PSYCHIC" };
+		const weapon = createWeapon({ effects: [psychic] });
+
+		expect(fitsWeapon(weapon, { psychic: true })).toBe(true);
 	});
 });
 

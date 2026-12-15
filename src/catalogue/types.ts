@@ -90,11 +90,16 @@ export interface Ability {
 	effects: Effect[];
 	/** Only affects the model that has it, and not the rest of an attached unit. */
 	single?: boolean;
+	/** Only affects the characters who are attached to its unit, whom its own models protect. */
+	characters?: boolean;
 	/** Only applies while this unit is attached to another one. */
 	leading?: boolean;
 	/** Depends on something that only the player knows, so it starts switched off. */
 	optional?: boolean;
-	/** The name of the only weapon that it affects. */
+	/**
+	 * The name of the only weapon that it affects, or of several, as in "Fidelis/Lance of Illumination". It can be about
+	 * one of its profiles, as in "Reaper chain-cleaver - strike".
+	 */
 	weapon?: string;
 }
 
@@ -242,30 +247,39 @@ export interface Enhancement extends UnitKeywords {
 export interface Stratagem {
 	id: string;
 	name: string;
-	/** Whose turn it's used in, by the player who uses it. */
+	/** Whose turn it changes attacks in, by the player who uses it: the one that it's used in, or both if it lasts. */
 	turn: "own" | "opponent" | "either";
 	/**
-	 * The attacks that it can be used for, by the phase that it's used in. Units fight after they charge, so mortal wounds
-	 * in the Charge phase go with melee attacks.
+	 * The attacks that it can be used for, by the phase that it's used in, or those that come later if it lasts until
+	 * then. Units fight after they charge, so mortal wounds in the Charge phase go with melee attacks.
 	 */
 	attacks: AttackType[];
 	/** Whether it's used after the unit has charged. */
 	charged?: boolean;
 	/** The id of the detachment that it belongs to. Every army can use core stratagems, which have none. */
 	detachment?: string;
-	/** The keywords of the units that a core stratagem is for, which need one of them. Missing if it's for every unit. */
+	/**
+	 * The keywords of the units that it changes a fight for, which need one of them. Missing if that's every unit that a
+	 * core stratagem or its detachment lets it target.
+	 */
 	keywords?: string[];
+	/** Units with one of these aren't among them. */
+	excluded?: string[];
 	/** Whether it's for one CHARACTER model of the unit, which the player selects. */
 	forCharacter?: boolean;
 	/** The ways that it can be used, such as one effect or another, or a stronger one for some units. */
 	versions: StratagemVersion[];
 }
 
-export interface StratagemVersion {
+/** A way to use a stratagem, for the units with its keywords if it does something else for others. */
+export interface StratagemVersion extends UnitKeywords {
 	/** What it costs in command points. */
 	cp: number;
-	/** What it does to the attacks of the unit, and to those that target it. */
-	abilities: Ability[];
+	/**
+	 * What it does to the attacks of the unit, and to those that target it, or only to those of the models with the
+	 * keywords of an ability.
+	 */
+	abilities: UnitAbility[];
 }
 
 export interface Catalogue {

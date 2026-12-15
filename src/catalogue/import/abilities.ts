@@ -1,16 +1,27 @@
 import type { Condition, Effect } from "@/simulation/effects";
-import type { AttackType, WeaponProfile } from "@/simulation/types";
+import type { AttackType } from "@/simulation/types";
 import type { Ability, ModelProfile, Weapon } from "../types";
+import { NAMES, splitKeywords } from "./keywords";
+import { readMortalWoundsAbility } from "./mortal-wounds";
+import {
+	addAttack,
+	markWeapons,
+	takeWeapons,
+	type WeaponNames,
+} from "./named-weapons";
 import {
 	type Characteristics,
 	CONDITIONS,
 	EFFECTS,
 	getReplacements,
+	readOnlyPhase,
+	readPhase,
 	readPhrases,
 	SUBJECTS,
 } from "./phrases";
+import { rewordForOwnUnit } from "./rewording";
 import type { Row } from "./tables";
-import { capitalise, normaliseName, toPlainText } from "./text";
+import { normaliseName, toPlainText } from "./text";
 
 /** What a sentence says about the attacks it affects. Later sentences often refer back to it. */
 interface Sentence {
@@ -23,17 +34,21 @@ interface Sentence {
 	choice: number;
 	isOptionalList: boolean;
 	weapon?: string;
+	kind?: string[];
 }
 
 const LEADING =
 	/while (?:this (?:model|unit)|the bearer) is leading an? (?:[a-z' -]+ )?unit/;
 /** "That unit" is only this unit's own unit in rules about leading. */
 const LED_UNIT = /that unit|models in that unit|a model in that unit/g;
-const WEAPON =
-	/ with (?:its|their|an?) (?!(?:ranged |melee |psychic )?weapons?\b|(?:ranged |melee )?attack)([a-z' -]+?)(?= that targets?| against|,)/;
-/** "Attacks made with this model's kustom krumpa weapon" are this model's attacks with that weapon. */
-const OWN_WEAPON =
-	/attacks made with (this model|the bearer|this unit)'s ([a-z' -]+?) weapons? (?=can|have|has)/;
+/**
+ * "If your unit has the KHORNE keyword" or "if it is an EVERSOR ASSASSIN unit", unlike "and/or if your unit has …",
+ * which isn't all that can make what comes next true.
+ */
+const KIND = new RegExp(
+	`(?<!\\band/or )\\b[Ii]f (?:(?:your|this|that) unit|it) (?:is (?:an? )?|(?:also )?has the |includes |contains )${NAMES}(?: keyword| unit\\b|(?=[,.]))`,
+	"u",
+);
 
 /**
  * Places where a new sentence starts, even when the full stop is missing. "Add 1 to the Hit roll if this unit is below
@@ -43,14 +58,19 @@ const OWN_WEAPON =
 const SENTENCE_START = new RegExp(
 	[
 		"(?<=[.;]) ",
-		" and, (?=if )",
-		", and (?=(?:add|subtract|improve|worsen) [^,.;]* if )",
+		" and, (?=if |until )",
+		", and (?=(?:add|subtract|improve|worsen) [^,.;]*(?: if |«))",
+		// "Ranged weapons … have the [IGNORES COVER] ability, and change the Attacks characteristic of Torrent weapons …"
+		", and (?=change the )",
 		"(?<=\\]) (?=This unit's |If |\\d-\\d: )",
 		// "The bearer's melee weapons have the [PRECISION] ability, and while the bearer is within your army's Hallowed
 		// Ground" or ", and all other ranged weapons"
-		", and (?=(?:while|all other) )",
+		", and (?=(?:while|all other|weapons «[^»]*») )",
+		// "Ranged weapons … have the [IGNORES COVER] ability and each time a model in this unit makes an attack, on a
+		// Critical Wound, …", unless both depend on what comes first, as in "While this unit is within 12" …"
+		"(?<!\\b(?:[Ww]hile|[Ii]f) [^.;]*),? and (?=each time [^.;]*(?: that targets an? |, (?:if|on a Critical Wound)\\b))",
 		// "Add 2 to the Strength characteristic, or add 3 to it and improve the Armour Penetration characteristic instead"
-		",? or (?=[^.;]* instead\\b(?! (?:if|of)\\b))",
+		",? or (?!more\\b|[A-Z]{2})(?=[^.;]* instead\\b(?! (?:if|of)\\b))",
 		// "Add 1 to the bearer's Wounds characteristic and add 1 to the Toughness characteristic of models in the
 		// bearer's unit", which are about different models
 		'(?<=(?:^|\\. )Add \\d+"? to the [^.,;]*characteristics?(?: of [^.,;]*)?),? and (?=add \\d+"? to the )',
@@ -66,7 +86,7 @@ export const ONE_OF =
 	/\b(?:select|use|apply) one of the (?:following|[^.:;]*\bbelow)\b|\broll one D6: (?=On a )/i;
 /** A choice between abilities of weapons in a single sentence, such as "either the [LETHAL HITS] or [LANCE] ability". */
 const EITHER =
-	/\bselect (?:either|one|from)\b[^.]*\[[^\]]+\](?:,| or) (?:the )?\[|\bthat ability: \[/i;
+	/\b(?:select (?:either|one|from)|have either)\b[^.]*\[[^\]]+\](?:,| or) (?:the )?\[|\bthat ability: \[/i;
 /** What a unit does while a doctrine or imperative is active for it, which its army's rule allows one of at a time. */
 export const IF_ACTIVE =
 	/\b[Ii]f the [A-Za-z]+ (?:doctrine|[Ii]mperative) is active for (?:your|that|this) unit, /;
@@ -76,6 +96,26 @@ const USE = /\b(?:it|you|the bearer) can use this (?:ability|enhancement)\b/i;
 const INSTEAD = /\binstead\b(?! of)/i;
 /** A characteristic or ability of the enemy unit, which isn't one of this unit. */
 const ENEMY = /\bthe target unit has\b/;
+/**
+ * The models that a transport carries, for each of which it has a bonus, aren't part of a fight, and nothing depends on
+ * whether a hit was a critical.
+ */
+const UNKNOWN =
+	/\bfor each [^,.]*\bembarked within\b|\bon a critical hit, that attack has\b/;
+/**
+ * What a unit does for a character who's attached to it, as in "While a CHARACTER model is leading this unit, that model
+ * has …" or "While this model is attached to a unit, other CHARACTER models in this unit have …".
+ */
+const FOR_CHARACTERS =
+	/^While (?:an? [a-z ]+ model is leading this unit, that (?:character(?: model)?|model) has|this model is attached to a unit, other character models in this unit have) /i;
+/** Other units, which a rule is about unless it only needs them to be near. */
+const FRIENDLY = /(?<!\bwithin \d+" of (?:an? |one or more )?)\bfriendly\b/;
+/**
+ * The colon after the heading of a list of sentences, as in "While this unit is empowered: Each time …", unlike the one
+ * in "This unit has: +1 T. 4+ Sv."
+ */
+const HEADING =
+	/: (?:this|that|the|each|models?|melee|ranged|attacks|add|subtract|improve|worsen)\b/;
 /** Asides that replace or limit the main effect. */
 const ASIDE = /\((?:if|to a maximum) [^)]*\)/g;
 /** "The bearer's Wounds characteristic" is read as "the Wounds characteristic of the bearer". */
@@ -83,32 +123,19 @@ const OWN_CHARACTERISTIC =
 	/\b(the bearer|this model|this unit)'s ([a-z]+) characteristic\b/g;
 /** Words that don't change what a rule does once the known phrases are removed. */
 const FILLER =
-	/\b(?:and|have|has|also|all(?: other)?|can|you|the|(?:of |for )?(?:that attack|those attacks|those weapons)|each time|that targets? an enemy unit|is|as well|in addition|an? move characteristic of \d+"|abilit(?:y|ies)|lone operative|infiltrators|scouts \d+"|deep strike)|[^a-z0-9"]+/g;
-
-/** An aura that reaches the unit of the model that has it, as long as the unit has the keywords. */
-const AURA =
-	/while an? friendly ([a-z' -]+?) unit is within \d+" of (?:the bearer|this model|this unit)(?:'s unit)?,? ([^.]*)/gi;
-/** A friendly unit that the ability can select, which can be the unit itself if it has the keywords. */
-const SELECTED =
-	/(?:at the start of [^,.]+, )?select one friendly ([a-z' -]+?) unit within \d+" of (?:the bearer|this model|this unit)(?:'s unit)?\. ?(.*)/i;
-/** "Ignore modifiers to your unit's: BS. Hit rolls and wound rolls." is a list, rather than two sentences. */
-const IGNORED_LIST =
-	/\b(ignore modifiers to)(?: (?:your|this) unit's| the following)?( until [^.:]*)?: ((?:(?:[BW]S|(?:hit|wound) rolls)(?:(?:\/| and )(?:[BW]S|(?:hit|wound) rolls))*(?:\. ?|$))+)/gi;
-/** An enemy unit that can't have cover, which is as if the attacks of this unit ignored it. */
-const NO_COVER =
-	/(?:that|the selected) (?:enemy )?unit cannot have the benefit of cover/gi;
-/** Rules that take cover away once the unit has shot only help the attacks that come after. */
-const AFTER_SHOOTING = /\b(?:has|have) shot\b|\bhit by\b|after resolving/i;
+	/\b(?:and|have|has|also|all(?: other)?|can|you|the|(?:of |for )?(?:that attack|those attacks|those weapons)|each time|that targets? an enemy (?:unit|model)|is|as well|in addition|an? move characteristic of \d+"|abilit(?:y|ies)|lone operative|infiltrators|scouts \d+"|deep strike)|[^a-z0-9"]+/g;
 
 const DEFENSIVE_EFFECTS: Effect["type"][] = [
 	"cover",
 	"toughness",
 	"save",
+	"newSave",
 	"wounds",
 	"invulnerable",
 	"feelNoPain",
 	"mortalFeelNoPain",
 	"substituteSave",
+	"rerollInvulnerableSaves",
 	"zeroUnsavedDamage",
 	"zeroFirstUnsavedDamage",
 ];
@@ -139,19 +166,30 @@ export interface CarriedWargear {
 }
 
 /**
- * Reads the abilities of a datasheet that change its attacks or defence. In units of several models, wargear
- * that only changes the model that has it is kept apart, because it depends on how many of them have it.
+ * Reads the abilities of a datasheet that change its attacks or defence, and apart from them those that inflict mortal
+ * wounds. In units of several models, wargear that only changes the model that has it is kept apart too, because it
+ * depends on how many of them have it.
+ * @param weaponNames The names of every weapon, which the abilities of a leader can be about too.
  */
 export function importAbilities(
 	rows: Row[],
 	names: Map<string, string>,
 	datasheet: Datasheet,
-): { abilities: Ability[]; carried: CarriedWargear[] } {
+	weaponNames: WeaponNames,
+): {
+	abilities: Ability[];
+	mortalWounds: Ability[];
+	carried: CarriedWargear[];
+} {
 	const { loadout, weapons, models } = datasheet;
 	const own = getCharacteristics(datasheet);
 	const size = models.reduce((sum, { maxCount }) => sum + maxCount, 0);
 	const abilities: Ability[] = [];
+	const mortalWounds: Ability[] = [];
 	const carried: CarriedWargear[] = [];
+	const findWeapon = (name = "") =>
+		weapons.find((other) => normaliseName(other.name) === normaliseName(name))
+			?.name;
 
 	for (const row of rows) {
 		const name = toPlainText(names.get(row.ability_id ?? "") ?? row.name ?? "");
@@ -159,56 +197,58 @@ export function importAbilities(
 			abilities.push(...readCoreAbility(name));
 			continue;
 		}
-		if (!["Datasheet", "Wargear", "Primarch"].includes(row.type ?? "")) {
+		if (
+			!["Datasheet", "Wargear", "Primarch", "Psychic"].includes(row.type ?? "")
+		) {
 			continue;
 		}
 
 		const description = toPlainText(row.description ?? "");
 		// Some abilities can't be used all the time, aren't part of the default wargear or only belong to
-		// one of several models.
+		// one of several models. Those of a Primarch are a list that the player selects from.
 		const optional =
+			["Primarch", "Psychic"].includes(row.type ?? "") ||
 			/once per/i.test(name) ||
 			/\b(?:once|twice) per battle\b/i.test(description) ||
 			(row.type === "Wargear" &&
 				!loadout.toLowerCase().includes(name.toLowerCase())) ||
 			(size > 1 && /the bearer(?!'s unit)/i.test(description));
 
+		const inflicted = readMortalWoundsAbility(name, description);
+		if (inflicted) {
+			const { weapon, optional: isChoice, ...ability } = inflicted;
+			const onlyWeapon = findWeapon(weapon);
+			// Units without weapons, such as Spore Mines, have no other way to attack.
+			const isOptional =
+				weapons.length > 0 && (isChoice || optional || (weapon && !onlyWeapon));
+			mortalWounds.push({
+				...ability,
+				...(isOptional && { optional: true }),
+				...(onlyWeapon && { weapon: onlyWeapon }),
+			});
+		}
+
 		const read = readAbility(
-			name.replace(/ \(.*\)$/, ""),
-			description,
+			name.replace(/ ?\(.*\)$/, ""),
+			markWeapons(description, weaponNames, weapons),
 			own,
-		).map(({ weapon, ...ability }) => {
-			const onlyWeapon = weapons.find(
-				(other) => normaliseName(other.name) === normaliseName(weapon ?? ""),
-			)?.name;
-			return {
-				ability: { ...ability, ...(onlyWeapon && { weapon: onlyWeapon }) },
-				// The rule is about a weapon that the datasheet doesn't have.
-				isUnclear: Boolean(weapon && !onlyWeapon),
-			};
-		});
+		).map((ability) => addAttack(ability, weaponNames, weapons));
 		if (
 			row.type === "Wargear" &&
 			size > 1 &&
-			read.some(({ ability }) => ability.single)
+			read.some(({ single }) => single)
 		) {
-			// How many models have it decides what it does, rather than a switch. What's unclear is left out,
-			// so that it doesn't change the bearer's other weapons.
-			carried.push({
-				name: name.replace(/ \(.*\)$/, ""),
-				abilities: read.flatMap(({ ability, isUnclear }) =>
-					isUnclear ? [] : ability,
-				),
-			});
+			// How many models have it decides what it does, rather than a switch.
+			carried.push({ name: name.replace(/ \(.*\)$/, ""), abilities: read });
 		} else {
 			abilities.push(
-				...read.map(({ ability, isUnclear }) =>
-					optional || isUnclear ? { ...ability, optional: true } : ability,
+				...read.map((ability) =>
+					optional ? { ...ability, optional: true } : ability,
 				),
 			);
 		}
 	}
-	return { abilities, carried };
+	return { abilities, mortalWounds, carried };
 }
 
 /** The characteristics that a datasheet's rules can replace, as far as its models or weapons agree on them. */
@@ -217,26 +257,13 @@ function getCharacteristics({
 	weapons,
 	keywords,
 }: Datasheet): Characteristics {
-	const ofWeapons = (
-		type: AttackType,
-		read: (profile: WeaponProfile) => number | undefined,
-	) =>
-		getMostCommon(
-			weapons
-				.filter((weapon) => weapon.type === type)
-				.flatMap(({ profiles }) => profiles.map(read)),
-		);
+	const profiles = weapons.flatMap(({ profiles }) => profiles);
 	return {
 		wounds: getMostCommon(models.map(({ wounds }) => wounds)),
-		save: getMostCommon(models.map(({ save }) => save)),
-		skill: {
-			ranged: ofWeapons("ranged", ({ skill }) => skill),
-			melee: ofWeapons("melee", ({ skill }) => skill),
-		},
-		ap: {
-			ranged: ofWeapons("ranged", ({ ap }) => ap),
-			melee: ofWeapons("melee", ({ ap }) => ap),
-		},
+		attacks: getMostCommon(
+			profiles.map(({ attacks }) => Number(attacks) || undefined),
+		),
+		strength: getMostCommon(profiles.map(({ strength }) => strength)),
 		keywords,
 	};
 }
@@ -277,6 +304,8 @@ export interface Choice {
 	ability: Ability;
 	/** Whether only one of the abilities that have this can be used at a time, as in "X. Or: Y". */
 	alternative?: boolean;
+	/** The keywords that the unit needs one of for it, if the sentence says so. */
+	kind?: string[];
 }
 
 /**
@@ -288,20 +317,29 @@ export function readAbility(
 	description: string,
 	own?: Characteristics,
 ): Ability[] {
-	return readChoices(name, description, own).map(({ ability }) => ability);
+	const characters = FOR_CHARACTERS.test(description);
+	const text = description.replace(FOR_CHARACTERS, "This unit has ");
+	return readChoices(name, text, own).map(({ ability }) =>
+		characters ? { ...ability, characters } : ability,
+	);
 }
 
-/** Reads an ability like readAbility, in the order in which its sentences mention the effects. */
+/**
+ * Reads an ability like readAbility, in the order in which its sentences mention the effects.
+ * @param isKeyword Tells the keywords of units from other words, so that the choices know which units they're for. The
+ * player judges that without it.
+ */
 export function readChoices(
 	name: string,
 	description: string,
 	own?: Characteristics,
+	isKeyword: (name: string) => boolean = () => false,
 ): Choice[] {
 	const abilities = new Map<string, Choice>();
 	// New characteristics of other units can't be read as a difference to those of this datasheet.
-	const isAboutOthers = [LEADING, AURA, SELECTED].some((pattern) =>
-		new RegExp(pattern.source, "i").test(description),
-	);
+	const isAboutOthers =
+		/\bfriendly\b/i.test(description) ||
+		new RegExp(LEADING.source, "i").test(description);
 	const phrases =
 		own && !isAboutOthers ? [...getReplacements(own), ...EFFECTS] : EFFECTS;
 	let previous: Sentence | undefined;
@@ -312,15 +350,21 @@ export function readChoices(
 	/** The sentence that lets the player use the ability, if there's one, and the attacks of the phase it's used in. */
 	let use: { number: number; attack?: AttackType } | undefined;
 
-	const text = rewriteForOwnUnit(description, own?.keywords);
+	const text = rewordForOwnUnit(description, own?.keywords);
+	const phase = readOnlyPhase(text);
+	/** Whether the rule has said that it only lasts for its phase, whose attacks it's about from then on. */
+	let isForPhase = false;
 	for (const [index, part] of text.split(SENTENCE_START).entries()) {
+		const { kind, rest } = findKind(part, isKeyword);
+		const marked = takeWeapons(rest);
 		const read = readSentence(
-			part.toLowerCase(),
+			marked.text.toLowerCase(),
 			index + 1,
 			phrases,
 			previous,
 			isAlternatives,
 		);
+		isForPhase ||= /until the end of the phase/i.test(part);
 		isOneOf ||= ONE_OF.test(part);
 		isAlternatives ||= isOneOf || ALTERNATIVES.test(part);
 		if (!use && USE.test(part)) {
@@ -328,8 +372,12 @@ export function readChoices(
 		}
 		if (!read) continue;
 
-		const sentence =
-			use && !read.choice ? { ...read, choice: use.number } : read;
+		const sentence: Sentence = {
+			...read,
+			choice: read.choice || (use?.number ?? 0),
+			weapon: marked.weapon ?? read.weapon,
+			kind: kind ?? read.kind,
+		};
 		previous = sentence;
 		const { single, leading, choice, weapon } = sentence;
 		const isReplacement = INSTEAD.test(part.replace(ASIDE, ""));
@@ -342,17 +390,17 @@ export function readChoices(
 			if (own && isReplacement && ADDITIVE_EFFECTS.includes(value.type)) {
 				continue;
 			}
+			const attack = use?.attack ?? phase;
 			const effect = addCondition(
 				value,
-				use?.attack && /until the end of the phase/i.test(part)
-					? { attack: use.attack, ...when }
-					: when,
+				attack && isForPhase ? { attack, ...when } : when,
 			);
 			const side = isDefensive(effect) ? "defence" : sentence.side;
-			const key = [side, single, leading, choice, weapon];
+			const key = [side, single, leading, choice, weapon, sentence.kind];
 			if (isEither) key.push(JSON.stringify(effect));
-			const found = abilities.get(key.join()) ?? {
+			const found: Choice = abilities.get(key.join()) ?? {
 				choice,
+				...(sentence.kind && { kind: sentence.kind }),
 				ability: {
 					name,
 					side,
@@ -363,7 +411,10 @@ export function readChoices(
 					...(weapon && { weapon }),
 				},
 			};
-			found.ability.effects.push(effect);
+			const isNew = found.ability.effects.every(
+				(other) => JSON.stringify(other) !== JSON.stringify(effect),
+			);
+			if (isNew) found.ability.effects.push(effect);
 			abilities.set(key.join(), found);
 			current.push(found);
 		}
@@ -376,63 +427,22 @@ export function readChoices(
 	return [...abilities.values()];
 }
 
+/** Finds the keywords that a sentence needs the unit to have, if they're all known, and returns what else it says. */
+function findKind(
+	sentence: string,
+	isKeyword: (name: string) => boolean,
+): { kind?: string[]; rest: string } {
+	const kind = splitKeywords(KIND.exec(sentence)?.groups?.names ?? "");
+	if (kind.length === 0 || !kind.every(isKeyword)) return { rest: sentence };
+	// What such units have instead of the others is all that they have.
+	return { kind, rest: sentence.replace(KIND, "").replace(INSTEAD, "") };
+}
+
 /** Whether an effect is always one for the unit that's attacked. */
 function isDefensive(effect: Effect): boolean {
 	return (
 		DEFENSIVE_EFFECTS.includes(effect.type) ||
 		(effect.type === "limitedReroll" && effect.rolls.includes("save"))
-	);
-}
-
-/** The attacks of the phase that a rule is used in, unless it's used in both or neither. */
-export function readPhase(sentence: string): AttackType | undefined {
-	const isRanged = /\bshooting phase\b|\bselected to shoot\b/i.test(sentence);
-	const isMelee = /\bfight phase\b|\bselected to fight\b|\bor fight\b/i.test(
-		sentence,
-	);
-	if (isRanged === isMelee) return undefined;
-	return isRanged ? "ranged" : "melee";
-}
-
-/**
- * Rewrites what rules say about other units in ways that include this one, so that they read like rules about this
- * unit: an aura that reaches it, a friendly unit that it can select, and an enemy unit that can't have cover against
- * its attacks. Auras and selections only count if the unit has the keywords that they ask for.
- */
-function rewriteForOwnUnit(description: string, keywords?: string[]): string {
-	const hasKeywords = (names: string) =>
-		keywords !== undefined &&
-		names
-			.toUpperCase()
-			.split(/\s+/)
-			.every((word) =>
-				keywords.some((keyword) => keyword.split(/\s+/).includes(word)),
-			);
-	const toThisUnit = (text: string) =>
-		text.replace(/\bthat unit\b/gi, "this unit");
-
-	const text = AFTER_SHOOTING.test(description)
-		? description
-		: description.replace(
-				NO_COVER,
-				"this unit's ranged attacks have the [IGNORES COVER] ability",
-			);
-	return (
-		text
-			.replace(
-				IGNORED_LIST,
-				(_, ignore: string, until = "", list = "") =>
-					`${ignore} ${list.trim().replace(/\.$/, "").replace(/\. /g, ", ")}${until}. `,
-			)
-			.replace(AURA, (aura, names: string, rest: string) =>
-				hasKeywords(names) ? toThisUnit(capitalise(rest)) : aura,
-			)
-			// The player might select another unit, so the words that are left make it optional.
-			.replace(SELECTED, (selection, names: string, rest: string) =>
-				hasKeywords(names)
-					? `If this unit is selected, ${toThisUnit(rest)}`
-					: selection,
-			)
 	);
 }
 
@@ -456,25 +466,21 @@ function readSentence(
 		.replace(ASIDE, "")
 		.replace(OWN_CHARACTERISTIC, "the $2 characteristic of $1");
 
-	const ownWeapon = text.match(OWN_WEAPON);
-	const weapon = ownWeapon?.[2] ?? text.match(WEAPON)?.[1];
-	const effects = readPhrases(
-		text.replace(OWN_WEAPON, "$1's attacks ").replace(WEAPON, ""),
-		phrases,
-	);
+	const effects = readPhrases(text, phrases);
 	// The heading of a table says whose attacks its results are about.
 	if (effects.found.length === 0 && !/\bd6 result$/.test(text)) return null;
-	if (ENEMY.test(text)) return null;
+	if (ENEMY.test(text) || UNKNOWN.test(text)) return null;
 
 	const conditions = readPhrases(effects.rest, CONDITIONS);
 	const subjects = readPhrases(conditions.rest, SUBJECTS);
 	const subject = subjects.found[0];
 	// Rules about friendly units don't affect the unit that has the ability.
-	if (!subject && (!previous || /friendly/.test(text))) return null;
+	if (!subject && (!previous || FRIENDLY.test(text))) return null;
 
 	const context = subject ? undefined : previous;
 	// "All other ranged weapons" are those of the unit that the first half of the sentence says is led.
-	const isSameUnit = context ?? (/^all other /.test(text) ? previous : null);
+	const isRest = /^(?:all other |weapons )/.test(text);
+	const isSameUnit = context ?? (isRest ? previous : null);
 	const attack = subject?.attack?.trim() as Condition["attack"];
 	const when: Condition = Object.assign(
 		{ ...context?.when },
@@ -498,9 +504,9 @@ function readSentence(
 					? (previous?.choice ?? 0)
 					: 0,
 		// The heading of a list, such as "While this unit is empowered:", applies to the whole list.
-		isOptionalList:
-			isOptionalList || (isUnclear && subjects.rest.includes(":")),
-		weapon: weapon ?? context?.weapon,
+		isOptionalList: isOptionalList || (isUnclear && HEADING.test(text)),
+		weapon: context?.weapon,
+		kind: context?.kind,
 	};
 }
 

@@ -22,6 +22,7 @@ import { findSavedFight, type SavedFight } from "@/battle/saved";
 import { FIRST_SECTIONS, type Sections } from "@/battle/sections";
 import { describeFight, openFight, rebuildFight } from "@/battle/share";
 import {
+	addRules,
 	getAttackingWeapons,
 	getAttackType,
 	NO_SITUATION,
@@ -55,7 +56,7 @@ import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
 import { BATTLE_KEY, OLD_ASIDE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import type { AttackType } from "@/simulation/types";
+import type { AttackingWeapon } from "@/simulation/types";
 import { Attacker } from "./attacker";
 import { Defender } from "./defender";
 import { Fold } from "./fold";
@@ -205,7 +206,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	};
 	const isOpening = sharing === "opening";
 	const { analysis, isFailed } = useAnalysis(battle);
-	const colors = useColors(attacker, battle.stratagems.attacker, attackType);
+	const colors = useColors(battle);
 	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, getFirstFolded);
 	const folded = storedFolded ?? NOT_FOLDED;
 	const isAllFolded = folded.attacker && folded.defender;
@@ -616,27 +617,32 @@ function getFightName({ attacker, defender }: Battle): string {
 		.join(" vs ");
 }
 
-/** Gives each attacking weapon a colour that it keeps for as long as it's used, and a stratagem like Explosives too. */
-function useColors(
-	attacker: BattleUnit | null,
-	stratagem: BattleStratagem | null,
-	type: AttackType,
-): ColorSlots {
+/** Gives each attacking weapon a colour that it keeps for as long as it's used, and rules like Explosives too. */
+function useColors({
+	attacker,
+	attackType,
+	stratagems,
+	detachments,
+}: Battle): ColorSlots {
 	const [slots, setSlots] = useState<ColorSlots>([]);
 
-	const getIds = (unit: BattleUnit) =>
-		getAttackingWeapons(unit, type).map(({ id }) => id);
-	// The weapons come first, so that they have the same colours without the stratagem.
+	const unit =
+		attacker &&
+		addStratagem(
+			addRules(attacker, detachments.attacker),
+			stratagems.attacker,
+			"attacker",
+			attackType,
+		);
+	const weapons = unit ? getAttackingWeapons(unit, attackType) : [];
+	const isWeapon = ({ mortalWounds }: AttackingWeapon) => !mortalWounds;
+	// The weapons come first, so that they have the same colours without the rules that inflict mortal wounds.
 	const assigned = assignColors(
 		slots,
-		attacker
-			? [
-					...new Set([
-						...getIds(attacker),
-						...getIds(addStratagem(attacker, stratagem, "attacker", type)),
-					]),
-				]
-			: [],
+		[
+			...weapons.filter(isWeapon),
+			...weapons.filter((weapon) => !isWeapon(weapon)),
+		].map(({ id }) => id),
 	);
 	if (assigned.some((id, index) => id !== slots[index])) setSlots(assigned);
 

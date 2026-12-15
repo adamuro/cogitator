@@ -69,8 +69,9 @@ const WEAPON_KINDS = `(${WEAPON_KIND}(?: ?/ ?${WEAPON_KIND})*)`;
 /** Weapons of both types, which aren't limited to one. */
 const BOTH_WEAPONS = "(?:ranged and melee|melee and ranged) ";
 
-const OWN_UNIT =
-	"(?:this unit|this model|the bearer(?:'s unit)?|its unit|models in (?:this|the bearer's) unit|a model in (?:this|the bearer's) unit)(?!'s)";
+/** How rules name the unit or the model that they're about, but not as in "this model's weapons". */
+export const OWN_UNIT =
+	"(?:(?:a model in |(?:all )?models in )?(?:this unit|its unit|(?:this model|the bearer)'s unit)|this model|the bearer)(?!'s)";
 
 /** How many rolls "re-roll one hit roll" is about. */
 const COUNTS: Record<string, number> = {
@@ -83,9 +84,33 @@ const COUNT = `(?:up to )?(?:${Object.keys(COUNTS).join("|")}|\\d)`;
 /** One of the rolls in "re-roll one hit roll, one wound roll or one saving throw". */
 const LIMITED_ROLL = `${COUNT} (?:(?:hit|wound|damage|advance|charge) rolls?|saving throws?)`;
 
+/** What comes between the things that attacks can ignore modifiers to. */
+const IGNORED_SEPARATOR = "(?:,|;| ?\\/| and\\/or| and| or)(?: to)? ?";
+const IGNORED_CHARACTERISTIC =
+	"(?:ballistic skill|weapon skill|strength|armour penetration|damage)";
 /** What attacks can ignore modifiers to, with or without saying again that it's about modifiers. */
-const IGNORED =
-	"(?:(?:any or all |all )?modifiers to )?(?:the |that attack's (?:or that weapon's )?|(?:this|your) unit's )?(?:(?:hit|wound) rolls?|(?:ballistic|weapon) skill(?: (?:or|and) weapon skill)? characteristics?|[bw]s\\b)(?: of that weapon)?";
+const IGNORED = [
+	"(?:(?:any or all |all )?modifiers to )?",
+	"(?:the |its |that (?:attack|model)'s (?:or that weapon's )?|(?:this|your) unit's )?",
+	`(?:${[
+		"(?:hit|wound) rolls?",
+		`${IGNORED_CHARACTERISTIC}(?:${IGNORED_SEPARATOR}${IGNORED_CHARACTERISTIC})* characteristics?`,
+		"(?:[bw]s|m)\\b",
+		// Those of a unit are the ones of its models, and the skills of their weapons.
+		"(?:profile )?characteristics",
+		"any roll or test made for it(?: \\(excluding modifiers to saving throws\\))?",
+	].join("|")})`,
+	"(?: of (?:that (?:attack|weapon)|(?:weapons equipped by )?its models))?",
+].join("");
+/** The modifiers that attacks ignore, by the words for what they change. */
+const IGNORED_MODIFIERS = [
+	[/\bhit roll|\bany roll\b/, "ignoreHitModifiers"],
+	[/ skill\b|\b[bw]s\b|\bits characteristics\b/, "ignoreSkillModifiers"],
+	[/\bwound roll|\bany roll\b/, "ignoreWoundModifiers"],
+	[/\bstrength\b/, "ignoreStrengthModifiers"],
+	[/\barmour penetration\b/, "ignoreApModifiers"],
+	[/\bdamage\b/, "ignoreDamageModifiers"],
+] as const;
 
 export const EFFECTS: Phrase<Effect[]>[] = [
 	{
@@ -109,7 +134,7 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 	},
 	{
 		// "+1 S and AP"
-		pattern: new RegExp(`([+-]\\d) ${CHARACTERISTIC_LIST}`, "g"),
+		pattern: new RegExp(`([+-]\\d+) ${CHARACTERISTIC_LIST}`, "g"),
 		read: ([, value = "", names = ""]) =>
 			readCharacteristics(names, Number(value)),
 	},
@@ -153,12 +178,28 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		// "improve the armour penetration characteristic of that attack by 1", "improve the strength characteristic of
 		// this unit's melee weapons by 1"
 		pattern: new RegExp(
-			`(improve|worsen) the ${CHARACTERISTIC_LIST} characteristics? of (?:that attack|such an attack|those attacks|those weapons|([a-z' ]*?weapons equipped by [a-z' ]+?|(?:this unit|this model|the bearer)'?s (?:melee |ranged )?weapons)) by (\\d)`,
+			`(improve|worsen) the ${CHARACTERISTIC_LIST}(?: characteristics?)?(?: of (?:that attack|such an attack|those attacks|those weapons|([a-z' ]*?weapons (?:equipped by|in) [a-z' ]+?|(?:this unit|this model|the bearer)'?s (?:melee |ranged )?weapons)))? by (\\d)`,
 			"g",
 		),
 		read: ([, verb = "", names = "", , value = ""]) =>
 			readCharacteristics(names, Number(value) * (verb === "improve" ? 1 : -1)),
 		subject: 3,
+	},
+	{
+		// "ranged weapons equipped by models in this unit have a ballistic skill characteristic of 3+", or "the bearer's
+		// ranged weapons have …"
+		pattern: new RegExp(
+			`((?:ranged |melee )?weapons equipped by ${OWN_UNIT}|(?:this unit|this model|the bearer)'s (?:ranged |melee )?weapons) ha(?:ve|s) an? (ballistic|weapon) skill characteristic of (\\d)\\+`,
+			"g",
+		),
+		read: ([, , skill, value]) => [
+			{
+				type: "newSkill",
+				value: Number(value),
+				when: { attack: skill === "ballistic" ? "ranged" : "melee" },
+			},
+		],
+		subject: 1,
 	},
 	{
 		// "improve the save characteristic of models in this unit by 1 (this cannot improve a model's save to better than
@@ -172,6 +213,63 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 				type: "save",
 				value: Number(value) * (verb === "improve" ? 1 : -1),
 				...(best && { best: Number(best) }),
+			},
+		],
+		subject: 2,
+	},
+	{
+		// "2+ Sv", "a Save characteristic of 3+" or "a 3+ Save characteristic"
+		pattern:
+			/(?:an? )?(?:(\d)\+ (?:sv\b|save characteristic)|save characteristic of (\d)\+)/g,
+		read: ([, first, second]) => [
+			{ type: "newSave", value: Number(first ?? second) },
+		],
+	},
+	{
+		// "+1 to save rolls", "add 1 to any armour saving throw made against that attack"
+		pattern:
+			/(?:\+|add )(\d) to (?:save rolls?|any armour saving throws? made against that attack)/g,
+		read: ([, value]) => [{ type: "save", value: Number(value) }],
+	},
+	{
+		// "models in this unit have the benefit of cover", but not "if this model has the benefit of cover"
+		pattern:
+			/(?<!\bcannot have |\bif [^,]*)the benefit of cover(?: against that attack)?/g,
+		read: () => [{ type: "cover", when: { attack: "ranged" } }],
+	},
+	{
+		// "melee weapons equipped by models in this unit have an Attacks characteristic of 3", but not "an attack with a
+		// Damage characteristic of 1"
+		pattern:
+			/(?<=\b(?:have|has|and) )an? (attacks|damage) characteristic of (\d+)/g,
+		read: ([, name, value]) => [
+			{
+				type: name === "attacks" ? "newAttacks" : "newDamage",
+				value: Number(value),
+			},
+		],
+	},
+	{
+		// "the bearer's melee weapons have an armour penetration characteristic of -2", "that attack has an armour
+		// penetration characteristic of -3"
+		pattern:
+			/(?<=\b(?:have|has) )an? armour penetration characteristic of -(\d)/g,
+		read: ([, value]) => [{ type: "newAp", value: Number(value) }],
+	},
+	{
+		pattern: /change the damage characteristic of that attack to 1/g,
+		read: () => [{ type: "newDamage", value: 1 }],
+	},
+	{
+		// "change the attacks characteristic of torrent weapons equipped by models in this unit to 6"
+		pattern: new RegExp(
+			`change the (attacks|damage) characteristic (of (?:${WEAPON_KIND} )?(?:ranged |melee )?weapons equipped by ${OWN_UNIT}) to (\\d+)`,
+			"g",
+		),
+		read: ([, name, , value]) => [
+			{
+				type: name === "attacks" ? "newAttacks" : "newDamage",
+				value: Number(value),
 			},
 		],
 		subject: 2,
@@ -214,6 +312,50 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		],
 	},
 	{
+		// "each time an invulnerable saving throw is made for a model in this unit, re-roll a saving throw of 1"
+		pattern: new RegExp(
+			`(?:each time )?an invulnerable saving throw is (made for ${OWN_UNIT}), (?:you can )?re-roll a saving throw of 1`,
+			"g",
+		),
+		read: () => [{ type: "rerollInvulnerableSaves", value: "ones" }],
+		subject: 1,
+	},
+	{
+		// "ranged attacks that target this unit fail on an unmodified hit roll of 1-3"
+		pattern: /fail on an? unmodified hit roll of 1-(\d)/g,
+		read: ([, value]) => [{ type: "lowestHit", value: Number(value) + 1 }],
+	},
+	{
+		// "each successful hit roll scores a critical hit"
+		pattern:
+			/(?:a|an|any|each|every) successful (?:unmodified )?(hit|wound) roll (?:made for (?:this model|the bearer)'s attacks )?(?:scores|is) a critical (?:hit|wound)/g,
+		read: ([, roll]) => [
+			{ type: roll === "hit" ? "onlyCriticalHits" : "onlyCriticalWounds" },
+		],
+	},
+	{
+		// "snap shooting attacks hit on unmodified hit rolls of 5+, or unmodified hit rolls of 4+ instead if …"
+		pattern: /(?:hit on )?unmodified hit rolls of (\d)\+/g,
+		read: ([, value]) => [{ type: "snapHits", value: Number(value) }],
+	},
+	{
+		pattern: /re-roll:? rolls to determine the a of a weapon/g,
+		read: () => [{ type: "rerollAttacks", value: "failed" }],
+	},
+	{
+		// "this unit has +1 to hazard rolls made for its plasma incinerator weapons"
+		pattern: /\+1 to hazard rolls(?: made for)?/g,
+		read: () => [{ type: "hazardRoll", value: 1 }],
+	},
+	{
+		pattern: /re-roll hazard rolls/g,
+		read: () => [{ type: "rerollHazards" }],
+	},
+	{
+		pattern: /-(\d) to the target's t\b/g,
+		read: ([, value]) => [{ type: "targetToughness", value: -Number(value) }],
+	},
+	{
 		pattern:
 			/(?:an? )?(?:successful |unmodifi?ed )*(hit|wound) rolls? of (\d)\+ scores? a critical (?:hit|wound)/g,
 		read: ([, roll = "", value = ""]) => readCritical(roll, value),
@@ -224,15 +366,20 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		read: ([, roll = "", value = ""]) => readCritical(roll, value),
 	},
 	{
-		// "do not have [HEAVY]", which can come before something in the same list that the attacks do have
-		pattern: /\bdo(?:es)? not have (?:the )?\[[^\]]+\](?: ability)?/g,
-		read: () => [],
+		// "do not have [BLAST]"
+		pattern: /\bdo(?:es)? not have (?:the )?\[([^\]]+)\](?: ability)?/g,
+		read: ([, text = ""]) => {
+			const keyword = parseKeyword(text);
+			return keyword && isSimulated(keyword)
+				? [{ type: "lostKeyword", value: keyword.name }]
+				: [];
+		},
 	},
 	{
 		// "[SUSTAINED HITS 1]", "the [LETHAL HITS] ability", but not "attacks that had the [PSYCHIC] ability", "benefit
-		// from [RAPID FIRE]", "(excluding [TORRENT] attacks)" or "this unit's [TORRENT] weapons"
+		// from [RAPID FIRE]", "(excluding [TORRENT] attacks)" or "this unit's [MELTA]/[TORRENT] weapons"
 		pattern:
-			/(?<!\b(?:had|with|from|excluding) (?:the )?)(?:the )?\[([^\]]+)\](?! (?:weapons?|attacks?)\b)(?: abilit(?:y|ies))?/g,
+			/(?<!\b(?:had|with|from|excluding) (?:the )?)(?:the )?\[([^\]]+)\](?!(?:\/\[[^\]]+\])* (?:(?:ranged|melee) )?(?:weapons?|attacks?)\b)(?: abilit(?:y|ies))?/g,
 		read: ([, keyword = ""]) =>
 			isSimulated(parseKeyword(keyword))
 				? [{ type: "keyword", value: keyword.trim().toUpperCase() }]
@@ -242,20 +389,13 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		// "ignore any or all modifiers to the hit roll", "ignore modifiers to bs and ws, hit rolls and wound rolls", "ignore
 		// any or all modifiers to that attack's ballistic skill characteristic and/or to the hit roll"
 		pattern: new RegExp(
-			`ignore ${IGNORED}(?:(?:,|;|\\/| and\\/or| and| or)(?: to)? ?${IGNORED})*`,
+			`ignore ${IGNORED}(?:${IGNORED_SEPARATOR}${IGNORED})*`,
 			"g",
 		),
-		read: ([text = ""]) => [
-			...(text.includes("hit roll")
-				? [{ type: "ignoreHitModifiers" } as const]
-				: []),
-			...(/skill|\b[bw]s\b/.test(text)
-				? [{ type: "ignoreSkillModifiers" } as const]
-				: []),
-			...(text.includes("wound roll")
-				? [{ type: "ignoreWoundModifiers" } as const]
-				: []),
-		],
+		read: ([text = ""]) =>
+			IGNORED_MODIFIERS.flatMap(([pattern, type]) =>
+				pattern.test(text) ? { type } : [],
+			),
 	},
 ];
 
@@ -263,11 +403,9 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 export interface Characteristics {
 	/** Of its models, if they all have the same. */
 	wounds?: number;
-	save?: number;
-	/** Of its weapons, by their type, if all of that type have the same. */
-	skill?: Partial<Record<AttackType, number>>;
-	/** Stored as a positive number, like in a weapon's profile. */
-	ap?: Partial<Record<AttackType, number>>;
+	/** Of its weapons, if they all have the same. */
+	attacks?: number;
+	strength?: number;
 	/** In upper case. */
 	keywords?: string[];
 }
@@ -279,15 +417,12 @@ export interface Characteristics {
 export function getReplacements(own: Characteristics): Phrase<Effect[]>[] {
 	/** The difference to the datasheet's own characteristic, if it's known and there is one. */
 	const change = (
-		type: "wounds" | "save" | "skill" | "ap",
+		type: "wounds" | "attacks" | "strength",
 		base: number | undefined,
 		getDifference: (base: number) => number,
-		attack?: AttackType,
 	): Effect[] => {
 		const value = base === undefined ? 0 : getDifference(base);
-		return value === 0
-			? []
-			: [{ type, value, ...(attack && { when: { attack } }) }];
+		return value === 0 ? [] : [{ type, value }];
 	};
 
 	return [
@@ -298,44 +433,20 @@ export function getReplacements(own: Characteristics): Phrase<Effect[]>[] {
 				change("wounds", own.wounds, (base) => Number(value) - base),
 		},
 		{
-			// "the bearer has a 3+ save characteristic", "a save characteristic of 3+"
-			pattern:
-				/an? (?:(\d)\+ save characteristic|save characteristic of (\d)\+)/g,
-			read: ([, first, second]) =>
-				change("save", own.save, (base) => base - Number(first ?? second)),
-		},
-		{
-			// "the bearer's ranged weapons have a ballistic skill characteristic of 3+"
-			pattern:
-				/((?:this unit|this model|the bearer)'s (?:ranged |melee )?weapons) (?:have|has) an? (ballistic|weapon) skill characteristic of (\d)\+/g,
-			read: ([, , skill, value]) => {
-				const attack = skill === "ballistic" ? "ranged" : "melee";
-				const base = own.skill?.[attack];
-				return change("skill", base, (base) => base - Number(value), attack);
-			},
-			subject: 1,
-		},
-		{
-			// "the bearer's melee weapons have an armour penetration characteristic of -2"
-			pattern:
-				/((?:this unit|this model|the bearer)'s (ranged |melee )?weapons) (?:have|has) an? armour penetration characteristic of -(\d)/g,
-			read: ([, , type, value]) => {
-				const attack = type?.trim() as AttackType | undefined;
-				const { ranged, melee } = own.ap ?? {};
-				// Weapons of both types only count if they have the same.
-				const base = attack
-					? own.ap?.[attack]
-					: ranged === melee
-						? ranged
-						: undefined;
-				return change("ap", base, (base) => Number(value) - base, attack);
-			},
-			subject: 1,
+			pattern: /triple the attacks and strength characteristics/g,
+			read: () => [
+				...change("attacks", own.attacks, (base) => 2 * base),
+				...change("strength", own.strength, (base) => 2 * base),
+			],
 		},
 	];
 }
 
 export const CONDITIONS: Phrase<Condition>[] = [
+	{
+		pattern: /,? on a critical wound\b/g,
+		read: () => ({ criticalWound: true }),
+	},
 	{
 		pattern:
 			/,? ?if the strength characteristic of that attack is greater than (?:the toughness characteristic of (?:this unit|this model|the bearer's unit|the bearer|that unit)|this (?:unit|model)'s toughness characteristic)|with an? s greater than this (?:unit|model)'s t/g,
@@ -390,32 +501,61 @@ export const CONDITIONS: Phrase<Condition>[] = [
 	{
 		// "(of ranged) psychic weapons equipped by the bearer", "with the [psychic] ability"
 		pattern:
-			/(?:\bof )?(?:\b(ranged|melee) )?\bpsychic (?=weapons equipped by)|,? with an? psychic weapon\b|,? with the \[psychic\] ability/g,
+			/(?:\bof )?(?:\b(ranged|melee) )?\bpsychic (?=weapons equipped by)|,? with (?:an? )?psychic weapons?\b|,? with the \[psychic\] ability/g,
 		read: ([, attack]) => ({
 			psychic: true,
 			...(attack && { attack: attack as Condition["attack"] }),
 		}),
 	},
 	{
-		pattern: / \(excluding \[psychic\] attacks\)/g,
+		pattern: / \(excluding \[?psychic\]? attacks\)/g,
 		read: () => ({ psychic: false }),
 	},
 	{
-		// "of Torrent weapons equipped by models in this unit", "this unit's [TORRENT] weapons"
+		// "each time an attack with an unmodified damage characteristic of 1 is allocated to", "against attacks with …"
+		pattern:
+			/(?: against attacks)? with an? (?:unmodified )?damage characteristic of (\d)/g,
+		read: ([, value]) => ({ damage: Number(value) }),
+	},
+	{
+		// "if that enemy model is a monster or vehicle", "and that enemy model is not a monster or vehicle"
 		pattern: new RegExp(
-			`(?:\\bof )?\\b${WEAPON_KINDS} (?=weapons equipped by)|(?<='s )${WEAPON_KINDS} (?=weapons|attacks)`,
+			`\\b(?:if|and) that enemy model is (not )?an? ${TARGET_KEYWORDS}`,
 			"g",
 		),
-		read: ([, first, second]) => ({
-			weapon: (first ?? second ?? "")
-				.replace(/[[\]]/g, "")
-				.replace(/ ?\/ ?/g, "/")
-				.toUpperCase(),
+		read: ([, not, names = ""]) => ({
+			target: `${not ? "NON-" : ""}${toKeywords(names)}`,
 		}),
 	},
 	{
+		// "weapons equipped by models in this unit (excluding [one shot] weapons)"
+		pattern: / \(excluding (?:\[([a-z -]+)\]|(extra attacks)) weapons\)/g,
+		read: ([, first, second = ""]) => ({
+			weapon: `NON-${(first ?? second).toUpperCase()}`,
+		}),
+	},
+	{
+		// "of Torrent weapons equipped by models in this unit", "this unit's [TORRENT] weapons", "this unit's [BLAST]
+		// ranged attacks"
+		pattern: new RegExp(
+			`(?:\\bof )?\\b${WEAPON_KINDS} (?=weapons equipped by)|(?<='s )(?:(ranged|melee) )?${WEAPON_KINDS} (?:(ranged|melee) )?(?=weapons|attacks)`,
+			"g",
+		),
+		read: ([, first, before, second, after]) => {
+			const attack = before ?? after;
+			return {
+				weapon: (first ?? second ?? "")
+					.replace(/[[\]]/g, "")
+					.replace(/ ?\/ ?/g, "/")
+					.toUpperCase(),
+				...(attack && { attack: attack as Condition["attack"] }),
+			};
+		},
+	},
+	{
 		// "when resolving its attacks" says nothing more, but would otherwise be read as whose attacks they are
-		pattern: /,? ?(?:when|while) resolving (?:those|its|their) attacks/g,
+		pattern:
+			/,? ?(?:when|while) resolving (?:those|its|their|this (?:unit|model)'s) attacks/g,
 		read: () => ({}),
 	},
 	{ pattern: /in your shooting phase/g, read: () => ({ attack: "ranged" }) },
@@ -427,10 +567,13 @@ export const SUBJECTS: Phrase<Subject>[] = [
 		// "each time a ranged attack targets this unit", "each time a model makes a ranged attack that targets the
 		// bearer's unit"
 		pattern: new RegExp(
-			`(?:each time |when |after )?(?:a model makes )?an? (melee |ranged )?attack (?:that targets|targets|is allocated to|has been allocated to) ${OWN_UNIT}`,
+			`(?:each time |when |after )?(?:a model makes )?an? (melee |ranged )?(psychic )?attack[| ]* (?:that targets|targets|is allocated to|has been allocated to|is made against) ${OWN_UNIT}`,
 			"g",
 		),
-		read: ([text, attack]) => readSubject("defence", text, attack),
+		read: ([text, attack, psychic]) => ({
+			...readSubject("defence", text, attack),
+			...(psychic && { psychic: true }),
+		}),
 	},
 	{
 		pattern: new RegExp(
@@ -441,10 +584,13 @@ export const SUBJECTS: Phrase<Subject>[] = [
 	},
 	{
 		pattern: new RegExp(
-			`(melee |ranged )?attacks (?:that target |allocated to |targeting )${OWN_UNIT}`,
+			`(melee |ranged )?(psychic )?attacks (?:that target |allocated to |targeting |made against )${OWN_UNIT}`,
 			"g",
 		),
-		read: ([text, attack]) => readSubject("defence", text, attack),
+		read: ([text, attack, psychic]) => ({
+			...readSubject("defence", text, attack),
+			...(psychic && { psychic: true }),
+		}),
 	},
 	{
 		pattern: new RegExp(
@@ -465,13 +611,15 @@ export const SUBJECTS: Phrase<Subject>[] = [
 		read: ([text, attack]) => readSubject("attack", text, attack),
 	},
 	{
+		// "this unit's melee attacks", "the bearer's unit's snap shooting attacks"
 		pattern:
-			/(?:this unit|this model|the bearer(?:'s unit)?|its)(?:'s)? [|]?(melee |ranged )?attacks/g,
+			/(?:this unit|this model|the bearer(?:'s unit)?)(?:'s)? [|]?(?:(melee |ranged )|snap shooting )?attacks/g,
 		read: ([text, attack]) => readSubject("attack", text, attack),
 	},
 	{
+		// "of melee weapons (excluding [extra attacks] weapons) equipped by the bearer"
 		pattern: new RegExp(
-			`(?:of )?(?:(melee |ranged )|${BOTH_WEAPONS})?weapons equipped by ${OWN_UNIT}`,
+			`(?:of )?(?:(melee |ranged )|${BOTH_WEAPONS})?weapons[|]? equipped by ${OWN_UNIT}`,
 			"g",
 		),
 		read: ([text, attack]) => readSubject("attack", text, attack),
@@ -500,10 +648,7 @@ export const SUBJECTS: Phrase<Subject>[] = [
 			`(?:of )?(?:this unit|this model|the bearer)'?s [|]?(?:(melee |ranged )|${BOTH_WEAPONS})?weapons`,
 			"g",
 		),
-		read: ([text = "", attack]) => ({
-			...readSubject("attack", text, attack),
-			single: !text.includes("this unit"),
-		}),
+		read: ([text, attack]) => readSubject("attack", text, attack),
 	},
 	{
 		// "add 1 to the toughness characteristic of models in this unit"
@@ -564,7 +709,29 @@ function readSubject(
 	text = "",
 	attack?: string,
 ): Subject {
-	return { side, attack, single: /this model|the bearer(?!'s)/.test(text) };
+	return {
+		side,
+		attack,
+		single: /\b(?:this model|the bearer)(?!'s unit)/.test(text),
+	};
+}
+
+const LONGER =
+	/\buntil the (?:start of your next|end of (?:the (?:turn|battle)|your|the next))\b/i;
+
+/** The attacks of the phase that a rule is used in, unless it's used in both or neither. */
+export function readPhase(sentence: string): AttackType | undefined {
+	const isRanged = /\bshooting phase\b|\bselected to shoot\b/i.test(sentence);
+	const isMelee = /\bfight phase\b|\bselected to fight\b|\bor fight\b/i.test(
+		sentence,
+	);
+	if (isRanged === isMelee) return undefined;
+	return isRanged ? "ranged" : "melee";
+}
+
+/** Like readPhase, but rules that last longer than the phase that they're used in aren't only about its attacks. */
+export function readOnlyPhase(description: string): AttackType | undefined {
+	return LONGER.test(description) ? undefined : readPhase(description);
 }
 
 /** @param limit The rolls that can be re-rolled, as in "of 1" or "of 1 and 2", if not all of them. */
@@ -660,7 +827,7 @@ function readFeelNoPain(
 }
 
 /** Turns "monsters and vehicles" into "MONSTER/VEHICLE". */
-export function toKeywords(names: string): string {
+function toKeywords(names: string): string {
 	return names
 		.split(/, | and | or | of | ?\/ ?/)
 		.map((name) => name.trim().replace(/s$/i, "").toUpperCase())

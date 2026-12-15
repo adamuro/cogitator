@@ -9,6 +9,7 @@ import {
 	createUnit,
 	detachUnit,
 	fitModels,
+	getDatasheetAbilities,
 	getDice,
 	getMaxWeaponCount,
 	getModifiers,
@@ -848,6 +849,26 @@ describe("attached characters", () => {
 		expect(unit.models.map(({ name }) => name)).toEqual(["Trooper", "Leader"]);
 		expect(count(unit, "Relic blade")).toBe(0);
 		expect(detachUnit(unit, "squad").weapons).toEqual(character.weapons);
+	});
+
+	it("show the abilities of their bodyguards that protect them", () => {
+		const guards = createUnit(
+			createSquad({
+				abilities: [
+					{
+						name: "Bodyguards",
+						side: "defence",
+						effects: [{ type: "feelNoPain", value: 5 }],
+						characters: true,
+					},
+				],
+			}),
+		);
+		const getNames = (unit: BattleUnit) =>
+			getDatasheetAbilities(unit, "defence", "ranged").map(({ name }) => name);
+
+		expect(getNames(guards)).toEqual([]);
+		expect(getNames(attachUnit(guards, leader))).toEqual(["Bodyguards"]);
 	});
 });
 
