@@ -1,56 +1,65 @@
 import type { LimitedRoll, SubstitutedRoll } from "./effects";
+import { RerollPlan, type Upcoming } from "./rerolls";
 import type { ResolvedDefence, ResolvedWeapon } from "./resolve";
 import {
 	type Choice,
 	canReplaceSave,
+	canRerollSave,
 	protects,
 	type Remaining,
+	type Resources,
 	Survival,
 } from "./survival";
+import type { TargetGroup } from "./types";
 import type { DefendingUnit } from "./unit";
 
-/** What a side can only use a few times in an activation. */
-type Limited = SubstitutedRoll | "zeroUnsavedDamage" | "zeroFirstUnsavedDamage";
+/** What a side can only use a few times in an activation, apart from the attacker's re-rolls. */
+type Limited = SubstitutedRoll | keyof Resources;
 
 const NOTHING: Record<Limited, number> = {
 	hit: 0,
 	wound: 0,
 	damage: 0,
 	save: 0,
+	rerollSave: 0,
 	zeroUnsavedDamage: 0,
 	zeroFirstUnsavedDamage: 0,
 };
 
-/** A difference in the chance to survive that's this small comes from rounding. */
+/** A difference this small comes from rounding. */
 const TIE = 1e-9;
+
+/** The defender's re-rolls are only for saves. */
+const SAVE: LimitedRoll[] = ["save"];
 
 /**
  * Keeps track of what each side can only use a few times in an activation, such as a Miracle dice, the Stealth
- * Drones of a Ghostkeel or a rule that re-rolls one Hit roll. Each is used on the weapon that it's worth most
- * against, out of the ones that haven't attacked yet, unless its rule says which attacks it's for. Once the defender
- * is down to the last model that one of its rules protects, it uses the rule whenever that gives the model a better
- * chance to survive the activation.
+ * Drones of a Ghostkeel or a Command Re-roll. Each is used on the weapon that it's worth most against, out of the ones
+ * that haven't attacked yet, unless its rule says which attacks it's for. Re-rolls are used once that gains as much as
+ * keeping them for later. Once the defender is down to the last model that one of its rules protects, it uses the rule
+ * whenever that gives the model a better chance to survive the activation.
  */
 export class Activation {
-	/** Whether the attacker has re-rolls that it can only use a few times. */
-	public readonly hasRerolls: boolean;
 	private readonly weapons: readonly ResolvedWeapon[];
 	private readonly limits: Record<Limited, number>;
 	/** How many rolls the attacker's limited re-rolls can re-roll in an activation, by the rolls that they're for. */
 	private readonly rerollLimits = new Map<string, number>();
-	/**
-	 * What each weapon is the best one left for, by the group that its attacks are allocated to. Limited re-rolls are
-	 * in it by their rolls, as in "reroll hit/wound".
-	 */
+	/** What each weapon is the best one left for, by the group that its attacks are allocated to. */
 	private readonly plans = new Map<ResolvedWeapon, Set<string>[]>();
+	/** What each limited re-roll is worth, by its rolls and then by the group, worked out once it's needed. */
+	private readonly rerollPlans = new Map<string, RerollPlan[]>();
 	/** The chance that the last model of a group survives, by the group, worked out once it's needed. */
 	private readonly survival = new Map<number, Survival>();
 	private left: Record<Limited, number> = { ...NOTHING };
 	private rerollsLeft = new Map<string, number>();
-	/** All of the limited re-rolls that are left, so that once they're used up nothing has to be looked up. */
+	/** All of the attacker's re-rolls that are left, so that once they're used up nothing has to be looked up. */
 	private rerollCount = 0;
 
-	constructor(weapons: readonly ResolvedWeapon[]) {
+	/** @param groups The models that the weapons attack. */
+	constructor(
+		weapons: readonly ResolvedWeapon[],
+		private readonly groups: readonly Pick<TargetGroup, "wounds">[],
+	) {
 		this.weapons = weapons;
 		const limits = { ...NOTHING };
 		for (const defence of weapons.flatMap(({ defences }) => defences)) {
@@ -58,13 +67,14 @@ export class Activation {
 				limits[roll as SubstitutedRoll] = 1;
 			}
 			for (const limited of [
+				"rerollSave",
 				"zeroUnsavedDamage",
 				"zeroFirstUnsavedDamage",
 			] as const) {
 				limits[limited] = Math.max(limits[limited], defence[limited]);
 			}
 			// Every weapon has the re-rolls of the unit's rules, which the whole activation shares.
-			for (const [key, { count }] of Object.entries(defence.rerolls)) {
+			for (const { key, count } of defence.rerolls) {
 				this.rerollLimits.set(
 					key,
 					Math.max(this.rerollLimits.get(key) ?? 0, count),
@@ -72,7 +82,6 @@ export class Activation {
 			}
 		}
 		this.limits = limits;
-		this.hasRerolls = this.rerollLimits.size > 0;
 		this.reset();
 
 		// The weapons are planned from the last one, so that the best of the later ones is known.
@@ -95,43 +104,47 @@ export class Activation {
 	/** Starts another activation, with everything available again. */
 	public reset(): void {
 		this.left = { ...this.limits };
-		if (!this.hasRerolls) return;
+		if (this.rerollLimits.size === 0) return;
 		this.rerollsLeft = new Map(this.rerollLimits);
 		this.rerollCount = 0;
 		for (const count of this.rerollLimits.values()) this.rerollCount += count;
+	}
+
+	/** Whether the attacker has any of its limited re-rolls left. */
+	public get hasRerolls(): boolean {
+		return this.rerollCount > 0;
 	}
 
 	/**
 	 * Whether the attacker re-rolls a roll of the weapon with one of its limited re-rolls. It uses those for one kind
 	 * of roll first, and keeps those for several kinds, such as "one Hit roll or one Wound roll", for later.
 	 * @param group The group that the weapon's attacks are allocated to.
+	 * @param gain The wounds that it makes a difference of on average.
+	 * @param upcoming What's still to come of the weapon's attacks.
 	 */
 	public reroll(
 		weapon: ResolvedWeapon,
 		roll: LimitedRoll,
 		group: number,
+		gain: number,
+		upcoming: Upcoming,
 	): boolean {
 		const rerolls = weapon.defences[group]?.rerolls;
-		if (this.rerollCount === 0 || !rerolls) return false;
+		if (this.rerollCount === 0 || !rerolls || gain <= TIE) return false;
 
-		let chosen: string | undefined;
-		let fewest = Number.POSITIVE_INFINITY;
-		for (const [key, { rolls }] of Object.entries(rerolls)) {
+		for (const { key, rolls } of rerolls) {
+			const left = this.rerollsLeft.get(key) ?? 0;
 			if (
-				rolls.length < fewest &&
+				left > 0 &&
 				rolls.includes(roll) &&
-				(this.rerollsLeft.get(key) ?? 0) > 0 &&
-				this.isPlanned(weapon, `reroll ${key}`, group)
+				this.isWorthIt(weapon, key, rolls, group, gain, upcoming)
 			) {
-				chosen = key;
-				fewest = rolls.length;
+				this.rerollsLeft.set(key, left - 1);
+				this.rerollCount--;
+				return true;
 			}
 		}
-		if (chosen === undefined) return false;
-
-		this.rerollsLeft.set(chosen, (this.rerollsLeft.get(chosen) ?? 1) - 1);
-		this.rerollCount--;
-		return true;
+		return false;
 	}
 
 	/**
@@ -177,6 +190,34 @@ export class Activation {
 		}
 		this.left.save--;
 		return defence.substitutes.save?.value ?? 0;
+	}
+
+	/** Whether the defender may still re-roll a failed save against this weapon. */
+	public mayRerollSave({ defences }: ResolvedWeapon): boolean {
+		return this.left.rerollSave > 0 && defences.some(canRerollSave);
+	}
+
+	/**
+	 * Whether the defender re-rolls a save that failed.
+	 * @param group The group of the model that the attack is allocated to.
+	 */
+	public rerollSave(
+		weapon: ResolvedWeapon,
+		group: number,
+		unit: DefendingUnit,
+		remaining: Remaining,
+	): boolean {
+		const defence = weapon.defences[group];
+		if (
+			this.left.rerollSave === 0 ||
+			!defence ||
+			!canRerollSave(defence) ||
+			!this.choose(weapon, "rerollSave", group, unit, remaining)
+		) {
+			return false;
+		}
+		this.left.rerollSave--;
+		return true;
 	}
 
 	/** Whether anything is left that changes the damage of an attack after its saving throw. */
@@ -234,7 +275,7 @@ export class Activation {
 		remaining: Remaining,
 	): boolean {
 		if (countProtected(weapon, choice, unit) === 1) {
-			const gain = this.getSurvival(group, unit).getGain(
+			const gain = this.getSurvival(group).getGain(
 				this.weapons.indexOf(weapon),
 				choice,
 				unit.getWoundsLeft(group),
@@ -243,16 +284,51 @@ export class Activation {
 			);
 			if (Math.abs(gain) > TIE) return gain > 0;
 		}
-		return this.isPlanned(weapon, choice, group);
+		return choice === "rerollSave"
+			? this.isWorthIt(
+					weapon,
+					"save",
+					SAVE,
+					group,
+					weapon.defences[group]?.gains.save ?? 0,
+					{ wounds: remaining.saves },
+				)
+			: this.isPlanned(weapon, choice, group);
 	}
 
-	private getSurvival(group: number, unit: DefendingUnit): Survival {
+	/** Whether using a limited re-roll gains at least as much on average as keeping it for what's still to come. */
+	private isWorthIt(
+		weapon: ResolvedWeapon,
+		key: string,
+		rolls: LimitedRoll[],
+		group: number,
+		gain: number,
+		upcoming: Upcoming,
+	): boolean {
+		let plans = this.rerollPlans.get(key);
+		if (!plans) {
+			plans = this.groups.map(
+				({ wounds }, index) =>
+					new RerollPlan(this.weapons, index, wounds, rolls, (defence) =>
+						key === "save"
+							? canRerollSave(defence)
+							: defence.rerolls.some((other) => other.key === key),
+					),
+			);
+			this.rerollPlans.set(key, plans);
+		}
+		const plan = plans[group];
+		if (!plan) return false;
+		return gain >= plan.getWorth(this.weapons.indexOf(weapon), upcoming) - TIE;
+	}
+
+	private getSurvival(group: number): Survival {
 		let survival = this.survival.get(group);
 		if (!survival) {
 			survival = new Survival(
 				this.weapons,
 				group,
-				unit.getWounds(group),
+				this.groups[group]?.wounds ?? 0,
 				this.limits,
 			);
 			this.survival.set(group, survival);
@@ -292,8 +368,5 @@ function getGains(defence: ResolvedDefence): [string, number][] {
 			"zeroUnsavedDamage",
 			defence.zeroUnsavedDamage > 0 ? defence.unsavedDamage : 0,
 		],
-		...Object.entries(defence.rerolls).map(
-			([key, { gain }]): [string, number] => [`reroll ${key}`, gain],
-		),
 	];
 }

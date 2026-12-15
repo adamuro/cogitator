@@ -101,7 +101,10 @@ function createResolver({ attack, target }: Fight) {
 				})),
 			}),
 		);
-		const resolved = { weapons, activation: new Activation(weapons) };
+		const resolved = {
+			weapons,
+			activation: new Activation(weapons, target.groups),
+		};
 		known.set(models, resolved);
 		return resolved;
 	};

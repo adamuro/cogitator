@@ -1,9 +1,11 @@
+import { isFor } from "@/catalogue/keywords";
 import type { ArmyRule } from "@/catalogue/types";
 import {
+	getArmy,
 	getHolders,
 	getPartKeywords,
 	isActive,
-	isFor,
+	isAlly,
 	keepSwitched,
 	toAbilities,
 	type UnitRule,
@@ -25,7 +27,12 @@ export function getArmyRules(
 		.flatMap(({ gains = [] }) => gains)
 		.filter((rule) => isFor(rule, keywords));
 	const lost = detachments.flatMap(({ loses = [] }) => loses);
-	const own = parts.flatMap(({ armyRules = [] }) => armyRules);
+	const army = getArmy(unit, detachments);
+	const own = parts.flatMap((part) =>
+		(part.armyRules ?? []).filter(
+			({ forAllies }) => forAllies || !isAlly(part, army),
+		),
+	);
 
 	const rules = new Map<string, ArmyRule>();
 	for (const rule of [...own, ...gained]) {

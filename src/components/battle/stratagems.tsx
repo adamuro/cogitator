@@ -4,10 +4,13 @@ import { Check, ChevronLeft, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { describeEffects } from "@/battle/describe";
 import {
+	chooseOption,
 	getDetachments,
 	getStratagemOptions,
 	getUnitStratagems,
+	isOptionUsed,
 	isUsed,
+	type StratagemOption,
 } from "@/battle/stratagems";
 import type {
 	BattleDetachment,
@@ -50,9 +53,9 @@ interface StratagemMenuProps {
 }
 
 /**
- * Chooses the stratagem that the unit is targeted with, after the detachment that it comes from, unless the army
- * has just one. While the unit uses one, the menu opens on the stratagems of its detachment, so that it can be
- * changed or cleared.
+ * Chooses the stratagem that the unit is targeted with: a core one, or one of a detachment, which is chosen first
+ * unless the army has just one. While the unit uses one, the menu opens where that is, so that it can be changed or
+ * cleared.
  */
 export function StratagemMenu({
 	side,
@@ -62,23 +65,44 @@ export function StratagemMenu({
 	chosen,
 	onChange,
 }: StratagemMenuProps) {
-	const usable = getDetachments(unit, useDatasheets(), useDetachments());
+	const datasheets = useDatasheets();
+	const usable = getDetachments(unit, datasheets, useDetachments());
+	const stratagems = getUnitStratagems(unit, datasheets, useStratagems());
 	const [isOpen, setIsOpen] = useState(false);
 	// The id of the detachment whose stratagems are shown, or null while the player chooses one.
 	const [shown, setShown] = useState<string | null>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
-	if (usable.length === 0) return null;
+	if (usable.length === 0 && stratagems.length === 0) return null;
 
 	const detachments: Detachment[] = chosen.length > 0 ? chosen : usable;
 	const [only] = detachments.length === 1 ? detachments : [];
 	const current = isUsed(used, side, attackType) ? used : null;
-	const detachment = detachments.find(({ id }) => id === shown);
+	const detachment = only
+		? undefined
+		: detachments.find(({ id }) => id === shown);
 
 	function changeOpen(open: boolean) {
 		setIsOpen(open);
 		// While it closes, the menu keeps showing the same step.
-		if (open) setShown(current?.detachment ?? only?.id ?? null);
+		if (open) setShown(current?.detachment ?? null);
 	}
+
+	/** The options of a detachment, or the core ones without any. */
+	const getGroup = (source?: Detachment): StratagemGroupProps => ({
+		unit,
+		options: getStratagemOptions(
+			unit,
+			stratagems.filter((stratagem) => stratagem.detachment === source?.id),
+			side,
+			attackType,
+		),
+		used: current,
+		none: NONE[side][attackType],
+		onSelect: (selected) => {
+			onChange(selected);
+			changeOpen(false);
+		},
+	});
 
 	return (
 		<div className="flex items-center gap-0.5">
@@ -112,22 +136,16 @@ export function StratagemMenu({
 					className="flex max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] flex-col p-0"
 				>
 					{detachment ? (
-						<StratagemList
-							side={side}
-							unit={unit}
-							attackType={attackType}
+						<DetachmentStep
 							detachment={detachment}
-							used={current}
-							onBack={only ? undefined : () => setShown(null)}
-							onSelect={(selected) => {
-								onChange(selected);
-								changeOpen(false);
-							}}
+							group={getGroup(detachment)}
+							onBack={() => setShown(null)}
 						/>
 					) : (
-						<DetachmentList
+						<FirstStep
+							core={getGroup()}
 							detachments={detachments}
-							chosen={current?.detachment}
+							group={only && getGroup(only)}
 							onSelect={setShown}
 						/>
 					)}
@@ -152,57 +170,111 @@ export function StratagemMenu({
 	);
 }
 
-interface DetachmentListProps {
+interface FirstStepProps {
+	/** The core stratagems. */
+	core: StratagemGroupProps;
 	detachments: Detachment[];
-	/** The id of the detachment of the stratagem that the unit uses. */
-	chosen?: string;
+	/** The stratagems of the detachment, if there's just one. */
+	group?: StratagemGroupProps;
+	/** Shows the stratagems of a detachment. */
 	onSelect: (id: string) => void;
 }
 
-/** The detachments that the unit can use, by army if armies also take it as an ally. */
-function DetachmentList({
-	detachments,
-	chosen,
-	onSelect,
-}: DetachmentListProps) {
+/**
+ * The core stratagems, and then the detachments that the unit can use, by army if other armies take it as an ally. If
+ * there's just one, its stratagems are there instead.
+ */
+function FirstStep({ core, detachments, group, onSelect }: FirstStepProps) {
+	const list = useRef<HTMLDivElement>(null);
 	const input = useRef<HTMLInputElement>(null);
 	useEffect(() => {
+		if (!input.current) list.current?.focus();
 		// The keyboard of a phone would hide the options.
-		if (!matchMedia("(pointer: coarse)").matches) input.current?.focus();
+		else if (!matchMedia("(pointer: coarse)").matches) input.current.focus();
 	}, []);
 	const armies = [...new Set(detachments.map(({ army }) => army))];
+	const { used } = core;
 
 	return (
-		<Command>
-			<CommandInput
-				ref={input}
-				placeholder="Search detachments"
-				className="text-base"
-			/>
+		<Command
+			ref={list}
+			defaultValue={getValueOfUsed([core, ...(group ? [group] : [])])}
+			className="outline-none"
+		>
+			{detachments.length > 1 && (
+				<CommandInput ref={input} placeholder="Search" className="text-base" />
+			)}
 			<CommandList className="max-h-104">
 				<CommandEmpty>Nothing found.</CommandEmpty>
-				{armies.map((army) => (
-					<CommandGroup
-						key={army}
-						heading={armies.length > 1 ? army : undefined}
-					>
-						{detachments
-							.filter((detachment) => detachment.army === army)
-							.map(({ id, name }) => (
-								<CommandItem
-									key={id}
-									value={name}
-									onSelect={() => onSelect(id)}
-								>
-									{name}
-									{id === chosen && <Check className="ml-auto" />}
-									{id === chosen && <span className="sr-only">(selected)</span>}
-								</CommandItem>
-							))}
-					</CommandGroup>
-				))}
+				<StratagemGroup {...core} heading="Core stratagems" />
+				{group ? (
+					<StratagemGroup {...group} heading={detachments[0]?.name} />
+				) : (
+					armies.map((army) => (
+						<CommandGroup
+							key={army}
+							heading={armies.length > 1 ? army : "Detachments"}
+						>
+							{detachments
+								.filter((detachment) => detachment.army === army)
+								.map(({ id, name }) => (
+									<CommandItem
+										key={id}
+										value={name}
+										onSelect={() => onSelect(id)}
+									>
+										{name}
+										{id === used?.detachment && <Check className="ml-auto" />}
+										{id === used?.detachment && (
+											<span className="sr-only">(selected)</span>
+										)}
+									</CommandItem>
+								))}
+						</CommandGroup>
+					))
+				)}
 			</CommandList>
 		</Command>
+	);
+}
+
+interface DetachmentStepProps {
+	detachment: Detachment;
+	/** Its stratagems. */
+	group: StratagemGroupProps;
+	/** Goes back to the first step. */
+	onBack: () => void;
+}
+
+/** The stratagems of one of several detachments. */
+function DetachmentStep({ detachment, group, onBack }: DetachmentStepProps) {
+	const list = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		list.current?.focus();
+	}, []);
+
+	return (
+		<>
+			<button
+				type="button"
+				onClick={onBack}
+				aria-label={`${detachment.name}, back to all stratagems`}
+				title="Back to all stratagems"
+				className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:bg-accent"
+			>
+				<ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
+				<span className="truncate">{detachment.name}</span>
+			</button>
+			<Command
+				ref={list}
+				defaultValue={getValueOfUsed([group])}
+				className="outline-none"
+			>
+				<CommandList className="max-h-104">
+					<StratagemGroup {...group} />
+				</CommandList>
+			</Command>
+		</>
 	);
 }
 
@@ -211,102 +283,78 @@ const NONE: Record<Side, Record<AttackType, string>> = {
 	defender: { ranged: "None against shooting", melee: "None against fighting" },
 };
 
-interface StratagemListProps {
-	side: Side;
+interface StratagemGroupProps {
 	unit: BattleUnit;
-	attackType: AttackType;
-	detachment: Detachment;
+	/** Those that change this side of the fight. */
+	options: StratagemOption[];
 	used: BattleStratagem | null;
-	/** Goes back to the detachments, if there are several to choose from. */
-	onBack?: () => void;
+	heading?: string;
+	/** Says that there are no options. */
+	none: string;
 	/** Gets null if the player chooses the stratagem that the unit already uses. */
 	onSelect: (used: BattleStratagem | null) => void;
 }
 
-/** The stratagems of the detachment that change this side of the fight, with what they do. */
-function StratagemList({
-	side,
+/** Stratagems that the unit can use, with what they do. */
+function StratagemGroup({
 	unit,
-	attackType,
-	detachment,
+	options,
 	used,
-	onBack,
+	heading,
+	none,
 	onSelect,
-}: StratagemListProps) {
-	const list = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		list.current?.focus();
-	}, []);
-	const options = getStratagemOptions(
-		getUnitStratagems(unit, useDatasheets(), useStratagems()).filter(
-			(stratagem) => stratagem.detachment === detachment.id,
-		),
-		side,
-		attackType,
-	);
-	const getValue = (id: string, version: number) => `${id}-${version}`;
-
+}: StratagemGroupProps) {
 	return (
-		<>
-			{onBack ? (
-				<button
-					type="button"
-					onClick={onBack}
-					aria-label={`${detachment.name}, change the detachment`}
-					title="Change the detachment"
-					className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:bg-accent"
-				>
-					<ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
-					<span className="truncate">{detachment.name}</span>
-				</button>
-			) : (
-				<div className="flex h-9 shrink-0 items-center border-b px-3 text-sm text-muted-foreground">
-					<span className="truncate">{detachment.name}</span>
-				</div>
+		<CommandGroup heading={heading}>
+			{options.length === 0 && (
+				<p className="px-2 py-1.5 text-sm text-muted-foreground">{none}</p>
 			)}
-			<Command
-				ref={list}
-				defaultValue={used ? getValue(used.id, used.version) : undefined}
-				className="outline-none"
-			>
-				<CommandList className="max-h-104">
-					{options.length === 0 ? (
-						<p className="py-6 text-center text-sm text-muted-foreground">
-							{NONE[side][attackType]}
-						</p>
-					) : (
-						<CommandGroup>
-							{options.map(({ stratagem, version, cp, effects }) => {
-								const value = getValue(stratagem.id, version);
-								const isSelected =
-									used?.id === stratagem.id && used.version === version;
-								return (
-									<CommandItem
-										key={value}
-										value={value}
-										onSelect={() =>
-											onSelect(isSelected ? null : { ...stratagem, version })
-										}
-										className="items-start"
-									>
-										<span className="min-w-0 flex-1">
-											{stratagem.name}
-											<span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
-												{cp} CP
-											</span>
-											<span className="block text-muted-foreground">
-												{describeEffects(effects)}
-											</span>
-										</span>
-										{isSelected && <Check className="mt-0.5" />}
-										{isSelected && <span className="sr-only">(selected)</span>}
-									</CommandItem>
-								);
-							})}
-						</CommandGroup>
-					)}
-				</CommandList>
-			</Command>
-		</>
+			{options.map((option) => {
+				const { stratagem, cp, effects, model } = option;
+				const value = getValue(option);
+				const isSelected = isOptionUsed(option, used);
+				const isAlone = unit.models.every(
+					({ id, count }) => count === (id === model?.id ? 1 : 0),
+				);
+				return (
+					<CommandItem
+						key={value}
+						value={value}
+						onSelect={() => onSelect(isSelected ? null : chooseOption(option))}
+						className="items-start"
+					>
+						<span className="min-w-0 flex-1">
+							{stratagem.name}
+							<span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
+								{cp} CP
+							</span>
+							<span className="block text-muted-foreground">
+								{describeEffects(effects)}
+								{model && !isAlone && ` for ${model.name}`}
+							</span>
+						</span>
+						{isSelected && <Check className="mt-0.5" />}
+						{isSelected && <span className="sr-only">(selected)</span>}
+					</CommandItem>
+				);
+			})}
+		</CommandGroup>
 	);
+}
+
+/** What tells an option apart in the list, which starts with its name so that the search finds it. */
+function getValue({ stratagem, version, model }: StratagemOption): string {
+	return [stratagem.name, stratagem.id, version, model?.id]
+		.filter((part) => part !== undefined)
+		.join(" ");
+}
+
+/** Returns the option that the unit uses, which a list starts on. */
+function getValueOfUsed(groups: StratagemGroupProps[]): string | undefined {
+	const option = groups
+		.flatMap(({ options, used }) =>
+			options.filter((option) => isOptionUsed(option, used)),
+		)
+		.at(0);
+	return option && getValue(option);
 }

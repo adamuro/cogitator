@@ -490,6 +490,11 @@ export const SUBJECTS: Phrase<Subject>[] = [
 		read: ([text, attack]) => readSubject("attack", text, attack),
 	},
 	{
+		// "you can re-roll one hit roll or one saving throw made for the bearer"
+		pattern: new RegExp(`(?<=[|] )made for ${OWN_UNIT}`, "g"),
+		read: ([text]) => readSubject("attack", text),
+	},
+	{
 		// "add 1 to the attacks characteristic of the bearer's melee weapons"
 		pattern: new RegExp(
 			`(?:of )?(?:this unit|this model|the bearer)'?s [|]?(?:(melee |ranged )|${BOTH_WEAPONS})?weapons`,
@@ -585,14 +590,14 @@ function readRoll(verb: string, roll = "", limit = ""): Effect[] {
 
 /**
  * Reads "re-roll one hit roll and one wound roll" as a re-roll for each, and "re-roll one hit roll or one wound
- * roll" as one for either. Other rolls in the list, such as saving throws, are left out.
+ * roll" as one for either. Other rolls in the list, such as charge rolls, are left out.
  */
 function readLimitedRerolls(text: string): Effect[] {
 	const items = [
 		...text.matchAll(
-			/(?:up to )?(one|a single|two|three|\d) (hit|wound|damage) roll/g,
+			/(?:up to )?(one|a single|two|three|\d) (?:(hit|wound|damage) roll|saving throw)/g,
 		),
-	].map(([, count = "", roll = ""]) => ({
+	].map(([, count = "", roll = "save"]) => ({
 		value: COUNTS[count] ?? Number(count),
 		roll: roll as LimitedRoll,
 	}));
@@ -600,8 +605,16 @@ function readLimitedRerolls(text: string): Effect[] {
 	if (!first) return [];
 
 	if (/\bor\b/.test(text)) {
+		// Saves are for the other side of a fight, where the unit has the re-roll for them instead.
 		const rolls = [...new Set(items.map(({ roll }) => roll))];
-		return [{ type: "limitedReroll", value: first.value, rolls }];
+		return [
+			rolls.filter((roll) => roll !== "save"),
+			rolls.filter((roll) => roll === "save"),
+		].flatMap((rolls): Effect[] =>
+			rolls.length > 0
+				? [{ type: "limitedReroll", value: first.value, rolls }]
+				: [],
+		);
 	}
 	return items.map(({ value, roll }) => ({
 		type: "limitedReroll",
@@ -647,9 +660,9 @@ function readFeelNoPain(
 }
 
 /** Turns "monsters and vehicles" into "MONSTER/VEHICLE". */
-function toKeywords(names: string): string {
+export function toKeywords(names: string): string {
 	return names
 		.split(/, | and | or | of | ?\/ ?/)
-		.map((name) => name.replace(/s$/, "").toUpperCase())
+		.map((name) => name.trim().replace(/s$/i, "").toUpperCase())
 		.join("/");
 }

@@ -348,9 +348,7 @@ export function readChoices(
 					? { attack: use.attack, ...when }
 					: when,
 			);
-			const side = DEFENSIVE_EFFECTS.includes(effect.type)
-				? "defence"
-				: sentence.side;
+			const side = isDefensive(effect) ? "defence" : sentence.side;
 			const key = [side, single, leading, choice, weapon];
 			if (isEither) key.push(JSON.stringify(effect));
 			const found = abilities.get(key.join()) ?? {
@@ -376,6 +374,14 @@ export function readChoices(
 		if (current.length > 0) last = current;
 	}
 	return [...abilities.values()];
+}
+
+/** Whether an effect is always one for the unit that's attacked. */
+function isDefensive(effect: Effect): boolean {
+	return (
+		DEFENSIVE_EFFECTS.includes(effect.type) ||
+		(effect.type === "limitedReroll" && effect.rolls.includes("save"))
+	);
 }
 
 /** The attacks of the phase that a rule is used in, unless it's used in both or neither. */

@@ -1,3 +1,4 @@
+import { isFor } from "@/catalogue/keywords";
 import type {
 	Ability,
 	Detachment,
@@ -6,10 +7,12 @@ import type {
 	Unit,
 } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
-import type { AttackType } from "@/simulation/types";
+import type { AttackType, Situation } from "@/simulation/types";
+import { settleDice } from "./mortal-wounds";
 import type {
 	Battle,
 	BattleAbility,
+	BattleModel,
 	BattleStratagem,
 	BattleUnit,
 	Side,
@@ -32,9 +35,14 @@ export interface StratagemOption {
 	version: number;
 	cp: number;
 	effects: Effect[];
+	/** The character that it's for, if the player selects one. */
+	model?: BattleModel;
 }
 
-/** The detachments that the army of a unit can use, including the armies that take it as an ally. */
+/**
+ * The detachments that the army of a unit can use, including those that let other armies take it as an ally. Those of
+ * the army that it was chosen from come first.
+ */
 export function getDetachments(
 	unit: BattleUnit,
 	datasheets: ReadonlyMap<string, Unit>,
@@ -44,11 +52,18 @@ export function getDetachments(
 	const datasheet = main && !main.custom ? datasheets.get(main.id) : undefined;
 	if (!datasheet) return [];
 
-	const armies = [...datasheet.armies, ...(datasheet.allyOf ?? [])];
-	return detachments.filter(({ army }) => armies.includes(army));
+	const { armies, allyIn = [] } = datasheet;
+	const usable = detachments.filter(
+		({ id, army }) => armies.includes(army) || allyIn.includes(id),
+	);
+	const isChosen = ({ army }: Detachment) => army === unit.army;
+	return [
+		...usable.filter(isChosen),
+		...usable.filter((detachment) => !isChosen(detachment)),
+	];
 }
 
-/** The stratagems of every detachment that can target a unit, or the characters attached to it. */
+/** The core stratagems and those of every detachment that can target a unit, or the characters attached to it. */
 export function getUnitStratagems(
 	unit: BattleUnit,
 	datasheets: ReadonlyMap<string, Unit>,
@@ -59,7 +74,15 @@ export function getUnitStratagems(
 			part.custom ? [] : (datasheets.get(part.id)?.stratagems ?? []),
 		),
 	);
-	return [...stratagems.values()].filter(({ id }) => ids.has(id));
+	const keywords = unit.parts.flatMap((part) => part.keywords);
+	return [...stratagems.values()].filter((stratagem) =>
+		isCore(stratagem) ? isFor(stratagem, keywords) : ids.has(stratagem.id),
+	);
+}
+
+/** Whether every army can use a stratagem, whatever its detachment is. */
+export function isCore({ detachment }: Stratagem): boolean {
+	return detachment === undefined;
 }
 
 /** Whether a side can use a stratagem for this type of attack, in the turn that it happens in. */
@@ -74,8 +97,12 @@ export function canUse(
 	return turn === (side === "attacker" ? "own" : "opponent");
 }
 
-/** The versions of these stratagems that change one side of a fight. */
+/**
+ * The versions of these stratagems that change a unit's side of a fight. Those for a character are there once for each
+ * of them.
+ */
 export function getStratagemOptions(
+	unit: BattleUnit,
 	stratagems: Stratagem[],
 	side: Side,
 	type: AttackType,
@@ -85,15 +112,54 @@ export function getStratagemOptions(
 		.flatMap((stratagem) => {
 			// Versions that only differ for the other side are the same to this one.
 			const seen = new Set<string>();
-			return stratagem.versions.flatMap(({ cp }, version) => {
-				const effects = getEffects(stratagem, version, side, type);
-				const key = JSON.stringify(effects);
-				if (effects.length === 0 || seen.has(key)) return [];
+			return stratagem.versions.flatMap(
+				({ cp }, version): StratagemOption[] => {
+					const effects = getEffects(stratagem, version, side, type).map(
+						(effect) => settleDice(unit, effect),
+					);
+					const key = JSON.stringify(effects);
+					if (effects.length === 0 || seen.has(key)) return [];
 
-				seen.add(key);
-				return { stratagem, version, cp, effects };
-			});
+					seen.add(key);
+					const option = { stratagem, version, cp, effects };
+					return stratagem.forCharacter
+						? getCharacters(unit).map((model) => ({ ...option, model }))
+						: [option];
+				},
+			);
 		});
+}
+
+/** The models of a unit that are characters. Those of a custom unit are if its keywords say so. */
+function getCharacters({ parts, models }: BattleUnit): BattleModel[] {
+	const custom = parts.filter(
+		(part) => part.custom && part.keywords.includes("CHARACTER"),
+	);
+	return models.filter(
+		({ character, count, partId }) =>
+			count > 0 && (character || custom.some(({ id }) => id === partId)),
+	);
+}
+
+/** The stratagem as it's used once the player has chosen one of its options. */
+export function chooseOption({
+	stratagem,
+	version,
+	model,
+}: StratagemOption): BattleStratagem {
+	return { ...stratagem, version, ...(model && { model: model.id }) };
+}
+
+/** Whether an option is the stratagem that a side uses. */
+export function isOptionUsed(
+	{ stratagem, version, model }: StratagemOption,
+	used: BattleStratagem | null,
+): boolean {
+	return (
+		used?.id === stratagem.id &&
+		used.version === version &&
+		used.model === model?.id
+	);
 }
 
 /**
@@ -112,6 +178,16 @@ export function isUsed(
 	);
 }
 
+/** What the attacker's stratagem tells about the fight: a unit that uses Crushing Impact has charged. */
+export function getImplied(
+	stratagem: BattleStratagem | null,
+	type: AttackType,
+): Partial<Situation> {
+	return isUsed(stratagem, "attacker", type) && stratagem.charged
+		? { charged: true }
+		: {};
+}
+
 /** Adds what the stratagem that a side uses does, as active abilities of the unit. */
 export function addStratagem(
 	unit: BattleUnit,
@@ -122,10 +198,12 @@ export function addStratagem(
 	if (!isUsed(stratagem, side, type)) return unit;
 
 	const { id, versions, version } = stratagem;
-	const partId = unit.parts[0]?.id ?? "";
+	const model = unit.models.find((other) => other.id === stratagem.model);
+	const partId = model?.partId ?? unit.parts[0]?.id ?? "";
 	const abilities = getAbilities(versions[version], side).map(
 		(ability, index): BattleAbility => ({
 			...ability,
+			...(model && { model: model.id, single: true }),
 			id: `${id}-${index}`,
 			partId,
 			active: true,
@@ -138,13 +216,19 @@ export function addStratagem(
 export function refreshStratagem(
 	used: BattleStratagem | null,
 	usable: Stratagem[],
+	unit: BattleUnit | null,
 ): BattleStratagem | null {
 	if (!used) return null;
 	const stratagem = usable.find(({ id }) => id === used.id);
 	if (!stratagem) return null;
 
+	const model = stratagem.forCharacter
+		? unit && getCharacters(unit).find(({ id }) => id === used.model)
+		: undefined;
+	if (stratagem.forCharacter && !model) return null;
+
 	const version = Math.min(used.version, stratagem.versions.length - 1);
-	const fresh = { ...stratagem, version };
+	const fresh = { ...stratagem, version, ...(model && { model: model.id }) };
 	return JSON.stringify(fresh) === JSON.stringify(used) ? used : fresh;
 }
 

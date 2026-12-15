@@ -1,3 +1,4 @@
+import { getBackfires } from "@/battle/mortal-wounds";
 import {
 	formatChance,
 	formatCount,
@@ -33,7 +34,11 @@ export function Statistics({ analysis, outcome }: StatisticsProps) {
 	const cost = getPoints(attacker);
 	const pointsLost = getPointsLost(defender, result);
 	const activations = getActivationsNeeded(fight, result);
-	const hazardDamage = getHazardDamage(attacker, fight.attack.weapons);
+	const { weapons } = fight.attack;
+	const ownLosses: [name: string, wounds: number][] = [
+		["Hazardous", getHazardDamage(attacker, weapons)],
+		...getBackfires(weapons),
+	];
 
 	const statistics: [label: string, value: string][] = [
 		["Worst 10%", worst ? `≤ ${worst}` : "0"],
@@ -52,10 +57,11 @@ export function Statistics({ analysis, outcome }: StatisticsProps) {
 	if (cost && pointsLost !== null) {
 		statistics.push(["Points return", formatChance(pointsLost / cost)]);
 	}
-	if (hazardDamage > 0) {
+	for (const [name, wounds] of ownLosses) {
+		if (wounds === 0) continue;
 		statistics.push([
-			"Lost to Hazardous",
-			formatCount(formatNumber(hazardDamage), "wound"),
+			`Lost to ${name}`,
+			formatCount(formatNumber(wounds), "wound"),
 		]);
 	}
 

@@ -20,11 +20,13 @@ export const SITUATION: Situation = {
 };
 
 type WeaponOptions = Partial<WeaponProfile> &
-	Partial<Pick<AttackingWeapon, "id" | "type" | "count" | "effects">>;
+	Partial<
+		Pick<AttackingWeapon, "id" | "type" | "count" | "effects" | "mortalWounds">
+	>;
 
 /** A weapon that hits on 3+ with Strength 4, AP0 and 1 damage, unless told otherwise. */
 export function createWeapon(options: WeaponOptions = {}): AttackingWeapon {
-	const { id, type, count, effects, ...profile } = options;
+	const { id, type, count, effects, mortalWounds, ...profile } = options;
 	return {
 		id: id ?? "weapon",
 		type: type ?? "ranged",
@@ -39,6 +41,7 @@ export function createWeapon(options: WeaponOptions = {}): AttackingWeapon {
 			keywords: [],
 			...profile,
 		},
+		...(mortalWounds && { mortalWounds }),
 	};
 }
 

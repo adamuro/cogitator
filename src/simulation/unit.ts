@@ -39,11 +39,6 @@ export class DefendingUnit {
 		return this.groups[index]?.wounds ?? 0;
 	}
 
-	/** The Wounds characteristic of a group's models. */
-	public getWounds(index: number): number {
-		return this.groups[index]?.group.wounds ?? 0;
-	}
-
 	public getLosses(index: number) {
 		const state = this.groups[index];
 		return {

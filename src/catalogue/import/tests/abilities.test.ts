@@ -427,12 +427,24 @@ describe("limited re-rolls", () => {
 				effects: [{ ...reroll("hit", "wound"), when: { attack: "ranged" } }],
 			},
 		]);
-		// Rolls that aren't part of an attack, such as saving throws, are left out.
+		// Rolls that aren't part of a fight, such as Charge rolls, are left out.
 		expect(
 			read(
-				"This unit's attacks can re-roll one Hit roll, one Wound roll or one saving throw.",
+				"This unit's attacks can re-roll one Hit roll, one Wound roll or one Charge roll.",
 			),
 		).toEqual([{ side: "attack", effects: [reroll("hit", "wound")] }]);
+	});
+
+	test("are one for each side if saving throws are among the rolls", () => {
+		const shared = { single: true, optional: true };
+		expect(
+			read(
+				"Once per turn, you can re-roll one Hit roll, one Wound roll or one saving throw made for the bearer.",
+			),
+		).toEqual([
+			{ ...shared, side: "attack", effects: [reroll("hit", "wound")] },
+			{ ...shared, side: "defence", effects: [reroll("save")] },
+		]);
 	});
 
 	test("can be listed in sentences of their own", () => {

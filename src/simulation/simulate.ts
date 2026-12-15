@@ -68,7 +68,7 @@ export function simulate(
 	}));
 	// Where each weapon is summarised, by its place among the weapons.
 	const places = attack.weapons.map(({ id }) => ids.indexOf(id));
-	const activation = new Activation(resolved);
+	const activation = new Activation(resolved, target.groups);
 	const groups = target.groups.map((group) => ({
 		group,
 		slain: new Tally(),

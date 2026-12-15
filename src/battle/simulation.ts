@@ -2,6 +2,7 @@ import type { Effect } from "@/simulation/effects";
 import {
 	hasAbility,
 	type KeywordName,
+	matchesKeywords,
 	parseKeyword,
 } from "@/simulation/keywords";
 import { simulate } from "@/simulation/simulate";
@@ -17,7 +18,8 @@ import { getModelId } from "./amounts";
 import { addArmyRules } from "./army-rules";
 import { addDetachments, NO_DETACHMENTS } from "./detachments";
 import { addEnhancement } from "./enhancements";
-import { addStratagem } from "./stratagems";
+import { getMortalWounds } from "./mortal-wounds";
+import { addStratagem, getImplied } from "./stratagems";
 import type {
 	Battle,
 	BattleAbility,
@@ -80,15 +82,6 @@ export function getFight({
 }: Battle): Fight | null {
 	if (!attacker || !defender) return null;
 
-	const weapons = getAttackingWeapons(
-		addStratagem(
-			addRules(attacker, detachments.attacker),
-			stratagems.attacker,
-			"attacker",
-			attackType,
-		),
-		attackType,
-	);
 	const target = getTarget(
 		addStratagem(
 			addRules(defender, detachments.defender),
@@ -97,9 +90,26 @@ export function getFight({
 			attackType,
 		),
 	);
-	return weapons.length > 0 && target.groups.length > 0
-		? { attack: { weapons, situation }, target }
-		: null;
+	const weapons = getAttackingWeapons(
+		addStratagem(
+			addRules(attacker, detachments.attacker),
+			stratagems.attacker,
+			"attacker",
+			attackType,
+		),
+		attackType,
+	).filter(
+		({ mortalWounds }) =>
+			!mortalWounds?.target ||
+			matchesKeywords(mortalWounds.target, target.keywords),
+	);
+	if (weapons.length === 0 || target.groups.length === 0) return null;
+
+	const implied = getImplied(stratagems.attacker, attackType);
+	return {
+		attack: { weapons, situation: { ...situation, ...implied } },
+		target,
+	};
 }
 
 /** Returns the preferred type of attack if the unit has weapons for it, or else what it's better at. */
@@ -128,21 +138,23 @@ export function getAttackType(
 }
 
 /**
- * Returns the weapons of a unit that attack, with everything that modifies them. A weapon that some of its
- * models use with wargear that changes their attacks, such as a weapon support system, attacks in shares: one
- * for the models with the wargear, and one for the rest. The shares have the id of the weapon.
+ * Returns the weapons of a unit that attack, with everything that modifies them, after the rules that inflict mortal
+ * wounds. A weapon that some of its models use with wargear that changes their attacks, such as a weapon support
+ * system, attacks in shares: one for the models with the wargear, and one for the rest. The shares have the id of the
+ * weapon.
  */
 export function getAttackingWeapons(
 	unit: BattleUnit,
 	type: AttackType,
 ): AttackingWeapon[] {
-	const bearers = getBearers(unit, "attack");
-	return sortByPart(unit.parts, unit.weapons).flatMap((weapon) => {
+	const abilities = getActiveAbilities(unit, "attack");
+	const bearers = addBearers(getBearers(unit, "attack"), abilities);
+	const weapons = sortByPart(unit.parts, unit.weapons).flatMap((weapon) => {
 		const profile = weapon.profiles[weapon.profile];
 		const count = getWeaponCount(unit, weapon);
 		if (!profile || weapon.type !== type || count === 0) return [];
 
-		const effects = [...weapon.effects, ...getWeaponEffects(unit, weapon)];
+		const effects = [...weapon.effects, ...getWeaponEffects(abilities, weapon)];
 		return getWeaponShares(unit, weapon, count, bearers).map(
 			(share): AttackingWeapon => ({
 				id: weapon.id,
@@ -153,12 +165,33 @@ export function getAttackingWeapons(
 			}),
 		);
 	});
+	return [...getMortalWounds(unit, abilities, type), ...weapons];
+}
+
+/** What a single model has that changes its attacks: its wargear, or an ability that the player selected it for. */
+type Carried = Pick<BattleWargear, "id" | "abilities">;
+
+/** Gives the abilities for a single model to the first one with its profile, next to the wargear that models have. */
+function addBearers(
+	wargear: Map<string, BattleWargear[][]>,
+	abilities: BattleAbility[],
+): Map<string, Carried[][]> {
+	const bearers = new Map<string, Carried[][]>(wargear);
+	for (const ability of abilities) {
+		if (!ability.model) continue;
+		const [first = [], ...others] = bearers.get(ability.model) ?? [];
+		bearers.set(ability.model, [
+			[...first, { id: ability.id, abilities: [ability] }],
+			...others,
+		]);
+	}
+	return bearers;
 }
 
 /** Some of a weapon, used by models that carry the same wargear for it. */
 interface WeaponShare {
 	count: number;
-	carried: BattleWargear[];
+	carried: Carried[];
 }
 
 /**
@@ -170,13 +203,10 @@ function getWeaponShares(
 	unit: BattleUnit,
 	weapon: BattleWeapon,
 	count: number,
-	bearers: Map<string, BattleWargear[][]>,
+	bearers: Map<string, Carried[][]>,
 ): WeaponShare[] {
 	const weights = getWeaponWeights(unit, weapon);
-	const shares = new Map<
-		string,
-		{ carried: BattleWargear[]; weight: number }
-	>();
+	const shares = new Map<string, { carried: Carried[]; weight: number }>();
 	for (const model of unit.models) {
 		const weight = weights.get(model.id) ?? 0;
 		if (weight === 0) continue;
@@ -259,15 +289,12 @@ function getWeaponWeights(
 }
 
 /** Wargear that changes the attacks of its bearer with this weapon, such as a weapon support system. */
-function changesWeapon(wargear: BattleWargear, weapon: BattleWeapon): boolean {
+function changesWeapon(wargear: Carried, weapon: BattleWeapon): boolean {
 	return getCarriedEffects([wargear], weapon).length > 0;
 }
 
 /** What the wargear of the models that use a weapon does for its attacks. */
-function getCarriedEffects(
-	carried: BattleWargear[],
-	weapon: BattleWeapon,
-): Effect[] {
+function getCarriedEffects(carried: Carried[], weapon: BattleWeapon): Effect[] {
 	return carried.flatMap(({ abilities }) =>
 		abilities
 			.filter(
@@ -281,14 +308,20 @@ function getCarriedEffects(
 	);
 }
 
-function getWeaponEffects(unit: BattleUnit, weapon: BattleWeapon): Effect[] {
-	return getActiveAbilities(unit, "attack")
+/** What the abilities of a unit do for all of a weapon. */
+function getWeaponEffects(
+	abilities: BattleAbility[],
+	weapon: BattleWeapon,
+): Effect[] {
+	return abilities
 		.filter(
 			(ability) =>
+				!ability.model &&
 				(!ability.single || ability.partId === weapon.partId) &&
 				(!ability.weapon || ability.weapon === weapon.name),
 		)
-		.flatMap(({ effects }) => effects);
+		.flatMap(({ effects }) => effects)
+		.filter(({ type }) => type !== "mortalWounds");
 }
 
 export function getTarget(unit: BattleUnit): Target {
@@ -453,9 +486,11 @@ function getActiveAbilities(
 
 /** Returns the facts about a fight that make a difference to these weapons. */
 export function getRelevantSituation(
-	weapons: AttackingWeapon[],
+	attacks: AttackingWeapon[],
 	situation: Situation,
 ): (keyof Situation)[] {
+	// Nothing changes the dice for mortal wounds.
+	const weapons = attacks.filter(({ mortalWounds }) => !mortalWounds);
 	const keywords = weapons.flatMap(({ profile, effects }) =>
 		[
 			...profile.keywords,

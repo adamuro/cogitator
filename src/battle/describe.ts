@@ -187,6 +187,14 @@ function getDescription(effect: Effect): string {
 			return describeReroll("save", effect.value);
 		case "limitedReroll":
 			return describeLimitedReroll(effect.value, effect.rolls);
+		case "mortalWounds":
+			return [
+				`${MORTAL_WOUND_DICE[effect.dice] ?? `${effect.dice}D6`}, a mortal wound for each ${effect.value}+`,
+				effect.max ? ` (up to ${effect.max})` : "",
+				effect.backfire
+					? `, and one to this unit for each ${effect.backfire === 1 ? "1" : `1-${effect.backfire}`}`
+					: "",
+			].join("");
 		case "keyword":
 			return formatKeyword(effect.value);
 		case "ignoreHitModifiers":
@@ -233,8 +241,20 @@ function describeReroll(roll: string, reroll: Reroll): string {
 
 const NUMBERS = ["", "one", "two", "three"];
 
+/** The dice of a rule that depend on the unit, for where it isn't known. */
+const MORTAL_WOUND_DICE: Record<string, string> = {
+	models: "1D6 per model",
+	toughness: "1D6 per point of Toughness",
+};
+
+/** Every kind of roll that the attacker makes. */
+const ATTACKER_ROLLS: LimitedRoll[] = ["attacks", "hit", "wound", "damage"];
+
 /** Describes a few re-rolls, such as "Re-roll one hit or wound roll" or "Re-roll 4 hit rolls". */
 function describeLimitedReroll(count: number, rolls: LimitedRoll[]): string {
+	if (ATTACKER_ROLLS.every((roll) => rolls.includes(roll))) {
+		return `Re-roll ${NUMBERS[count] ?? count} ${count === 1 ? "roll" : "rolls"} of any kind`;
+	}
 	const kinds =
 		rolls.length > 1
 			? `${rolls.slice(0, -1).join(", ")} or ${rolls.at(-1)}`

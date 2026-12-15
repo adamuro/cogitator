@@ -26,7 +26,7 @@ import {
 	getAttackType,
 	NO_SITUATION,
 } from "@/battle/simulation";
-import { NO_STRATAGEMS } from "@/battle/stratagems";
+import { addStratagem, isCore, NO_STRATAGEMS } from "@/battle/stratagems";
 import type {
 	Battle,
 	BattleDetachment,
@@ -205,7 +205,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	};
 	const isOpening = sharing === "opening";
 	const { analysis, isFailed } = useAnalysis(battle);
-	const colors = useColors(attacker, attackType);
+	const colors = useColors(attacker, battle.stratagems.attacker, attackType);
 	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, getFirstFolded);
 	const folded = storedFolded ?? NOT_FOLDED;
 	const isAllFolded = folded.attacker && folded.defender;
@@ -245,11 +245,12 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const changeDefender = (unit: BattleUnit) => changeUnit("defender", unit);
 	const changeStratagem = (side: Side, used: BattleStratagem | null) =>
 		change({ stratagems: { ...battle.stratagems, [side]: used } });
-	/** The army can then only use the stratagems of its detachments. */
+	/** The army can then only use core stratagems and those of its detachments. */
 	const changeDetachments = (side: Side, chosen: BattleDetachment[]) => {
 		const used = battle.stratagems[side];
 		const isUsable =
 			!used ||
+			isCore(used) ||
 			chosen.length === 0 ||
 			chosen.some(({ id }) => id === used.detachment);
 		change({
@@ -615,14 +616,27 @@ function getFightName({ attacker, defender }: Battle): string {
 		.join(" vs ");
 }
 
-/** Gives each attacking weapon a colour that it keeps for as long as it's used. */
-function useColors(attacker: BattleUnit | null, type: AttackType): ColorSlots {
+/** Gives each attacking weapon a colour that it keeps for as long as it's used, and a stratagem like Explosives too. */
+function useColors(
+	attacker: BattleUnit | null,
+	stratagem: BattleStratagem | null,
+	type: AttackType,
+): ColorSlots {
 	const [slots, setSlots] = useState<ColorSlots>([]);
 
-	const weapons = attacker ? getAttackingWeapons(attacker, type) : [];
+	const getIds = (unit: BattleUnit) =>
+		getAttackingWeapons(unit, type).map(({ id }) => id);
+	// The weapons come first, so that they have the same colours without the stratagem.
 	const assigned = assignColors(
 		slots,
-		weapons.map(({ id }) => id),
+		attacker
+			? [
+					...new Set([
+						...getIds(attacker),
+						...getIds(addStratagem(attacker, stratagem, "attacker", type)),
+					]),
+				]
+			: [],
 	);
 	if (assigned.some((id, index) => id !== slots[index])) setSlots(assigned);
 

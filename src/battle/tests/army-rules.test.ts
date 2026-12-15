@@ -210,6 +210,14 @@ describe("The rule of an army", () => {
 		expect(getArmyRules(ally, [])).toEqual([anywhere]);
 	});
 
+	test("depends on the army of the detachment, if there's one", () => {
+		const own = createDetachment();
+		const other = createDetachment({ army: "Others" });
+
+		expect(getArmyRules(createUnit(squad, "Faction"), [other])).toEqual([]);
+		expect(getArmyRules(createUnit(squad, "Others"), [own])).toEqual([pacts]);
+	});
+
 	test("can come from a detachment, for units with the keywords that it gives them", () => {
 		const detachment = createDetachment({
 			army: "Others",

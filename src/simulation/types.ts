@@ -25,6 +25,22 @@ export interface AttackingWeapon {
 	profile: WeaponProfile;
 	/** Modifiers that apply to this weapon's attacks. */
 	effects: Effect[];
+	/** Set for a rule that inflicts mortal wounds, such as Explosives, which goes with the weapons of the attack. */
+	mortalWounds?: MortalWounds;
+}
+
+/** Dice that inflict a mortal wound each if they're high enough. The attacks of the profile are the dice. */
+export interface MortalWounds {
+	/** The rule that they come from. */
+	name: string;
+	/** The lowest result that inflicts one. */
+	roll: number;
+	/** The most that they inflict. */
+	max?: number;
+	/** The highest result that inflicts one on the attacking unit itself. */
+	backfire?: number;
+	/** The keywords that the target needs, as in the condition of an effect. */
+	target?: string;
 }
 
 /** Facts about the fight that switch weapon abilities and modifiers on. */

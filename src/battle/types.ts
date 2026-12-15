@@ -40,6 +40,8 @@ export interface BattleAbility extends Ability {
 	partId: string;
 	active: boolean;
 	custom?: boolean;
+	/** The id of the models that it's for, of which only one has it, such as a character that the player selected. */
+	model?: string;
 }
 
 /** Wargear such as drones or shield generators, which the models can take as well as their weapons. */
@@ -60,6 +62,8 @@ export interface BattlePart {
 	keywords: string[];
 	/** Missing if the price isn't known. */
 	points?: Unit["points"];
+	/** Every army that it belongs to. It's an ally in others. */
+	armies?: string[];
 	/** The rules of its army that are for it. Allies in another army only have those that don't ask for their own. */
 	armyRules?: ArmyRule[];
 	custom?: boolean;
@@ -89,7 +93,7 @@ export interface BattleEnhancement extends Enhancement {
  * of all the data, so everything about it can be changed.
  */
 export interface BattleUnit {
-	/** The army that the player has chosen it from. */
+	/** The army that the player has chosen it from. Detachments of another army that takes it as an ally replace it. */
 	army?: string;
 	/** The first one is the unit that the others are attached to. */
 	parts: BattlePart[];
@@ -109,6 +113,8 @@ export interface BattleUnit {
 export interface BattleStratagem extends Stratagem {
 	/** The index of the version that's used. */
 	version: number;
+	/** The id of the CHARACTER model that it's used for, if the player selects one. */
+	model?: string;
 }
 
 /** A detachment that the army of a side is organised in, whose rules its units with their keywords have. */

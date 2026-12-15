@@ -8,8 +8,10 @@ import { isSimulated, parseKeyword } from "@/simulation/keywords";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
 import { getModelId, getPartSize, sumAmounts } from "./amounts";
 import { describeEffect } from "./describe";
+import { getArmy, isAlly } from "./detachments";
 import type {
 	BattleAbility,
+	BattleDetachment,
 	BattleModel,
 	BattlePart,
 	BattleUnit,
@@ -44,12 +46,7 @@ export function createUnit(unit: Unit, army?: string): BattleUnit {
 
 /** Adds a character to the unit that it leads or supports. */
 export function attachUnit(unit: BattleUnit, attached: Unit): BattleUnit {
-	const { id: partId, name, keywords, points } = attached;
-	const isAlly =
-		unit.army !== undefined && !attached.armies.includes(unit.army);
-	const armyRules = (attached.armyRules ?? []).filter(
-		({ forAllies }) => forAllies || !isAlly,
-	);
+	const { id: partId, name, keywords, points, armies, armyRules } = attached;
 	const models = attached.models.map((model, index) => ({
 		...model,
 		id: getModelId(partId, index),
@@ -97,7 +94,8 @@ export function attachUnit(unit: BattleUnit, attached: Unit): BattleUnit {
 					name,
 					keywords,
 					points,
-					...(armyRules.length > 0 && { armyRules }),
+					armies,
+					...(armyRules && { armyRules }),
 				},
 			],
 			models: sortModels([...unit.models, ...models]),
@@ -279,12 +277,14 @@ export function setSubstitute(
 
 /** The dice that the army of a unit keeps to use instead of rolling, such as "Miracle dice", if any. */
 export function getDice(
-	{ parts }: BattleUnit,
+	unit: BattleUnit,
 	datasheets: ReadonlyMap<string, Unit>,
+	detachments: BattleDetachment[],
 ): string | undefined {
-	return parts
-		.map(({ id, custom }) => (custom ? undefined : datasheets.get(id)?.dice))
-		.find(Boolean);
+	const army = getArmy(unit, detachments);
+	return unit.parts
+		.map(({ id, custom }) => (custom ? undefined : datasheets.get(id)))
+		.find((datasheet) => datasheet?.dice && !isAlly(datasheet, army))?.dice;
 }
 
 function setModifiers(

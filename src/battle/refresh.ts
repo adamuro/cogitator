@@ -50,7 +50,7 @@ export function fitBattle(
 		if (stratagems.size === 0) return used;
 
 		const usable = unit ? getUnitStratagems(unit, datasheets, stratagems) : [];
-		return refreshStratagem(used, usable);
+		return refreshStratagem(used, usable, unit);
 	};
 	const used = {
 		attacker: fitStratagem("attacker", attacker),
@@ -132,9 +132,8 @@ export function refreshUnit(
 }
 
 function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
-	const { id, name, keywords, points } = datasheet;
+	const { id, name, keywords, points, armies, armyRules } = datasheet;
 	const fresh = createUnit(datasheet, unit.army);
-	const armyRules = fresh.parts[0]?.armyRules;
 	const hasSameModels = hasSameItems(
 		id,
 		unit.models,
@@ -156,7 +155,7 @@ function refreshPart(unit: BattleUnit, datasheet: Unit): BattleUnit {
 	const parts = keepIfSame(
 		unit.parts.map((part) =>
 			part.id === id
-				? update(part, { name, keywords, points, armyRules })
+				? update(part, { name, keywords, points, armies, armyRules })
 				: part,
 		),
 		unit.parts,

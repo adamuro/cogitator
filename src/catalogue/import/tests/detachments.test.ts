@@ -263,6 +263,39 @@ describe("rules of an army", () => {
 		]);
 	});
 
+	test('are for the units that they say again, as in "that ADEPTUS MECHANICUS unit\'s attacks"', () => {
+		expect(
+			read(
+				"Friendly IMPERIAL KNIGHTS models have the following ability: Assisted Targeting (Aura): While a friendly ADEPTUS MECHANICUS unit is within 6\" of this model, that ADEPTUS MECHANICUS unit's ranged attacks have: +1 BS. [HEAVY].",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "skill", value: 1, when: { attack: "ranged" } },
+					{ type: "keyword", value: "HEAVY", when: { attack: "ranged" } },
+				],
+				optional: true,
+				keywords: ["ADEPTUS MECHANICUS"],
+			},
+		]);
+	});
+
+	test("are for the selected units, rather than others in the same sentence", () => {
+		expect(
+			read(
+				"You can select one friendly Genestealer Cults unit and one friendly Tyranids unit. If you do, that GENESTEALER CULTS unit from your army suffers D3+1 mortal wounds and until the start of your next Movement phase, each time a model in the selected TYRANIDS unit makes an attack, add 1 to the Hit roll.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "hitRoll", value: 1 }],
+				optional: true,
+				keywords: ["TYRANIDS"],
+			},
+		]);
+	});
+
 	test("aren't for the friendly units that the units they're for have to be near", () => {
 		expect(
 			read(

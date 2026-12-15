@@ -32,7 +32,16 @@ const fire: Stratagem = {
 		{ cp: 2, abilities: [] },
 	],
 };
-const stratagems = byId([fire]);
+/** A stratagem for one character, which every army can use. */
+const challenge: Stratagem = {
+	id: "challenge",
+	name: "Epic Challenge",
+	turn: "either",
+	attacks: ["melee"],
+	forCharacter: true,
+	versions: [{ cp: 1, abilities: [] }],
+};
+const stratagems = byId([fire, challenge]);
 
 function byId<T extends { id: string }>(items: T[]): ReadonlyMap<string, T> {
 	return new Map(items.map((item) => [item.id, item]));
@@ -101,6 +110,21 @@ describe("A shared fight", () => {
 		expect(rebuildFight(share(battle), datasheets, stratagems)).toEqual(
 			JSON.parse(JSON.stringify(battle)),
 		);
+	});
+
+	test("keeps the character that a stratagem is for", () => {
+		const attacker = attachUnit(createUnit(squad, squad.faction), leader);
+		const model = attacker.models.find(({ character }) => character)?.id;
+		const used = { ...challenge, version: 0, model };
+		const battle = createBattle({
+			attacker,
+			stratagems: { attacker: used, defender: null },
+		});
+
+		expect(model).toBeDefined();
+		expect(
+			rebuildFight(share(battle), datasheets, stratagems).stratagems.attacker,
+		).toEqual(used);
 	});
 
 	test("opens with the latest rules, but keeps what the player chose", () => {

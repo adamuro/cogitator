@@ -2,6 +2,7 @@ import { getTotals } from "./dice";
 import {
 	getChances,
 	getDamageChances,
+	getOpenFailures,
 	getSuffered,
 	type ResolvedDefence,
 	type ResolvedWeapon,
@@ -10,12 +11,12 @@ import {
 
 /** What the defender can still use in the activation. */
 export type Resources = Record<
-	"save" | "zeroUnsavedDamage" | "zeroFirstUnsavedDamage",
+	"save" | "rerollSave" | "zeroUnsavedDamage" | "zeroFirstUnsavedDamage",
 	number
 >;
 
 /** What the defender chooses when to use. */
-export type Choice = "save" | "zeroUnsavedDamage";
+export type Choice = "save" | "rerollSave" | "zeroUnsavedDamage";
 
 /** What is still to come of a weapon's attacks, after the one that the defender decides on. */
 export interface Remaining {
@@ -36,6 +37,11 @@ interface Threat {
 	save: number;
 	/** Whether a die that replaces the save makes it succeed. */
 	saveDie: boolean;
+	rerollSave: boolean;
+	/** The chance that a save succeeds when it's re-rolled. */
+	rerolled: number;
+	/** The chance that a failed save can be re-rolled, because no other rule has re-rolled it. */
+	open: number;
 	zeroUnsavedDamage: boolean;
 	zeroFirstUnsavedDamage: boolean;
 	/** The chance of losing each number of wounds to an attack whose save failed. */
@@ -53,6 +59,9 @@ interface Threat {
 const HARMLESS: Threat = {
 	save: 1,
 	saveDie: false,
+	rerollSave: false,
+	rerolled: 1,
+	open: 0,
 	zeroUnsavedDamage: false,
 	zeroFirstUnsavedDamage: false,
 	loss: [1],
@@ -64,9 +73,13 @@ const HARMLESS: Threat = {
 
 const NOTHING: Resources = {
 	save: 0,
+	rerollSave: 0,
 	zeroUnsavedDamage: 0,
 	zeroFirstUnsavedDamage: 0,
 };
+
+/** What the defender can use, in the order in which a state counts it. */
+const RULES = Object.keys(NOTHING) as (keyof Resources)[];
 
 /** Chances this small are left out of a distribution. */
 const NEGLIGIBLE = 1e-12;
@@ -81,6 +94,11 @@ export function protects(defence: ResolvedDefence, rule: keyof Resources) {
 /** Whether the defender's die makes a save against the group succeed. */
 export function canReplaceSave({ save, substitutes }: ResolvedDefence) {
 	return (substitutes.save?.value ?? 0) >= save.minimum;
+}
+
+/** Whether the defender's re-roll can be used for failed saves of the group, some of which would then succeed. */
+export function canRerollSave({ save, rerollSave }: ResolvedDefence) {
+	return rerollSave > 0 && save.minimum <= 6 && getOpenFailures(save) > 0;
 }
 
 /**
@@ -128,28 +146,23 @@ export class Survival {
 				: 0;
 		this.limits = {
 			save: getLimit("save"),
+			rerollSave: getLimit("rerollSave"),
 			zeroUnsavedDamage: getLimit("zeroUnsavedDamage"),
 			zeroFirstUnsavedDamage: getLimit("zeroFirstUnsavedDamage"),
 		};
-		this.steps = {
-			save: 1,
-			zeroUnsavedDamage: this.limits.save + 1,
-			zeroFirstUnsavedDamage:
-				(this.limits.save + 1) * (this.limits.zeroUnsavedDamage + 1),
-		};
-		const count =
-			this.steps.zeroFirstUnsavedDamage *
-			(this.limits.zeroFirstUnsavedDamage + 1);
+		this.steps = { ...NOTHING };
+		let count = 1;
+		for (const rule of RULES) {
+			this.steps[rule] = count;
+			count *= this.limits[rule] + 1;
+		}
 		for (let state = 0; state < count; state++) {
-			this.states.push({
-				save: state % this.steps.zeroUnsavedDamage,
-				zeroUnsavedDamage:
-					Math.floor(state / this.steps.zeroUnsavedDamage) %
-					(this.limits.zeroUnsavedDamage + 1),
-				zeroFirstUnsavedDamage: Math.floor(
-					state / this.steps.zeroFirstUnsavedDamage,
-				),
-			});
+			const left = { ...NOTHING };
+			for (const rule of RULES) {
+				left[rule] =
+					Math.floor(state / this.steps[rule]) % (this.limits[rule] + 1);
+			}
+			this.states.push(left);
 		}
 	}
 
@@ -184,13 +197,23 @@ export class Survival {
 		if (!next) return 0;
 
 		const health = Math.min(wounds, this.wounds);
-		const used = next.get(health, state - this.steps[choice]);
-		const kept =
-			choice === "save"
-				? threat.save * next.get(health, state) +
-					(1 - threat.save) * this.sufferFailure(next, threat, health, state)
-				: sufferDamage(next, threat.loss, health, state);
-		return used - kept;
+		const after = state - this.steps[choice];
+		switch (choice) {
+			case "save":
+				return (
+					next.get(health, after) - this.rollSave(next, threat, health, state)
+				);
+			case "rerollSave":
+				return (
+					this.rerollSave(next, threat, health, after) -
+					this.sufferFailure(next, threat, health, state)
+				);
+			case "zeroUnsavedDamage":
+				return (
+					next.get(health, after) -
+					sufferDamage(next, threat.loss, health, state)
+				);
+		}
 	}
 
 	/** The chance to survive from the start of a weapon on, before any of its dice are rolled. */
@@ -210,13 +233,17 @@ export class Survival {
 					? this.getChain(index, -1, false, threat.saves.length - 1)
 					: null;
 			start = this.fill((wounds, state) => {
-				const [chances, chain] =
-					inTurn && this.getLeft(state).save > 0
-						? [threat.saves, inTurn]
-						: [threat.failed, together];
+				const saves = inTurn && this.getLeft(state).save > 0 ? inTurn : null;
 				let chance = 0;
-				for (const [count, weight] of chances.entries()) {
-					chance += weight * (chain[count]?.get(wounds, state) ?? 0);
+				for (const [count, weight] of (saves
+					? threat.saves
+					: threat.failed
+				).entries()) {
+					chance +=
+						weight *
+						(saves
+							? (saves[count]?.get(wounds, state) ?? 0)
+							: this.resolveFailures(threat, together, count, wounds, state));
 				}
 				return chance;
 			});
@@ -300,10 +327,38 @@ export class Survival {
 		const chain = this.getChain(index, mortals, true, count);
 		let chance = 0;
 		for (const [offset, weight] of failures.chances.entries()) {
-			const table = chain[failures.first + offset];
-			chance += weight * (table?.get(wounds, state) ?? 0);
+			const failed = failures.first + offset;
+			chance +=
+				weight * this.resolveFailures(threat, chain, failed, wounds, state);
 		}
 		return chance;
+	}
+
+	/**
+	 * The chance to survive once the defender knows which of the saves that it rolled together failed. It can re-roll
+	 * one of them before it resolves them.
+	 * @param chain Tables for each number of failed saves.
+	 */
+	private resolveFailures(
+		threat: Threat,
+		chain: Table[],
+		failed: number,
+		wounds: number,
+		state: number,
+	): number {
+		const kept = chain[failed]?.get(wounds, state) ?? 0;
+		const canReroll =
+			threat.rerollSave && failed > 0 && this.getLeft(state).rerollSave > 0;
+		if (!canReroll || wounds === 0) return kept;
+
+		const after = state - this.steps.rerollSave;
+		const rerolled =
+			threat.rerolled *
+				this.resolveFailures(threat, chain, failed - 1, wounds, after) +
+			(1 - threat.rerolled) *
+				this.resolveFailures(threat, chain, failed, wounds, after);
+		const isOpen = 1 - (1 - threat.open) ** failed;
+		return kept + isOpen * Math.max(0, rerolled - kept);
 	}
 
 	/** One more failed save before what the table is for. */
@@ -315,8 +370,8 @@ export class Survival {
 
 	/**
 	 * One more save before what the table is for, which the defender can replace with a die before rolling it. Once
-	 * the die is used, it rolls the remaining saves together, which only makes a difference when it has Damage 0 to
-	 * choose for them.
+	 * the die is used, it rolls the remaining saves together, which only makes a difference when it has Damage 0 or a
+	 * re-roll to choose for them.
 	 */
 	private addSave(
 		next: Table,
@@ -325,21 +380,45 @@ export class Survival {
 	): Table {
 		return this.fill((wounds, state) => {
 			const left = this.getLeft(state);
-			if (
-				left.save === 0 &&
-				threat.zeroUnsavedDamage &&
-				left.zeroUnsavedDamage > 0
-			) {
-				return rollTogether(wounds, state);
-			}
+			const hasChoices =
+				(threat.zeroUnsavedDamage && left.zeroUnsavedDamage > 0) ||
+				(threat.rerollSave && left.rerollSave > 0);
+			if (left.save === 0 && hasChoices) return rollTogether(wounds, state);
 
-			const rolled =
-				threat.save * next.get(wounds, state) +
-				(1 - threat.save) * this.sufferFailure(next, threat, wounds, state);
+			const rolled = this.rollSave(next, threat, wounds, state);
 			return threat.saveDie && left.save > 0
 				? Math.max(rolled, next.get(wounds, state - this.steps.save))
 				: rolled;
 		});
+	}
+
+	/** The chance to survive one save, which the defender can re-roll if it fails, and then what the table is for. */
+	private rollSave(
+		next: Table,
+		threat: Threat,
+		wounds: number,
+		state: number,
+	): number {
+		let failure = this.sufferFailure(next, threat, wounds, state);
+		if (threat.rerollSave && this.getLeft(state).rerollSave > 0) {
+			const after = state - this.steps.rerollSave;
+			const rerolled = this.rerollSave(next, threat, wounds, after);
+			failure += threat.open * Math.max(0, rerolled - failure);
+		}
+		return threat.save * next.get(wounds, state) + (1 - threat.save) * failure;
+	}
+
+	/** The chance to survive a failed save that's re-rolled, and then what the table is for. */
+	private rerollSave(
+		next: Table,
+		threat: Threat,
+		wounds: number,
+		state: number,
+	): number {
+		return (
+			threat.rerolled * next.get(wounds, state) +
+			(1 - threat.rerolled) * this.sufferFailure(next, threat, wounds, state)
+		);
 	}
 
 	/** The chance to survive an attack whose save failed, and then what the table is for. */
@@ -364,13 +443,10 @@ export class Survival {
 	}
 
 	private getState(left: Resources): number {
-		const { limits, steps } = this;
-		return (
-			Math.min(left.save, limits.save) * steps.save +
-			Math.min(left.zeroUnsavedDamage, limits.zeroUnsavedDamage) *
-				steps.zeroUnsavedDamage +
-			Math.min(left.zeroFirstUnsavedDamage, limits.zeroFirstUnsavedDamage) *
-				steps.zeroFirstUnsavedDamage
+		return RULES.reduce(
+			(state, rule) =>
+				state + Math.min(left[rule], this.limits[rule]) * this.steps[rule],
+			0,
 		);
 	}
 
@@ -447,6 +523,9 @@ function getThreat(weapon: ResolvedWeapon, defence: ResolvedDefence): Threat {
 	return {
 		save,
 		saveDie: canReplaceSave(defence),
+		rerollSave: canRerollSave(defence),
+		rerolled: getChances({ ...defence.save, rerollUpTo: 0 }).success,
+		open: save < 1 ? getOpenFailures(defence.save) / (1 - save) : 0,
 		zeroUnsavedDamage: defence.zeroUnsavedDamage > 0,
 		zeroFirstUnsavedDamage: defence.zeroFirstUnsavedDamage > 0,
 		loss: getLoss(
@@ -508,7 +587,18 @@ function countHits(
 		scale(critical, hit.critical),
 	);
 	attack[0] = (attack[0] ?? 0) + 1 - hit.success;
-	return trim(mixPowers(attack, countAttacks(weapon)));
+	return limit(
+		trim(mixPowers(attack, countAttacks(weapon))),
+		weapon.maxHits ?? Number.POSITIVE_INFINITY,
+	);
+}
+
+/** Puts every number above the most together with it. */
+function limit(chances: Chances, most: number): Chances {
+	if (chances.length <= most + 1) return chances;
+	const kept = chances.slice(0, most + 1);
+	kept[most] = chances.slice(most).reduce((sum, chance) => sum + chance, 0);
+	return kept;
 }
 
 /** The chance of each number of attacks that a weapon makes. */

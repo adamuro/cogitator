@@ -69,8 +69,37 @@ it.each<[string, Effect]>([
 		"Re-roll 4 hit, wound or damage rolls",
 		{ type: "limitedReroll", value: 4, rolls: ["hit", "wound", "damage"] },
 	],
+	[
+		"Re-roll one roll of any kind",
+		{
+			type: "limitedReroll",
+			value: 1,
+			rolls: ["attacks", "hit", "wound", "damage"],
+		},
+	],
+	[
+		"Re-roll one save roll",
+		{ type: "limitedReroll", value: 1, rolls: ["save"] },
+	],
 ])("describes %s", (description, effect) => {
 	expect(describeEffect(effect)).toBe(description);
+});
+
+it("describes the dice for mortal wounds, and what they do to the unit itself", () => {
+	const describeDice = (
+		effect: Partial<Extract<Effect, { type: "mortalWounds" }>>,
+	) => describeEffect({ type: "mortalWounds", value: 4, dice: 6, ...effect });
+
+	expect(describeDice({})).toBe("6D6, a mortal wound for each 4+");
+	expect(describeDice({ dice: "models", value: 2, max: 6 })).toBe(
+		"1D6 per model, a mortal wound for each 2+ (up to 6)",
+	);
+	expect(describeDice({ dice: 12, value: 5, max: 6, backfire: 1 })).toBe(
+		"12D6, a mortal wound for each 5+ (up to 6), and one to this unit for each 1",
+	);
+	expect(describeDice({ when: { target: "MONSTER/VEHICLE" } })).toBe(
+		"6D6, a mortal wound for each 4+ against Monster/Vehicle",
+	);
 });
 
 it("describes the effects of an ability together", () => {

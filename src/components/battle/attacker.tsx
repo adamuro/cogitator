@@ -5,7 +5,7 @@ import {
 	getAttackingWeapons,
 	getRelevantSituation,
 } from "@/battle/simulation";
-import { addStratagem } from "@/battle/stratagems";
+import { addStratagem, getImplied } from "@/battle/stratagems";
 import type {
 	BattleDetachment,
 	BattleStratagem,
@@ -98,10 +98,16 @@ export function Attacker({
 				detachments={detachments}
 				onChangeDetachments={onChangeDetachments}
 			/>
-			<Modifiers unit={unit} side="attack" onChange={onChange} />
+			<Modifiers
+				unit={unit}
+				side="attack"
+				detachments={detachments}
+				onChange={onChange}
+			/>
 			<SituationToggles
 				options={getRelevantSituation(weapons, situation)}
 				situation={situation}
+				implied={getImplied(stratagem, attackType)}
 				onChange={onChangeSituation}
 			/>
 		</>

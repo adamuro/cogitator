@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { importStratagems, readStratagem } from "../stratagems";
+import { importStratagems, readStratagem, readTargets } from "../stratagems";
 
 /** A stratagem used on a unit of the player's army in their Shooting phase. */
 function createRow(effect: string, row: Record<string, string> = {}) {
@@ -81,6 +81,11 @@ describe("effects", () => {
 				"Until the end of the phase, improve the Armour Penetration characteristic of weapons equipped by models in both of your units by 1.",
 			),
 		).toEqual([[1, [["attack", [{ type: "ap", value: 1 }]]]]]);
+		expect(
+			readVersions(
+				"Until the end of the phase, models in those units can only make attacks that target that enemy unit. When doing so, each time such a model makes an attack, re-roll a Wound roll of 1.",
+			),
+		).toEqual([[1, [["attack", [{ type: "rerollWounds", value: "ones" }]]]]]);
 	});
 
 	test.each([
@@ -145,6 +150,155 @@ test("can re-roll one roll of each kind", () => {
 				],
 			],
 		],
+	]);
+});
+
+describe("mortal wounds", () => {
+	const roll = (dice: string) =>
+		`Select one enemy unit engaged with your unit. Roll ${dice}`;
+
+	test.each([
+		[
+			"six D6: for each 4+, that enemy unit suffers 1 mortal wound (06.02).",
+			{ value: 4, dice: 6 },
+		],
+		[
+			"one D6 for each model in your unit that is within Engagement Range of that enemy unit: for each 3+, that enemy unit suffers one mortal wound.",
+			{ value: 3, dice: "models" },
+		],
+		[
+			"one D6 for each model in your unit engaged with that enemy unit: For each 2+, that enemy unit suffers 1 mortal wound (to a maximum of 6 mortal wounds).",
+			{ value: 2, dice: "models", max: 6 },
+		],
+		[
+			"a number of D6 equal to the <b>T</b> characteristic of that model: for each 1, your unit suffers 1 mortal wound; for each 5+, that enemy unit suffers 1 mortal wound (to a maximum of 6 mortal wounds per unit).",
+			{ value: 5, dice: "toughness", max: 6, backfire: 1 },
+		],
+	])("are dealt by the dice in: Roll %s", (dice, expected) => {
+		expect(readVersions(roll(dice))).toEqual([
+			[1, [["attack", [{ type: "mortalWounds", ...expected }]]]],
+		]);
+	});
+
+	test.each([
+		[
+			"one enemy <b>MONSTER</b> / <b>VEHICLE</b> unit engaged with your unit",
+			"MONSTER/VEHICLE",
+		],
+		[
+			"one enemy unit (excluding <b>MONSTERS</b> and <b>VEHICLES</b>) engaged with your unit",
+			"NON-MONSTER/VEHICLE",
+		],
+	])("can only be for some targets: Select %s", (enemy, target) => {
+		expect(
+			readVersions(
+				`Select ${enemy} and roll six D6: For each 4+, that enemy unit suffers 1 mortal wound.`,
+			),
+		).toEqual([
+			[
+				1,
+				[
+					[
+						"attack",
+						[{ type: "mortalWounds", value: 4, dice: 6, when: { target } }],
+					],
+				],
+			],
+		]);
+	});
+
+	test.each([
+		// How many dice there are depends on what the unit is.
+		roll(
+			"one D6 for each model in your unit, or roll six D6 instead if your unit is a MONSTER unit: for each 4+, that enemy unit suffers 1 mortal wound.",
+		),
+		// One roll decides about all of them.
+		roll("one D6: On a 2+, that enemy unit suffers D3 mortal wounds."),
+		// The unit is gone by then.
+		"Roll eight D6: For each 4+, that enemy unit suffers 1 mortal wound. Then remove your unit from the battlefield.",
+	])("are left out if they can't be told: %s", (effect) => {
+		expect(readVersions(effect)).toEqual([]);
+	});
+
+	test("in the Charge phase go with melee attacks", () => {
+		const effect = roll(
+			"six D6: for each 4+, that enemy unit suffers 1 mortal wound.",
+		);
+		const read = (row: Record<string, string>) => {
+			const { attacks, charged } = readStratagem(createRow(effect, row));
+			return { attacks, charged };
+		};
+
+		expect(read({ phase: "Charge phase" })).toEqual({
+			attacks: ["melee"],
+			charged: true,
+		});
+		expect(read({ phase: "Charge phase", turn: "Opponent’s turn" })).toEqual({
+			attacks: ["melee"],
+		});
+		expect(read({ phase: "Movement phase" })).toEqual({ attacks: [] });
+	});
+});
+
+test("can re-roll whichever roll they're used after", () => {
+	const { versions } = readStratagem({
+		name: "COMMAND RE-ROLL",
+		cp_cost: "1",
+		description:
+			"<b>WHEN:</b> Any phase, just after you make one of the following rolls for a friendly unit or model:<br><ul><li><b>Advance roll</b></li><li><b>Damage roll</b></li><li><b>Hit roll</b></li><li><b>Save roll</b></li><li><b>Wound roll</b></li><li>A roll to determine the number of attacks generated with a weapon.</li></ul><br><b>TARGET:</b> That unit or model.<br><br><b>EFFECT:</b> You re-roll that roll. If you are rolling more than one dice together, select one of those dice to re-roll.",
+	});
+	const shared = { name: "Command Re-roll" };
+
+	expect(versions).toEqual([
+		{
+			cp: 1,
+			abilities: [
+				{
+					...shared,
+					side: "attack",
+					effects: [
+						{
+							type: "limitedReroll",
+							value: 1,
+							rolls: ["attacks", "hit", "wound", "damage"],
+						},
+					],
+				},
+				{
+					...shared,
+					side: "defence",
+					effects: [{ type: "limitedReroll", value: 1, rolls: ["save"] }],
+				},
+			],
+		},
+	]);
+});
+
+test("can be for one character that the player selects", () => {
+	const effect =
+		"Select one <b>CHARACTER</b> model in your unit. Until the end of the phase, that model’s melee weapons have the [PRECISION] ability.";
+
+	expect(readStratagem(createRow(effect)).forCharacter).toBe(true);
+	expect(readVersions(effect)).toEqual([
+		[
+			1,
+			[
+				[
+					"attack",
+					[{ type: "keyword", value: "PRECISION", when: { attack: "melee" } }],
+				],
+			],
+		],
+	]);
+});
+
+test("can hide the unit, and others behind it", () => {
+	expect(
+		readVersions(
+			"Until the end of the phase, each time an attack targets either your <b>SMOKE</b> unit, or a unit that is not <b>fully visible</b> to the attacking model because of one or more models in your <b>SMOKE</b> unit, the target has the <b>benefit of cover</b> against that attack (13.08).",
+		),
+	).toEqual([
+		[1, [["defence", [{ type: "cover", when: { attack: "ranged" } }]]]],
 	]);
 });
 
@@ -245,4 +399,79 @@ test("only stratagems that change attacks are imported", () => {
 	expect(importStratagems(rows, detachments).map(({ id }) => id)).toEqual([
 		"shooting",
 	]);
+});
+
+test("stratagems are in the order of their ids", () => {
+	const effect = "Your unit's attacks have [LETHAL HITS].";
+	const rows = ["03", "01", "02"].map((id) =>
+		createRow(effect, { id, type: "Core Stratagem", detachment_id: "" }),
+	);
+
+	expect(importStratagems(rows, []).map(({ id }) => id)).toEqual([
+		"01",
+		"02",
+		"03",
+	]);
+});
+
+test("core stratagems are for every army, with the keywords of their units", () => {
+	const effect = "Your unit's attacks have [LETHAL HITS].";
+	const createCoreRow = (id: string, type: string, target: string) =>
+		createRow(effect, {
+			id,
+			type,
+			detachment_id: "",
+			description: `<b>TARGET:</b> ${target}<br><br><b>EFFECT:</b> ${effect}`,
+		});
+
+	expect(
+		importStratagems(
+			[
+				createCoreRow("all", "Core Stratagem", "That unit or model."),
+				createCoreRow(
+					"some",
+					"Core Stratagem",
+					"One friendly unengaged <b>EXPLOSIVES</b>/<b>GRENADES</b> unit that is eligible to shoot.",
+				),
+				createCoreRow("old", "Core – Wargear Stratagem", "That unit."),
+			],
+			[],
+		).map(({ id, detachment, keywords }) => [id, detachment, keywords]),
+	).toEqual([
+		["all", undefined, undefined],
+		["some", undefined, ["EXPLOSIVES", "GRENADES"]],
+	]);
+});
+
+describe("targets", () => {
+	test.each([
+		[
+			"One Drukhari or Harlequins unit from your army that has not been selected to fight this phase.",
+			["DRUKHARI", "HARLEQUINS"],
+		],
+		[
+			"That GENESTEALER CULTS MOUNTED / VEHICLE unit.",
+			["GENESTEALER CULTS MOUNTED", "VEHICLE"],
+		],
+		[
+			"One Astra Militarum and one GENESTEALER CULTS unit from your army.",
+			["ASTRA MILITARUM", "GENESTEALER CULTS"],
+		],
+		[
+			"Up to two Wracks units from your army, or one other Drukhari unit from your army.",
+			["WRACKS", "DRUKHARI"],
+		],
+		[
+			"One Heretic Astartes Infantry (excluding Damned units) or Heretic Astartes Mounted unit from your army.",
+			["HERETIC ASTARTES INFANTRY", "HERETIC ASTARTES MOUNTED"],
+		],
+		["That unit.", []],
+		["One unit from your army.", []],
+	])('in "%s" are named by keywords', (target, keywords) => {
+		expect(
+			readTargets({
+				description: `<b>WHEN:</b> When a friendly ORKS unit is selected to shoot.<br><b>TARGET:</b> ${target}<br><b>EFFECT:</b> Your NECRONS unit can shoot.`,
+			}),
+		).toEqual(keywords);
+	});
 });

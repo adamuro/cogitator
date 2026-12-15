@@ -10,7 +10,8 @@ export function mergeCopies(units: Unit[]): Unit[] {
 
 	// The originals are older, so they have lower ids.
 	for (const unit of [...units].sort((a, b) => a.id.localeCompare(b.id))) {
-		const key = `${unit.faction}: ${unit.name}`;
+		// Names can be written differently, such as "Death Korps Of Krieg".
+		const key = `${unit.faction}: ${unit.name}`.toLowerCase();
 		const original = originals.get(key);
 		originals.set(
 			key,
@@ -19,7 +20,7 @@ export function mergeCopies(units: Unit[]): Unit[] {
 						...original,
 						allyOf: [...(original.allyOf ?? []), ...(unit.allyOf ?? [])],
 						leads: [...original.leads, ...unit.leads],
-						// The copies can also use the stratagems of the armies that take them as allies.
+						// The copies can also be targeted with the stratagems of the armies that take them as allies.
 						stratagems: [
 							...new Set([...original.stratagems, ...unit.stratagems]),
 						],

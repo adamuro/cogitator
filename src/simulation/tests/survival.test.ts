@@ -17,6 +17,7 @@ const lascannon = { ...sure, id: "lascannon", damage: "D6+1" };
 
 const NONE: Resources = {
 	save: 0,
+	rerollSave: 0,
 	zeroUnsavedDamage: 0,
 	zeroFirstUnsavedDamage: 0,
 };
@@ -103,6 +104,60 @@ describe("a die for a save", () => {
 
 		// Used, the model survives the lascannon 11 times in 36. Kept, it only dies to a failed save of 2+.
 		expect(gain).toBeCloseTo(11 / 36 - 5 / 6);
+	});
+});
+
+describe("a re-roll of one save", () => {
+	const once: Effect = { type: "limitedReroll", value: 1, rolls: ["save"] };
+	const REROLL: Resources = { ...NONE, rerollSave: 1 };
+
+	it("is better kept against a weapon that doesn't kill", () => {
+		const survival = createSurvival(
+			[bolter, lascannon],
+			createModel(2, 4, [once]),
+			REROLL,
+		);
+		const getGain = (wounds: number) =>
+			survival.getGain(0, "rerollSave", wounds, REROLL, {
+				saves: 0,
+				failed: 0,
+				mortals: 0,
+			});
+
+		// Kept, the model survives the lascannon 19 times in 24, with or without the wound that the bolter takes.
+		const kept = 1 - (5 / 12) * (1 / 2);
+		expect(getGain(2)).toBeCloseTo(7 / 12 - kept);
+		expect(getGain(1)).toBeCloseTo((1 / 2) * (7 / 12));
+	});
+
+	it("goes together with a die for a save, Damage 0 and other re-rolls", () => {
+		const effects: Effect[] = [
+			once,
+			{ type: "rerollSaves", value: "ones" },
+			{ type: "substituteSave", value: 6 },
+			{ type: "zeroUnsavedDamage", value: 1 },
+		];
+		const target = createTarget(
+			[{ models: 1, toughness: 6, wounds: 6, save: 3 }],
+			{ effects },
+		);
+		const weapons: WeaponOptions[] = [
+			{ id: "bolt rifle", attacks: "8", ap: 1 },
+			{ id: "plasma", attacks: "D3", strength: 8, ap: 3, damage: "2" },
+			{ ...lascannon, keywords: [], strength: 12, ap: 3, count: 3 },
+		];
+		const limits: Resources = { ...REROLL, save: 1, zeroUnsavedDamage: 1 };
+		const { destroyed } = simulate({
+			attack: { weapons: weapons.map(createWeapon), situation: SITUATION },
+			target,
+		});
+
+		expect(
+			Math.abs(
+				createSurvival(weapons, target, limits).getChance(6, limits) -
+					(1 - destroyed),
+			),
+		).toBeLessThan(0.015);
 	});
 });
 

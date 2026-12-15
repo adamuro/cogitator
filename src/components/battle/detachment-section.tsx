@@ -2,7 +2,7 @@
 
 import { describeEffect } from "@/battle/describe";
 import { getSideRules, hasNewSwitches } from "@/battle/rules";
-import { getDetachments, isUsed } from "@/battle/stratagems";
+import { getDetachments, getUnitStratagems, isUsed } from "@/battle/stratagems";
 import type {
 	BattleDetachment,
 	BattleStratagem,
@@ -10,7 +10,11 @@ import type {
 	Side,
 } from "@/battle/types";
 import { getSubstitute } from "@/battle/unit";
-import { useDatasheets, useDetachments } from "@/hooks/catalogue";
+import {
+	useDatasheets,
+	useDetachments,
+	useStratagems,
+} from "@/hooks/catalogue";
 import type { AttackType } from "@/simulation/types";
 import { DetachmentMenu } from "./detachments";
 import { DiceMenu } from "./dice-menu";
@@ -43,8 +47,12 @@ export function DetachmentSection({
 	onChangeDetachments,
 }: DetachmentSectionProps) {
 	const sections = useSections();
-	const usable = getDetachments(unit, useDatasheets(), useDetachments());
-	if (usable.length === 0) return null;
+	const datasheets = useDatasheets();
+	const usable = getDetachments(unit, datasheets, useDetachments());
+	const stratagems = getUnitStratagems(unit, datasheets, useStratagems());
+	// Custom units have no army, but every unit can use core stratagems.
+	const hasDetachments = usable.length > 0;
+	if (!hasDetachments && stratagems.length === 0) return null;
 
 	const abilitySide = side === "attacker" ? "attack" : "defence";
 	const substitute = getSubstitute(unit, abilitySide);
@@ -70,8 +78,12 @@ export function DetachmentSection({
 	};
 
 	return (
-		<PanelSection id="detachment" title="Detachment" active={active}>
-			<div className="-my-1 space-y-1">
+		<PanelSection
+			id="detachment"
+			title={hasDetachments ? "Detachment" : "Stratagem"}
+			active={active}
+		>
+			<div className="-mb-1 space-y-1">
 				<DetachmentMenu
 					unit={unit}
 					chosen={detachments}
@@ -100,6 +112,7 @@ export function DetachmentSection({
 					side={side}
 					unit={unit}
 					attackType={attackType}
+					detachments={detachments}
 					onChange={onChange}
 				/>
 			</div>

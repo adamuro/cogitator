@@ -49,3 +49,12 @@ test("the original can use the stratagems of its copies", () => {
 		["mechanicus", "both", "knights"],
 	]);
 });
+
+test("copies can write the name of a unit differently", () => {
+	const units = mergeCopies([
+		createUnit("1", "Death Korps of Krieg"),
+		createUnit("2", "Death Korps Of Krieg"),
+	]);
+
+	expect(units.map(({ name }) => name)).toEqual(["Death Korps of Krieg"]);
+});

@@ -3,7 +3,7 @@ import { getWeaponName } from "@/battle/unit";
 import type { BattleAnalysis } from "@/hooks/analysis";
 import type { AttackingWeapon, WeaponResult } from "@/simulation/types";
 
-/** The result of a weapon, together with everything that the charts show about it. */
+/** The result of a weapon, or of a rule like Explosives, together with everything that the charts show about it. */
 export interface WeaponSummary extends WeaponResult {
 	name: string;
 	color: string;
@@ -26,7 +26,10 @@ export function getWeaponSummaries(
 		const owned = battle.attacker?.weapons.find(
 			({ id }) => id === weaponResult.id,
 		);
-		if (!battle.attacker || !owned || !most) return [];
+		const name =
+			most?.mortalWounds?.name ??
+			(battle.attacker && owned && getWeaponName(battle.attacker, owned));
+		if (!most || !name) return [];
 
 		return {
 			...weaponResult,
@@ -34,7 +37,7 @@ export function getWeaponSummaries(
 				...most,
 				count: shares.reduce((sum, { count }) => sum + count, 0),
 			},
-			name: getWeaponName(battle.attacker, owned),
+			name,
 			color: getColor(colors, weaponResult.id),
 		};
 	});

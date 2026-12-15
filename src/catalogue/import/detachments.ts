@@ -7,18 +7,18 @@ import type {
 	UnitKeywords,
 } from "../types";
 import { IF_ACTIVE, ONE_OF, readChoices } from "./abilities";
+import {
+	EXCLUDING,
+	isModels,
+	LIST,
+	NAME,
+	NAMES,
+	NOUN,
+	readKeywords,
+	splitKeywords,
+} from "./keywords";
 import type { Row } from "./tables";
 import { toPlainText, toRuleName } from "./text";
-
-/** A word of a keyword, which starts with a capital letter or a number, as in "Adeptus", "ADEPTUS" or "1st". */
-const WORD = "(?:\\p{Lu}|\\d+\\p{L})[\\p{L}\\p{N}'’%-]*";
-/** A keyword, such as "Adeptus Astartes Vehicle", "Avatar of Khaine" or "Blades for Hire". */
-const NAME = `${WORD}(?: (?:of the|of|the|for|OF THE|OF|THE|FOR) ${WORD}| ${WORD})*`;
-/** One or more keywords, as in "Wraithblades, Wraithguard or Wraithlord". */
-const LIST = `${NAME}(?:(?:,? or |,? and |, | ?/ ?)${NAME})*`;
-const NAMES = `(?<names>${LIST})`;
-const EXCLUDING = "(?: ?\\(excluding (?<excluded>[^)]*)\\))?";
-const NOUN = "(?<noun>units?|models?)(['’]s?)?";
 
 /**
  * The units of the army that a rule is about, such as "friendly ADEPTUS CUSTODES units", "each time an ASTRA
@@ -26,6 +26,8 @@ const NOUN = "(?<noun>units?|models?)(['’]s?)?";
  * The groups are what's before the keywords, the keywords, the noun, its possessive and what's excluded.
  */
 const UNITS = [
+	// "Each time a model in the selected TYRANIDS unit", which can come after another unit in the same sentence.
+	new RegExp(`(\\bthe selected )${NAMES} ${NOUN}`, "gu"),
 	// Friendly units that are "within 6" of" or "visible to" the ones that a rule is about are other units, and so is
 	// the one that "is your WARLORD". After "friendly", a word in lower case is a keyword too, as in "friendly
 	// grav-assault units".
@@ -129,6 +131,8 @@ const LEADER = new RegExp(
  */
 const MENTIONS =
 	/\b(?:(?<enemy>enemy(?: [\p{Lu}\d][\p{L}\d'’-]*)* units?|units? from your opponent['’]s army)|(?<that>[Tt]hat model['’]s unit|[Tt]hat (?:unit|model))|(?<your>[Yy]our (?:unit|model))|this unit|the bearer['’]s unit)\b/gu;
+/** "That ADEPTUS MECHANICUS unit's ranged attacks", which says again what the unit is. */
+const THAT_UNIT = new RegExp(`\\b([Tt]hat) ${NAMES} (units?|models?)\\b`, "gu");
 /** A unit can't target itself, so the unit that this unit's attacks target is an enemy unit. */
 const TARGETED = /\bmakes? an? (?:melee |ranged )?attacks? that targets? $/;
 
@@ -485,10 +489,6 @@ function findUnits(sentence: string): UnitKeywords | undefined {
 	return undefined;
 }
 
-function isModels(noun: string): boolean {
-	return /^models?$/i.test(noun);
-}
-
 /** An aura of the bearer of an enhancement always reaches the bearer's own unit. */
 const BEARER_AURA =
 	/\b[Ww]hile this unit is within \d+" of the bearer(?:'s unit)?,? /g;
@@ -511,14 +511,18 @@ function toThisUnit(sentence: string): string {
 			),
 		sentence.replace(LEADER, "$1hile this model is leading a unit"),
 	);
+	const text = named.replace(
+		THAT_UNIT,
+		(_, that: string, _names, noun: string) => `${that} ${noun}`,
+	);
 	let isEnemy = false;
-	return named
+	return text
 		.replace(MENTIONS, (mention: string, ...rest) => {
 			const offset: number = rest.at(-3);
 			const { enemy, that, your }: Record<string, string | undefined> =
 				rest.at(-1);
 			if (that) {
-				isEnemy ||= TARGETED.test(named.slice(0, offset));
+				isEnemy ||= TARGETED.test(text.slice(0, offset));
 				if (isEnemy) return mention;
 				return mention.startsWith("T") ? "This unit" : "this unit";
 			}
@@ -527,29 +531,4 @@ function toThisUnit(sentence: string): string {
 			return mention;
 		})
 		.replace(BEARER_AURA, "");
-}
-
-/** Reads keywords such as "Adeptus Custodes Infantry or Mounted", and those that are excluded. */
-function readKeywords(names = "", excluded = "", models = false): UnitKeywords {
-	const keywords = splitKeywords(names);
-	const without = splitKeywords(
-		excluded.replace(/\b(?:units?|models?)\b/gi, ""),
-	);
-	return {
-		...(keywords.length > 0 && { keywords }),
-		...(without.length > 0 && { excluded: without }),
-		...(models && keywords.length + without.length > 0 && { models }),
-	};
-}
-
-function splitKeywords(text: string): string[] {
-	return text
-		.split(/,? or |,? and |, | ?\/ ?/)
-		.map((name) =>
-			name
-				.replace(/^\d+(?=\p{L})|%/gu, "")
-				.trim()
-				.toUpperCase(),
-		)
-		.filter(Boolean);
 }

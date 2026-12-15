@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
 import { getAttackingWeapons } from "@/battle/simulation";
-import type { BattleUnit, Side } from "@/battle/types";
+import type { BattleDetachment, BattleUnit, Side } from "@/battle/types";
 import { getDice, getSubstitute, setSubstitute } from "@/battle/unit";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +41,8 @@ interface DiceMenuProps {
 	side: Side;
 	unit: BattleUnit;
 	attackType: AttackType;
+	/** The detachments of the army, which can be another one than the unit's own. */
+	detachments: BattleDetachment[];
 	onChange: (unit: BattleUnit) => void;
 }
 
@@ -48,8 +50,14 @@ interface DiceMenuProps {
  * Uses one of the dice that the army keeps, such as a Miracle dice, for one roll of the unit or one against it.
  * Only units whose army has such dice show it.
  */
-export function DiceMenu({ side, unit, attackType, onChange }: DiceMenuProps) {
-	const dice = getDice(unit, useDatasheets());
+export function DiceMenu({
+	side,
+	unit,
+	attackType,
+	detachments,
+	onChange,
+}: DiceMenuProps) {
+	const dice = getDice(unit, useDatasheets(), detachments);
 	const [isOpen, setIsOpen] = useState(false);
 	const trigger = useRef<HTMLButtonElement>(null);
 	if (!dice) return null;

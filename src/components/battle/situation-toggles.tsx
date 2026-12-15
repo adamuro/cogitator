@@ -7,6 +7,8 @@ interface SituationTogglesProps {
 	/** The facts that can be changed. */
 	options: (keyof Situation)[];
 	situation: Situation;
+	/** The facts that something else has settled, so the player can't change them. */
+	implied?: Partial<Situation>;
 	onChange: (situation: Situation) => void;
 }
 
@@ -14,16 +16,18 @@ interface SituationTogglesProps {
 export function SituationToggles({
 	options,
 	situation,
+	implied = {},
 	onChange,
 }: SituationTogglesProps) {
 	if (options.length === 0) return null;
 
+	const facts = { ...situation, ...implied };
 	return (
 		<PanelSection
 			id="situation"
 			title="Situation"
 			active={options
-				.filter((option) => situation[option])
+				.filter((option) => facts[option])
 				.map((option) => SITUATIONS[option])}
 		>
 			<div className="flex flex-wrap gap-1.5">
@@ -31,7 +35,8 @@ export function SituationToggles({
 					<Toggle
 						key={option}
 						title={SITUATION_HINTS[option]}
-						pressed={situation[option]}
+						pressed={facts[option]}
+						disabled={option in implied}
 						onClick={() =>
 							onChange({ ...situation, [option]: !situation[option] })
 						}

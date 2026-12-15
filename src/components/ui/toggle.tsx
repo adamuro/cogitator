@@ -12,7 +12,7 @@ export function Toggle({
 			type="button"
 			aria-pressed={pressed}
 			className={cn(
-				"min-h-8 rounded-md bg-muted px-2.5 py-1 text-left text-sm leading-tight transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected aria-pressed:text-selected-foreground",
+				"min-h-8 rounded-md bg-muted px-2.5 py-1 text-left text-sm leading-tight transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-pressed:bg-selected aria-pressed:text-selected-foreground",
 				className,
 			)}
 			{...props}

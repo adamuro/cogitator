@@ -1,5 +1,6 @@
 import type { Catalogue, Unit } from "../types";
 import { importAbilities, readAbility } from "./abilities";
+import { grantAllyKeywords, importAllyRules, limitAllies } from "./allies";
 import { getArmies, shareWithChapters } from "./armies";
 import { addArmyRules, importArmyRules } from "./army-rules";
 import { mergeCopies } from "./copies";
@@ -38,15 +39,25 @@ export function buildCatalogue(
 		tables.Datasheets_abilities,
 		tables.Detachment_abilities,
 	);
-	const detachments = importDetachments(
+	const ownDetachments = importDetachments(
 		tables.Detachments,
 		factions,
 		tables.Detachment_abilities,
 		tables.Enhancements,
 		armyRules.map(({ rule }) => rule),
 	);
+	const allyRules = importAllyRules(
+		tables.Abilities,
+		tables.Detachment_abilities,
+		ownDetachments,
+		factions,
+	);
+	const detachments = grantAllyKeywords(ownDetachments, allyRules);
 	const stratagems = importStratagems(tables.Stratagems, detachments);
-	const stratagemIds = new Set(stratagems.map(({ id }) => id));
+	// Core stratagems say themselves which units they're for, custom ones included.
+	const stratagemIds = new Set(
+		stratagems.flatMap(({ id, detachment }) => (detachment ? id : [])),
+	);
 
 	const models = groupBy(tables.Datasheets_models, "datasheet_id");
 	const composition = groupBy(
@@ -148,10 +159,17 @@ export function buildCatalogue(
 			.flatMap(({ keyword }) => keyword ?? []);
 
 	const updated = tables.Last_update[0]?.last_update?.split(" ")[0] ?? "";
+	const merged = limitAllies(
+		mergeCopies(units),
+		detachments,
+		allyRules,
+		stratagems,
+		tables.Stratagems,
+	);
 	return {
 		updated,
 		units: addArmyRules(
-			shareWithChapters(mergeCopies(units), getFactionKeywords),
+			shareWithChapters(merged, getFactionKeywords),
 			armyRules,
 			tables.Datasheets_abilities,
 		).sort((a, b) => a.name.localeCompare(b.name)),

@@ -1,10 +1,10 @@
+import { isFor } from "@/catalogue/keywords";
 import type { Enhancement } from "@/catalogue/types";
 import { getUnitArmyRules } from "./army-rules";
 import {
 	getHolders,
 	getPartKeywords,
 	isActive,
-	isFor,
 	keepSwitched,
 	toAbilities,
 	type UnitRule,

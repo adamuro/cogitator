@@ -141,6 +141,8 @@ export interface Unit {
 	armies: string[];
 	/** Other armies that can take it as an ally. */
 	allyOf?: string[];
+	/** The ids of the detachments of those armies that can, which is often only one. */
+	allyIn?: string[];
 	/** What it costs, from the smallest to the largest size. */
 	points: { models: number; cost: number }[];
 	/** In upper case. */
@@ -154,7 +156,7 @@ export interface Unit {
 	armyRules?: ArmyRule[];
 	/** The ids of the units that this unit can lead or support. */
 	leads: string[];
-	/** The ids of the stratagems that can be used on it, out of those in the catalogue. */
+	/** The ids of the stratagems of detachments that can be used on it, out of those in the catalogue. */
 	stratagems: string[];
 	/** The dice that its army keeps to use instead of rolling, such as "Miracle dice". */
 	dice?: string;
@@ -181,7 +183,7 @@ export interface Detachment {
 	abilities: UnitAbility[];
 	/** Those that change a fight, for the characters of the army, and upgrades for its other units. */
 	enhancements: Enhancement[];
-	/** Keywords that its rule gives to units, which its abilities, enhancements and stratagems can be for. */
+	/** Keywords that its rule or its army gives to units, which its abilities, enhancements and stratagems can be for. */
 	grants?: KeywordGrant[];
 	/** The rules of an army that it gives to units that don't have them otherwise, such as allies. */
 	gains?: (ArmyRule & UnitKeywords)[];
@@ -242,10 +244,19 @@ export interface Stratagem {
 	name: string;
 	/** Whose turn it's used in, by the player who uses it. */
 	turn: "own" | "opponent" | "either";
-	/** The attacks that it can be used for, by the phase that it's used in. */
+	/**
+	 * The attacks that it can be used for, by the phase that it's used in. Units fight after they charge, so mortal wounds
+	 * in the Charge phase go with melee attacks.
+	 */
 	attacks: AttackType[];
-	/** The id of the detachment that it belongs to. */
-	detachment: string;
+	/** Whether it's used after the unit has charged. */
+	charged?: boolean;
+	/** The id of the detachment that it belongs to. Every army can use core stratagems, which have none. */
+	detachment?: string;
+	/** The keywords of the units that a core stratagem is for, which need one of them. Missing if it's for every unit. */
+	keywords?: string[];
+	/** Whether it's for one CHARACTER model of the unit, which the player selects. */
+	forCharacter?: boolean;
 	/** The ways that it can be used, such as one effect or another, or a stronger one for some units. */
 	versions: StratagemVersion[];
 }

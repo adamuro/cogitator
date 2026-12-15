@@ -291,7 +291,7 @@ function readFootnote(text: string): Footnote | null {
 		: null;
 }
 
-function readNumber(text = "1"): number {
+export function readNumber(text = "1"): number {
 	return NUMBERS[text.toLowerCase()] ?? (Number.parseInt(text, 10) || 1);
 }
 

@@ -758,8 +758,26 @@ describe("dice that replace a roll", () => {
 			[squad.parts[0]?.id ?? "", createSquad()],
 		]);
 
-		expect(getDice(createUnit(sisters), datasheets)).toBe("Miracle dice");
-		expect(getDice(squad, datasheets)).toBeUndefined();
+		expect(getDice(createUnit(sisters), datasheets, [])).toBe("Miracle dice");
+		expect(getDice(squad, datasheets, [])).toBeUndefined();
+	});
+
+	it("aren't for allies in another army", () => {
+		const aeldari = createSquad({ dice: "Fate dice" });
+		const datasheets = new Map([[aeldari.id, aeldari]]);
+		const detachment = {
+			id: "raiders",
+			name: "Raiders",
+			army: "Others",
+			abilities: [],
+			enhancements: [],
+		};
+
+		const own = createUnit(aeldari, "Faction");
+		expect(getDice(own, datasheets, [])).toBe("Fate dice");
+		expect(getDice(own, datasheets, [detachment])).toBeUndefined();
+		const ally = createUnit(aeldari, "Others");
+		expect(getDice(ally, datasheets, [])).toBeUndefined();
 	});
 });
 

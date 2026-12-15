@@ -4,7 +4,11 @@ import {
 	COMMON_MODIFIERS,
 	DEFENCE_MODIFIERS,
 } from "@/battle/modifiers";
-import type { BattleAbility, BattleUnit } from "@/battle/types";
+import type {
+	BattleAbility,
+	BattleDetachment,
+	BattleUnit,
+} from "@/battle/types";
 import {
 	getDice,
 	getModifiers,
@@ -21,6 +25,8 @@ import { PanelSection } from "./panel-section";
 interface ModifiersProps {
 	unit: BattleUnit;
 	side: BattleAbility["side"];
+	/** The detachments of the army, which can be another one than the unit's own. */
+	detachments: BattleDetachment[];
 	onChange: (unit: BattleUnit) => void;
 }
 
@@ -28,8 +34,13 @@ interface ModifiersProps {
  * Changes all weapons of the attacker, or every attack against the defender. Units whose army keeps dice to
  * use instead of rolling choose them with their own menu, so they're left out here.
  */
-export function Modifiers({ unit, side, onChange }: ModifiersProps) {
-	const isShown = getDice(unit, useDatasheets())
+export function Modifiers({
+	unit,
+	side,
+	detachments,
+	onChange,
+}: ModifiersProps) {
+	const isShown = getDice(unit, useDatasheets(), detachments)
 		? (effect: Effect) => !isSubstitute(effect)
 		: () => true;
 	const active = getModifiers(unit, side).filter(isShown);

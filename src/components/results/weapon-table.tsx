@@ -61,7 +61,8 @@ export function WeaponTable({ weapons, fight, result }: WeaponTableProps) {
 									style={{ backgroundColor: weapon.color }}
 								/>
 								<span className="font-medium">
-									{weapon.weapon.count}× {weapon.name}
+									{!weapon.weapon.mortalWounds && `${weapon.weapon.count}× `}
+									{weapon.name}
 								</span>
 								<span className="ml-3 inline-block text-sm whitespace-nowrap text-muted-foreground">
 									{describeRolls(weapon, fight)}
@@ -112,6 +113,9 @@ function describeRolls(
 	{ weapon }: WeaponSummary,
 	{ attack, target }: Fight,
 ): string {
+	if (weapon.mortalWounds) {
+		return `Mortal wound ${formatRoll(weapon.mortalWounds.roll)}`;
+	}
 	const { hit, defences } = resolveWeapon(weapon, attack.situation, target);
 	const [defence] = defences;
 	if (!defence) return "";

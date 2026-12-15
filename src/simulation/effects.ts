@@ -2,8 +2,11 @@ import type { AttackType } from "./types";
 
 export type Reroll = "ones" | "onesAndTwos" | "failed" | "nonCritical";
 
-/** The rolls of an attack that a limited re-roll, such as "re-roll one Hit roll", can be used for. */
-export type LimitedRoll = "hit" | "wound" | "damage";
+/**
+ * The rolls that a limited re-roll, such as "re-roll one Hit roll", can be used for. Saves are the defender's, and the
+ * others are the attacker's: "attacks" is a roll for how many attacks a weapon makes.
+ */
+export type LimitedRoll = "attacks" | "hit" | "wound" | "damage" | "save";
 
 /** Limits an effect to some attacks. Everything that is set has to be true. */
 export interface Condition {
@@ -32,11 +35,23 @@ type EffectValue =
 			value: Reroll;
 	  }
 	/**
-	 * The attacker can re-roll this many rolls of the activation, each one of the listed kinds, as in "re-roll one Hit
-	 * roll" or "re-roll one Hit roll or one Wound roll". It uses them on the weapon that they're worth most to, out of
-	 * the ones that haven't attacked yet: on the first rolls that fail, or on damage rolls below the average.
+	 * A side can re-roll this many rolls of the activation, each one of the listed kinds, as in "re-roll one Hit roll"
+	 * or "re-roll one Hit roll or one Wound roll". It decides after each roll, and uses them once that gains at least
+	 * as much as they're worth for the rolls still to come. Of several dice rolled together, it re-rolls one.
 	 */
 	| { type: "limitedReroll"; value: number; rolls: LimitedRoll[] }
+	/**
+	 * Before its attacks, the unit rolls some D6, and each one of at least the value inflicts a mortal wound on the
+	 * target, up to the maximum. There are as many dice as the number, or as the unit has models, or as one of them has
+	 * Toughness. Each dice up to the backfire inflicts a mortal wound on the unit itself.
+	 */
+	| {
+			type: "mortalWounds";
+			value: number;
+			dice: number | "models" | "toughness";
+			max?: number;
+			backfire?: number;
+	  }
 	/** Gives the weapon an ability, such as "LETHAL HITS". */
 	| { type: "keyword"; value: string }
 	/** Ignores the modifiers that make it harder to hit or wound. */

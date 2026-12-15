@@ -1,7 +1,15 @@
 import type { Activation } from "./activation";
-import { type Random, readD6, rollDice, rollDie } from "./dice";
 import {
-	type Check,
+	type Dice,
+	getTotals,
+	type Random,
+	readD6,
+	rollDice,
+	rollDie,
+} from "./dice";
+import type { Upcoming } from "./rerolls";
+import {
+	averageLoss,
 	type ResolvedDefence,
 	type ResolvedWeapon,
 	reduceDamage,
@@ -46,16 +54,30 @@ export function attackWith(
 	};
 	// The group that the attacks would go to decides whether the attacker uses its dice on this weapon.
 	const aimedAt = Math.max(0, unit.getNextGroup(target.pickedOut));
+	const reroll = activation.hasRerolls
+		? (roll: "attacks" | "hit" | "wound", upcoming: Upcoming, times = 1) =>
+				activation.reroll(
+					weapon,
+					roll,
+					aimedAt,
+					(weapon.defences[aimedAt]?.gains[roll] ?? 0) * times,
+					upcoming,
+				)
+		: undefined;
 
-	const attacks = rollAttacks(weapon, random);
+	const attacks =
+		reroll && weapon.attacks.count > 0
+			? rollAttacksAgain(weapon, random, (missing, attacks) =>
+					reroll("attacks", { attacks }, missing),
+				)
+			: rollAttacks(weapon, random);
 	const { hits, lethalHits } = rollHits(
 		weapon,
 		attacks,
 		weapon.hit ? activation.substitute(weapon, "hit", aimedAt) : 0,
 		random,
-		activation.hasRerolls
-			? () => activation.reroll(weapon, "hit", aimedAt)
-			: undefined,
+		reroll &&
+			((hits, lethalHits) => reroll("hit", { hits, wounds: lethalHits })),
 	);
 
 	// Wounds are rolled even if the unit is already destroyed, so that the statistics of each weapon
@@ -67,9 +89,12 @@ export function attackWith(
 		defence,
 		hits > 0 ? activation.substitute(weapon, "wound", aimedAt) : 0,
 		random,
-		activation.hasRerolls
-			? () => activation.reroll(weapon, "wound", aimedAt)
-			: undefined,
+		reroll &&
+			((wounds, devastating) =>
+				reroll("wound", {
+					wounds: wounds + lethalHits,
+					unsaved: devastating,
+				})),
 	);
 
 	const normal = inflictDamage(
@@ -101,57 +126,112 @@ function rollAttacks(weapon: ResolvedWeapon, random: Random): number {
 }
 
 /**
- * @param substitute The value of a die that replaces the first roll, or 0.
- * @param reroll Whether the attacker re-rolls a failed roll with one of its limited re-rolls.
+ * Rolls the number of attacks, of which the attacker can re-roll one dice.
+ * @param reroll Whether it re-rolls the dice that's furthest below its average, by how much that is, and the attacks
+ * that there are otherwise.
  */
-function rollHits(
+function rollAttacksAgain(
 	weapon: ResolvedWeapon,
-	attacks: number,
-	substitute: number,
 	random: Random,
-	reroll?: () => boolean,
-) {
-	if (!weapon.hit) return { hits: attacks, lethalHits: 0 };
-
-	let hits = 0;
-	let lethalHits = 0;
-	for (let i = 0; i < attacks; i++) {
-		const roll =
-			(i === 0 && substitute) || rollCheck(weapon.hit, random, reroll);
-		if (roll < weapon.hit.minimum) continue;
-
-		const critical = roll >= weapon.hit.critical;
-		if (critical && weapon.sustainedHits) {
-			hits += rollDice(weapon.sustainedHits, random);
+	reroll: (missing: number, attacks: number) => boolean,
+): number {
+	let attacks = 0;
+	let missing = 0;
+	let lowest = { value: 0, sides: 0 };
+	const roll = ({ count, sides, bonus }: Dice) => {
+		let total = bonus;
+		for (let i = 0; i < count; i++) {
+			const value = rollDie(sides, random);
+			total += value;
+			if ((sides + 1) / 2 - value <= missing) continue;
+			missing = (sides + 1) / 2 - value;
+			lowest = { value, sides };
 		}
-		if (critical && weapon.lethalHits) lethalHits++;
-		else hits++;
+		return total;
+	};
+	for (let i = 0; i < weapon.count; i++) {
+		attacks += Math.max(1, roll(weapon.attacks));
+		for (const extra of weapon.extraAttacks) attacks += roll(extra);
 	}
-	return { hits, lethalHits };
+	return missing > 0 && reroll(missing, attacks)
+		? attacks - lowest.value + rollDie(lowest.sides, random)
+		: attacks;
 }
 
 /**
+ * Rolls to hit for every attack. The attacker can then re-roll those that failed, as one more roll each.
  * @param substitute The value of a die that replaces the first roll, or 0.
- * @param reroll Whether the attacker re-rolls a failed roll with one of its limited re-rolls.
+ * @param reroll Whether the attacker uses one of its limited re-rolls, by what the attacks did so far.
+ */
+function rollHits(
+	{ hit, sustainedHits, lethalHits: isLethal, maxHits }: ResolvedWeapon,
+	attacks: number,
+	substitute: number,
+	random: Random,
+	reroll?: (hits: number, lethalHits: number) => boolean,
+) {
+	if (!hit) return { hits: attacks, lethalHits: 0 };
+
+	let hits = 0;
+	let lethalHits = 0;
+	let failed = 0;
+	for (let i = 0, rolls = attacks; i < rolls; i++) {
+		let roll = (i === 0 && substitute) || rollDie(6, random);
+		// A roll can only be re-rolled once, and a die that replaces one can't be.
+		if (i < attacks && !(i === 0 && substitute)) {
+			if (roll <= hit.rerollUpTo) roll = rollDie(6, random);
+			else if (roll < hit.minimum) failed++;
+		}
+		if (roll >= hit.minimum) {
+			const critical = roll >= hit.critical;
+			if (critical && sustainedHits) hits += rollDice(sustainedHits, random);
+			if (critical && isLethal) lethalHits++;
+			else hits++;
+		}
+		if (i === rolls - 1 && failed > 0 && reroll?.(hits, lethalHits)) {
+			failed--;
+			rolls++;
+		}
+	}
+	return {
+		hits: maxHits === undefined ? hits : Math.min(hits, maxHits),
+		lethalHits,
+	};
+}
+
+/**
+ * Rolls to wound for every hit, like rollHits().
+ * @param substitute The value of a die that replaces the first roll, or 0.
+ * @param reroll Whether the attacker uses one of its limited re-rolls, by what the hits did so far.
  */
 function rollWounds(
-	weapon: ResolvedWeapon,
+	{ devastatingWounds }: ResolvedWeapon,
 	hits: number,
 	defence: ResolvedDefence | undefined,
 	substitute: number,
 	random: Random,
-	reroll?: () => boolean,
+	reroll?: (wounds: number, devastating: number) => boolean,
 ) {
 	let wounds = 0;
 	let devastating = 0;
-	for (let i = 0; i < hits && defence; i++) {
-		const roll =
-			(i === 0 && substitute) || rollCheck(defence.wound, random, reroll);
-		if (roll < defence.wound.minimum) continue;
+	if (!defence) return { wounds, devastating };
 
-		if (weapon.devastatingWounds && roll >= defence.wound.critical) {
-			devastating++;
-		} else wounds++;
+	const { wound } = defence;
+	let failed = 0;
+	for (let i = 0, rolls = hits; i < rolls; i++) {
+		let roll = (i === 0 && substitute) || rollDie(6, random);
+		if (i < hits && !(i === 0 && substitute)) {
+			if (roll <= wound.rerollUpTo) roll = rollDie(6, random);
+			else if (roll < wound.minimum) failed++;
+		}
+		if (roll >= wound.minimum) {
+			if (devastatingWounds && roll >= wound.critical) devastating++;
+			else wounds++;
+		}
+		if (i === rolls - 1 && failed > 0 && reroll?.(wounds, devastating)) {
+			failed--;
+			rolls++;
+		}
 	}
 	return { wounds, devastating };
 }
@@ -179,7 +259,10 @@ function inflictDamage(
 	return result;
 }
 
-/** Rolls the saves at once and resolves them from the lowest to the highest. */
+/**
+ * Rolls the saves at once, of which the defender can re-roll one that failed, and resolves them from the lowest to the
+ * highest.
+ */
 function saveTogether(
 	weapon: ResolvedWeapon,
 	wounds: number,
@@ -189,13 +272,28 @@ function saveTogether(
 	result: Damage,
 ) {
 	const { unit, pickedOut, activation } = target;
-	const first = weapon.defences[unit.getNextGroup(pickedOut)];
-	if (!first) return;
+	const first = unit.getNextGroup(pickedOut);
+	const save = weapon.defences[first]?.save;
+	if (!save) return;
 
 	const saves = [0, 0, 0, 0, 0, 0, 0];
+	// Those that the defender can still re-roll, because no other rule has.
+	const open = activation.mayRerollSave(weapon) ? [0, 0, 0, 0, 0, 0, 0] : null;
 	for (let i = 0; i < wounds; i++) {
-		const roll = rollCheck(first.save, random);
+		let roll = rollDie(6, random);
+		if (roll <= save.rerollUpTo) roll = rollDie(6, random);
+		else if (open) open[roll] = (open[roll] ?? 0) + 1;
 		saves[roll] = (saves[roll] ?? 0) + 1;
+	}
+	for (let roll = 1; open && roll < save.minimum; roll++) {
+		for (let left = open[roll] ?? 0; left > 0; left--) {
+			const failed = countBelow(saves, save.minimum) - 1;
+			const remaining = { saves: 0, failed, mortals };
+			if (!activation.rerollSave(weapon, first, unit, remaining)) break;
+			const again = rollDie(6, random);
+			saves[roll] = (saves[roll] ?? 0) - 1;
+			saves[again] = (saves[again] ?? 0) + 1;
+		}
 	}
 
 	const remaining = { saves: 0, failed: 0, mortals };
@@ -208,8 +306,8 @@ function saveTogether(
 			if (!defence || roll >= defence.save.minimum) return;
 
 			resolved++;
-			// The defender knows how many more saves failed when it decides what to do about this one.
-			if (activation.mayChangeDamage()) {
+			// Both sides know how many more saves failed when they decide what to do about this one.
+			if (activation.mayChangeDamage() || activation.hasRerolls) {
 				remaining.failed = Math.max(
 					0,
 					countBelow(saves, defence.save.minimum) - resolved,
@@ -251,10 +349,19 @@ function saveInTurn(
 		if (!defence) return;
 
 		remaining.saves = wounds - i - 1;
-		const roll =
-			activation.replaceSave(weapon, group, unit, remaining) ||
-			rollCheck(defence.save, random);
-		if (roll < defence.save.minimum) {
+		const { minimum, rerollUpTo } = defence.save;
+		let roll = activation.replaceSave(weapon, group, unit, remaining);
+		if (!roll) {
+			roll = rollDie(6, random);
+			if (
+				roll <= rerollUpTo ||
+				(roll < minimum &&
+					activation.rerollSave(weapon, group, unit, remaining))
+			) {
+				roll = rollDie(6, random);
+			}
+		}
+		if (roll < minimum) {
 			sufferAttack(weapon, group, target, random, result, remaining);
 		}
 	}
@@ -288,11 +395,20 @@ function sufferAttack(
 	const die = mayChangeDamage
 		? activation.substitute(weapon, "damage", group)
 		: 0;
-	// A low roll is only worth re-rolling if it doesn't destroy the model anyway.
+	const { saves, failed, mortals } = remaining;
 	const reroll = activation.hasRerolls
-		? (rolled: number) =>
-				reduceDamage(rolled, defence) < unit.getWoundsLeft(group) &&
-				activation.reroll(weapon, "damage", group)
+		? (rolled: number, again: Dice) =>
+				rerollDamage(
+					weapon,
+					group,
+					rolled,
+					again,
+					{ unit, activation },
+					{
+						wounds: saves,
+						unsaved: failed + mortals,
+					},
+				)
 		: undefined;
 	const damage = reduceDamage(rollDamage(weapon, die, random, reroll), defence);
 	const inflicted = rollFeelNoPain(damage, defence.feelNoPain, random);
@@ -315,10 +431,18 @@ function inflictMortalWounds(
 		if (!defence) return result;
 
 		const die = activation.substitute(weapon, "damage", group);
+		const upcoming = { unsaved: criticalWounds - i - 1 };
 		const reroll = activation.hasRerolls
-			? (rolled: number) =>
-					rolled < unit.getWoundsLeft(group) &&
-					activation.reroll(weapon, "damage", group)
+			? (rolled: number, again: Dice) =>
+					rerollDamage(
+						weapon,
+						group,
+						rolled,
+						again,
+						{ unit, activation },
+						upcoming,
+						true,
+					)
 			: undefined;
 		const damage = rollDamage(weapon, die, random, reroll);
 		const inflicted = rollFeelNoPain(damage, defence.mortalFeelNoPain, random);
@@ -331,28 +455,46 @@ function inflictMortalWounds(
 }
 
 /**
- * Returns an unmodified D6 roll, after any re-roll. A roll can only be re-rolled once.
- * @param reroll Whether the attacker re-rolls a failed roll with one of its limited re-rolls.
+ * Whether the attacker re-rolls a damage roll with one of its limited re-rolls, by the wounds that the model has left.
+ * @param again What it would roll instead.
+ * @param isMortal Whether the attack inflicts mortal wounds.
  */
-function rollCheck(
-	check: Check,
-	random: Random,
-	reroll?: () => boolean,
-): number {
-	const roll = rollDie(6, random);
-	if (roll <= check.rerollUpTo) return rollDie(6, random);
-	return roll < check.minimum && reroll?.() ? rollDie(6, random) : roll;
+function rerollDamage(
+	weapon: ResolvedWeapon,
+	group: number,
+	rolled: number,
+	again: Dice,
+	{ unit, activation }: Pick<AttackTarget, "unit" | "activation">,
+	upcoming: Upcoming,
+	isMortal = false,
+): boolean {
+	const defence = weapon.defences[group];
+	if (!defence) return false;
+
+	const getLoss = (damage: number) =>
+		averageLoss(
+			Math.max(1, damage),
+			defence,
+			unit.getWoundsLeft(group),
+			isMortal,
+		);
+	let gain = -getLoss(rolled);
+	for (const [damage, chance] of getTotals(again)) {
+		gain += chance * getLoss(damage);
+	}
+	return activation.reroll(weapon, "damage", group, gain, upcoming);
 }
 
 /**
  * @param substitute The value of a die that replaces one of the dice, which isn't re-rolled then, or 0.
- * @param reroll Whether the attacker re-rolls a low roll, given the damage, with one of its limited re-rolls.
+ * @param reroll Whether the attacker re-rolls the lowest of the dice with one of its limited re-rolls, given the damage
+ * and what it would roll instead.
  */
 function rollDamage(
 	weapon: ResolvedWeapon,
 	substitute: number,
 	random: Random,
-	reroll?: (damage: number) => boolean,
+	reroll?: (damage: number, again: Dice) => boolean,
 ): number {
 	const { damage } = weapon;
 	if (substitute) {
@@ -363,11 +505,25 @@ function rollDamage(
 		);
 	}
 
-	const roll = rollDice(damage, random);
-	const isRerolled =
-		roll <= weapon.rerollDamageUpTo ||
-		(roll <= weapon.lowDamage && reroll?.(Math.max(1, roll)) === true);
-	return Math.max(1, isRerolled ? rollDice(damage, random) : roll);
+	if (!reroll || damage.count === 0) {
+		const roll = rollDice(damage, random);
+		return Math.max(
+			1,
+			roll <= weapon.rerollDamageUpTo ? rollDice(damage, random) : roll,
+		);
+	}
+
+	let roll = damage.bonus;
+	let lowest = damage.sides;
+	for (let i = 0; i < damage.count; i++) {
+		const value = rollDie(damage.sides, random);
+		roll += value;
+		lowest = Math.min(lowest, value);
+	}
+	const again = { count: 1, sides: damage.sides, bonus: roll - lowest };
+	if (roll <= weapon.rerollDamageUpTo) roll = rollDice(damage, random);
+	else if (reroll(roll, again)) roll = rollDice(again, random);
+	return Math.max(1, roll);
 }
 
 /** Returns the wounds that weren't ignored. */

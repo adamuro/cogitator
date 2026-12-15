@@ -1,9 +1,9 @@
+import { isFor } from "@/catalogue/keywords";
 import type {
 	Ability,
 	Detachment,
 	Enhancement,
 	UnitAbility,
-	UnitKeywords,
 } from "@/catalogue/types";
 import type { AttackType } from "@/simulation/types";
 import type {
@@ -124,6 +124,33 @@ export function areAlternatives(
 		ability.side === other.side &&
 		ability.name === other.name
 	);
+}
+
+/** The army that a unit is in: the one of its detachments, which can take it as an ally, or where it was chosen from. */
+export function getArmy(
+	{ army }: BattleUnit,
+	detachments: BattleDetachment[],
+): string | undefined {
+	return detachments[0]?.army ?? army;
+}
+
+/** Whether an army takes a unit of other armies as an ally, which doesn't have the rules that ask for its own army. */
+export function isAlly(
+	{ armies }: Pick<BattlePart, "armies">,
+	army: string | undefined,
+): boolean {
+	return army !== undefined && armies !== undefined && !armies.includes(army);
+}
+
+/** Adds a detachment to those of the army, or takes it away. Those of other armies make way for it. */
+export function toggleDetachment(
+	chosen: BattleDetachment[],
+	detachment: Detachment,
+): BattleDetachment[] {
+	const { id, army } = detachment;
+	return chosen.some((other) => other.id === id)
+		? chosen.filter((other) => other.id !== id)
+		: [...chosen.filter((other) => other.army === army), detachment];
 }
 
 /** The rules of the detachments that a unit has, in the order of the detachments. */
@@ -322,44 +349,4 @@ function isNeeded(keyword: string, enhancement?: Enhancement): boolean {
 	return keyword === "CHARACTER"
 		? !upgrade
 		: keywords.some((name) => ` ${name} `.includes(` ${keyword} `));
-}
-
-/** Whether a rule is for a unit, or a model, with these keywords. */
-export function isFor(
-	{ keywords, excluded }: UnitKeywords,
-	unitKeywords: string[],
-): boolean {
-	const known = new Set(unitKeywords.map(normalize));
-	return (
-		(!keywords || keywords.some((keyword) => hasKeywords(known, keyword))) &&
-		!excluded?.some((keyword) => hasKeywords(known, keyword))
-	);
-}
-
-/**
- * Whether a unit has all of the keywords in a name such as "ADEPTUS ASTARTES VEHICLE", which rules give as one:
- * "ADEPTUS ASTARTES" and "VEHICLE".
- */
-function hasKeywords(known: Set<string>, name: string): boolean {
-	const words = normalize(name).split(" ");
-	// Whether the words up to each one are made of whole keywords.
-	const isSplit = [true];
-	for (let end = 1; end <= words.length; end++) {
-		isSplit[end] = isSplit.some(
-			(isWhole, start) =>
-				isWhole && known.has(words.slice(start, end).join(" ")),
-		);
-	}
-	return isSplit[words.length] === true;
-}
-
-/** Keywords as rules name them, which can be plural, as in "WAR DOGS" for "WAR DOG" or "HEROES" for "HERO". */
-function normalize(keyword: string): string {
-	return keyword
-		.toUpperCase()
-		.replaceAll("’", "'")
-		.split(/\s+/)
-		.filter(Boolean)
-		.map((word) => (word.length > 3 ? word.replace(/(?<=O)ES$|S$/, "") : word))
-		.join(" ");
 }

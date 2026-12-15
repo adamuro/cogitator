@@ -2,6 +2,7 @@
 
 import { Check, Flag } from "lucide-react";
 import { useState } from "react";
+import { toggleDetachment } from "@/battle/detachments";
 import { getDetachments } from "@/battle/stratagems";
 import type { BattleDetachment, BattleUnit } from "@/battle/types";
 import { Button } from "@/components/ui/button";
@@ -41,12 +42,7 @@ export function DetachmentMenu({
 	const armies = [...new Set(detachments.map(({ army }) => army))];
 	const toggle = (id: string) => {
 		const detachment = detachments.find((other) => other.id === id);
-		if (!detachment) return;
-		onChange(
-			chosen.some((other) => other.id === id)
-				? chosen.filter((other) => other.id !== id)
-				: [...chosen, detachment],
-		);
+		if (detachment) onChange(toggleDetachment(chosen, detachment));
 	};
 
 	return (

@@ -59,7 +59,12 @@ export function Defender({
 				detachments={detachments}
 				onChangeDetachments={onChangeDetachments}
 			/>
-			<Modifiers unit={unit} side="defence" onChange={onChange} />
+			<Modifiers
+				unit={unit}
+				side="defence"
+				detachments={detachments}
+				onChange={onChange}
+			/>
 			<SituationToggles
 				options={attackType === "ranged" ? ["cover"] : []}
 				situation={situation}

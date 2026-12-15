@@ -146,6 +146,7 @@ export const DEFENCE_MODIFIERS: ModifierGroup[] = [
 			{ type: "save", value: 1 },
 			{ type: "rerollSaves", value: "ones" },
 			{ type: "rerollSaves", value: "failed" },
+			{ type: "limitedReroll", value: 1, rolls: ["save"] },
 			{ type: "invulnerable", value: 6 },
 			{ type: "invulnerable", value: 5 },
 			{ type: "invulnerable", value: 4 },
@@ -169,7 +170,7 @@ export const DEFENCE_MODIFIERS: ModifierGroup[] = [
 	},
 ];
 
-/** The keywords that make a difference to some attacks. Others can be typed in. */
+/** The keywords that make a difference to some attacks or core stratagems. Others can be typed in. */
 export const UNIT_KEYWORDS = [
 	"INFANTRY",
 	"VEHICLE",
@@ -182,4 +183,6 @@ export const UNIT_KEYWORDS = [
 	"TOWERING",
 	"WALKER",
 	"FORTIFICATION",
+	"GRENADES",
+	"SMOKE",
 ];
