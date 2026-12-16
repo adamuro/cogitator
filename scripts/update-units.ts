@@ -66,4 +66,4 @@ console.log(
 
 const details = importDetails(tables, catalogue.units);
 await writeFile(DETAILS_FILE, JSON.stringify(details));
-console.log(`Saved their abilities and weapon choices to ${DETAILS_FILE}.`);
+console.log(`Saved their abilities to ${DETAILS_FILE}.`);

@@ -4,7 +4,6 @@ import type {
 	DetailsCatalogue,
 	Unit,
 } from "../types";
-import { groupWeapons } from "./choices";
 import { groupBy, type Tables } from "./tables";
 import { toPlainText, toRulesText, toTitleCase } from "./text";
 
@@ -18,23 +17,20 @@ const KINDS: Record<string, AbilityText["kind"]> = {
 
 /**
  * Reads what the full profiles of units show besides what the app uses: every ability with its rules, such as
- * "Deep Strike" or "Oath of Moment", the faction keywords, and the weapons with the choices that the wargear options
- * give. Abilities keep the order of the datasheet, and the rule for a damaged model comes after them. Rules that many
- * datasheets share are kept once.
+ * "Deep Strike" or "Oath of Moment", and the faction keywords. Abilities keep the order of the datasheet, and the rule
+ * for a damaged model comes after them. Rules that many datasheets share are kept once.
  */
 export function importDetails(
 	tables: Tables,
-	datasheets: Pick<Unit, "id" | "models" | "weapons" | "wargear">[],
+	datasheets: Pick<Unit, "id">[],
 ): DetailsCatalogue {
 	const shared = new Map(tables.Abilities.map((row) => [row.id ?? "", row]));
 	const rows = new Map(tables.Datasheets.map((row) => [row.id ?? "", row]));
 	const abilities = groupBy(tables.Datasheets_abilities, "datasheet_id");
 	const keywords = groupBy(tables.Datasheets_keywords, "datasheet_id");
-	const options = groupBy(tables.Datasheets_options, "datasheet_id");
 	const rules: Record<string, string> = {};
 
-	const units = datasheets.map((unit): [string, DatasheetDetails] => {
-		const { id } = unit;
+	const units = datasheets.map(({ id }): [string, DatasheetDetails] => {
 		const read = (abilities.get(id) ?? []).flatMap((row): AbilityText | [] => {
 			const id = row.ability_id ?? "";
 			const base = shared.get(id);
@@ -74,7 +70,6 @@ export function importDetails(
 			{
 				abilities: read,
 				factionKeywords: [...new Set(factionKeywords)],
-				weapons: groupWeapons(unit, options.get(id) ?? []),
 			},
 		];
 	});

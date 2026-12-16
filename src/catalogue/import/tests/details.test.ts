@@ -58,7 +58,7 @@ describe("details of units", () => {
 	});
 	const details = importDetails(
 		tables,
-		["1", "2"].map((id) => ({ id, models: [], weapons: [] })),
+		["1", "2"].map((id) => ({ id })),
 	);
 
 	test("have the abilities in the order of the datasheet, and the rule for when it's damaged last", () => {

@@ -36,8 +36,7 @@ const details = queryOptions({
 });
 
 /**
- * Loads the abilities of the units with their rules, and the choices of their weapons, which only their full profiles
- * show, once one of them opens.
+ * Loads the abilities of the units with their rules, which only their full profiles show, once one of them opens.
  */
 export function useDetails() {
 	return useQuery(details);

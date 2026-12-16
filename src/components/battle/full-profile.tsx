@@ -2,14 +2,12 @@
 
 import { ChevronRight, ChevronUp, Info } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
-import { getWeaponLines, listWeapons, type WeaponLine } from "@/battle/choices";
 import { formatKeyword } from "@/battle/describe";
 import type {
 	AbilityText,
 	ModelProfile,
 	Unit,
 	Weapon,
-	WeaponGroup,
 } from "@/catalogue/types";
 import {
 	Dialog,
@@ -79,8 +77,6 @@ function FullProfile({ unit }: { unit: Unit }) {
 	const { data, isError } = useDetails();
 	const isLoaded = data !== undefined || isError;
 	const details = data?.units[unit.id];
-	// Without the choices of the wargear options, each weapon is on its own.
-	const groups = details?.weapons ?? listWeapons(unit);
 	const [open, setOpen] = useState(FIRST_OPEN);
 	const scroller = useRef<HTMLDivElement>(null);
 	const section = (id: SectionId, title: string) => ({
@@ -108,20 +104,13 @@ function FullProfile({ unit }: { unit: Unit }) {
 						<ModelTable models={unit.models} />
 					</Section>
 					{WEAPON_TABLES.map(({ type, title, skill }) => {
-						const own = groups.filter((group) => group.type === type);
+						const weapons = unit.weapons.filter(
+							(weapon) => weapon.type === type,
+						);
 						return (
-							own.length > 0 && (
+							weapons.length > 0 && (
 								<Section key={type} {...section(type, title)}>
-									{isLoaded ? (
-										<WeaponTable
-											title={title}
-											skill={skill}
-											unit={unit}
-											groups={own}
-										/>
-									) : (
-										loading
-									)}
+									<WeaponTable title={title} skill={skill} weapons={weapons} />
 								</Section>
 							)
 						);
@@ -287,56 +276,39 @@ interface WeaponTableProps {
 	title: string;
 	/** "BS" or "WS". */
 	skill: string;
-	unit: Unit;
-	/** The groups of the weapons of this type. */
-	groups: WeaponGroup[];
+	weapons: Weapon[];
 }
 
-/**
- * The weapons of one type, a group at a time: weapons that the models have with the choices that can replace them,
- * or the choices of an option that lets models take more weapons.
- */
-function WeaponTable({ title, skill, unit, groups }: WeaponTableProps) {
+/** Every weapon of one type once, in the order of the datasheet, whether the models have it or can take it. */
+function WeaponTable({ title, skill, weapons }: WeaponTableProps) {
 	const columns = ["Range", "A", skill, "S", "AP", "D"];
-	// The groups don't change while the profile is open, so their places tell them apart.
-	const listed = [...groups.entries()].map(([key, group]) => ({
-		key,
-		lines: getWeaponLines(group, unit),
-	}));
 
 	return (
 		<StatTable title={title} rowName="Weapon" columns={columns}>
-			{listed.map(
-				({ key, lines }) =>
-					lines.length > 0 && (
-						<StatGroup key={key}>
-							{lines.map((line) => (
-								<WeaponRows key={line.key} line={line} columns={columns} />
-							))}
-						</StatGroup>
-					),
-			)}
+			{weapons.map((weapon) => (
+				<StatGroup key={weapon.name}>
+					<WeaponRows weapon={weapon} columns={columns} />
+				</StatGroup>
+			))}
 		</StatTable>
 	);
 }
 
 interface WeaponRowsProps {
-	line: WeaponLine;
+	weapon: Weapon;
 	columns: string[];
 }
 
 /** A weapon. One with several profiles, such as "Frag" and "Krak", lists them under its name. */
-function WeaponRows({ line, columns }: WeaponRowsProps) {
-	const { weapon } = line;
+function WeaponRows({ weapon, columns }: WeaponRowsProps) {
 	const [first, ...others] = weapon.profiles;
 	if (!first) return null;
 
 	if (others.length === 0) {
 		return (
 			<StatRow
-				name={<WeaponName line={line} />}
+				name={weapon.name}
 				note={formatKeywords(first)}
-				link={line.link}
 				columns={columns}
 				values={getWeaponValues(weapon, first)}
 			/>
@@ -349,9 +321,7 @@ function WeaponRows({ line, columns }: WeaponRowsProps) {
 					colSpan={columns.length + 1}
 					className="pt-2.5 text-left leading-tight font-medium sm:pt-2"
 				>
-					<Linked link={line.link}>
-						<WeaponName line={line} />
-					</Linked>
+					{weapon.name}
 				</th>
 			</tr>
 			{weapon.profiles.map((profile) => (
@@ -362,28 +332,8 @@ function WeaponRows({ line, columns }: WeaponRowsProps) {
 					columns={columns}
 					values={getWeaponValues(weapon, profile)}
 					isProfile
-					isLinked={Boolean(line.link)}
 				/>
 			))}
-		</>
-	);
-}
-
-/** The name of a weapon, with how many of it there are, and who has it or can take it. */
-function WeaponName({ line }: { line: WeaponLine }) {
-	return (
-		<>
-			{line.weapon.name}
-			{line.count > 1 && (
-				<span className="ml-1.5 font-normal text-muted-foreground">
-					×{line.count}
-				</span>
-			)}
-			{line.note && (
-				<span className="ml-1.5 font-normal text-muted-foreground">
-					{line.note}
-				</span>
-			)}
 		</>
 	);
 }
@@ -480,52 +430,27 @@ interface StatRowProps {
 	columns: string[];
 	/** In the order of the columns. */
 	values: ReactNode[];
-	/** A word such as "or" before the name, which says how it goes with the weapons above it. */
-	link?: string;
 	/** One of the profiles of a weapon, under its name. */
 	isProfile?: boolean;
-	/** A profile of a weapon with a link before its name. */
-	isLinked?: boolean;
-}
-
-/** A name, and what's under it, after a word such as "or" that says how it goes with the names above it. */
-function Linked({ link, children }: { link?: string; children: ReactNode }) {
-	if (!link) return children;
-	return (
-		<div className="flex items-baseline">
-			<span className="w-8 shrink-0 font-normal text-muted-foreground">
-				{link}
-			</span>
-			<div className="min-w-0">{children}</div>
-		</div>
-	);
 }
 
 /**
  * A model or a weapon. On narrow screens its name comes first, on a line of its own, and its characteristics follow
  * under it with their abbreviations. On wider ones the name is next to them.
  */
-function StatRow({
-	name,
-	note,
-	link,
-	columns,
-	values,
-	isProfile,
-	isLinked,
-}: StatRowProps) {
+function StatRow({ name, note, columns, values, isProfile }: StatRowProps) {
 	const label = (
-		<Linked link={link}>
+		<>
 			<div className={cn("leading-tight", !isProfile && "font-medium")}>
 				{name}
 			</div>
 			{note && (
 				<div className="mt-0.5 text-xs text-muted-foreground">{note}</div>
 			)}
-		</Linked>
+		</>
 	);
-	// Profiles go under the name of their weapon, after the word that links it to the weapons above.
-	const indent = isProfile && (isLinked ? "pl-11" : "pl-3");
+	// Profiles go under the name of their weapon.
+	const indent = isProfile && "pl-3";
 
 	return (
 		<>
