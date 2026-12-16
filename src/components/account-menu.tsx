@@ -184,7 +184,7 @@ interface DeleteAccountProps {
 }
 
 /**
- * Asks the player whether to delete their account and the fights that it saved. A player who signed in more than a
+ * Asks the player whether to delete their account and everything saved in it. A player who signed in more than a
  * day ago signs in again first, and comes back to be asked again.
  */
 function DeleteAccount({ email, providers, onDeleted }: DeleteAccountProps) {
@@ -236,7 +236,7 @@ function DeleteAccount({ email, providers, onDeleted }: DeleteAccountProps) {
 					<span className="[overflow-wrap:anywhere] text-foreground">
 						{email}
 					</span>
-					, and the fights saved in it will be gone for good.
+					, and everything saved in it will be gone for good.
 				</DialogDescription>
 			</DialogHeader>
 			{isFailed && (

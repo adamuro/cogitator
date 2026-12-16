@@ -11,7 +11,6 @@ import type {
 	Weapon,
 	WeaponGroup,
 } from "@/catalogue/types";
-import { Button } from "@/components/ui/button";
 import {
 	Dialog,
 	DialogContent,
@@ -20,6 +19,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
+import { RowButton } from "@/components/ui/row-button";
 import {
 	useDatasheets,
 	useDetails,
@@ -34,10 +34,7 @@ interface FullProfileButtonProps {
 	id: string;
 }
 
-/**
- * Opens the full profile of a datasheet: every characteristic, weapon, ability and keyword. It sits beside the row of
- * the unit or character and is as tall as the row, so that the buttons of a unit and its characters line up.
- */
+/** Opens the full profile of a datasheet: every characteristic, weapon, ability and keyword. */
 export function FullProfileButton({ id }: FullProfileButtonProps) {
 	const unit = useDatasheets().get(id);
 	const prefetch = usePrefetchDetails();
@@ -46,17 +43,14 @@ export function FullProfileButton({ id }: FullProfileButtonProps) {
 	return (
 		<Dialog>
 			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					size="icon-sm"
+				<RowButton
 					aria-label={`Full profile of ${unit.name}`}
 					title="Full profile"
-					className="h-auto w-10 shrink-0 rounded-lg bg-muted hover:bg-accent"
 					onPointerEnter={prefetch}
 					onFocus={prefetch}
 				>
 					<Info />
-				</Button>
+				</RowButton>
 			</DialogTrigger>
 			{/* At the top, so that it only grows and shrinks at the bottom, as parts open and fold. */}
 			<DialogContent className="top-[5dvh] flex max-h-[min(60rem,90dvh)] translate-y-0 flex-col gap-0 overflow-hidden rounded-2xl bg-background p-0 sm:max-w-3xl">

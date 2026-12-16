@@ -1,7 +1,8 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import type { BattleUnit } from "@/battle/types";
+import type { SavedFight } from "@/battle/saved";
+import type { BattleUnit, Side } from "@/battle/types";
 import {
 	Dialog,
 	DialogContent,
@@ -12,19 +13,24 @@ import { UnitBrowser } from "./unit-browser";
 
 interface UnitPickerProps {
 	title: string;
+	side: Side;
 	army?: string;
 	/** The id of the datasheet that's chosen already. */
 	chosen?: string;
 	onSelect: (unit: BattleUnit) => void;
+	/** Called with the unit that the player saved earlier and chose now. */
+	onOpenSaved: (saved: SavedFight) => void;
 	/** The button that opens the dialog. */
 	children: ReactNode;
 }
 
 export function UnitPicker({
 	title,
+	side,
 	army,
 	chosen,
 	onSelect,
+	onOpenSaved,
 	children,
 }: UnitPickerProps) {
 	const [isOpen, setIsOpen] = useState(false);
@@ -46,10 +52,15 @@ export function UnitPicker({
 			>
 				<DialogTitle className="sr-only">{title}</DialogTitle>
 				<UnitBrowser
+					side={side}
 					army={army}
 					chosen={chosen}
 					onSelect={(unit) => {
 						onSelect(unit);
+						setIsOpen(false);
+					}}
+					onOpenSaved={(saved) => {
+						onOpenSaved(saved);
 						setIsOpen(false);
 					}}
 					onClose={() => setIsOpen(false)}

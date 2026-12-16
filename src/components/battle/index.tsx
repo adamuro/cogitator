@@ -16,17 +16,16 @@ import {
 	openSaved,
 } from "@/battle/aside";
 import { assignColors, type ColorSlots } from "@/battle/colors";
-import { NO_DETACHMENTS } from "@/battle/detachments";
 import { fitBattle } from "@/battle/refresh";
 import {
-	findChangedFight,
-	findSavedFight,
 	getFightName,
 	getNameAfter,
 	type SavedFight,
+	type SavedKind,
 } from "@/battle/saved";
 import { FIRST_SECTIONS, type Sections } from "@/battle/sections";
 import { describeFight, openFight, rebuildFight } from "@/battle/share";
+import { EMPTY_BATTLE, getSide, replaceSide } from "@/battle/sides";
 import {
 	addRules,
 	getAttackingWeapons,
@@ -55,16 +54,15 @@ import {
 	useStratagems,
 } from "@/hooks/catalogue";
 import { useHideOnScrollDown } from "@/hooks/hide-on-scroll";
-import { SavedFightsProvider, useSavedFights } from "@/hooks/saved-fights";
+import {
+	SavedFightsProvider,
+	type ShownFight,
+	useShownFight,
+} from "@/hooks/saved-fights";
 import { forgetStoredState, useStoredState } from "@/hooks/stored-state";
 import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
-import {
-	BATTLE_KEY,
-	LAST_SAVED_KEY,
-	OLD_ASIDE_KEY,
-	STORAGE_PREFIX,
-} from "@/lib/storage";
+import { BATTLE_KEY, OLD_ASIDE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { AttackingWeapon } from "@/simulation/types";
 import { Attacker } from "./attacker";
@@ -80,15 +78,6 @@ import { UnitHeader, UnitSetup } from "./unit-header";
 
 const FOLDED_KEY = `${STORAGE_PREFIX}folded`;
 const SECTIONS_KEY = `${STORAGE_PREFIX}sections`;
-
-const EMPTY_BATTLE: Battle = {
-	attacker: null,
-	defender: null,
-	attackType: "ranged",
-	situation: NO_SITUATION,
-	stratagems: NO_STRATAGEMS,
-	detachments: NO_DETACHMENTS,
-};
 
 /** Which panels the player has folded away. */
 type Folded = Record<"attacker" | "defender", boolean>;
@@ -159,25 +148,29 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	);
 	const { attacker, defender, attackType, situation } = battle;
 	const isComplete = Boolean(attacker && defender);
-	// Described the way that it's saved, which needs the catalogue.
-	const description = useMemo(
-		() =>
-			isComplete && datasheets.size > 0
-				? describeFight(battle, datasheets, stratagems, detachments)
-				: null,
-		[isComplete, battle, datasheets, stratagems, detachments],
+	// The fight and each side of it, described the way that they're saved, which needs the catalogue.
+	const described = useMemo(() => {
+		if (!isComplete || datasheets.size === 0) return null;
+		const describe = (part: Battle) =>
+			describeFight(part, datasheets, stratagems, detachments);
+		return {
+			fight: describe(battle),
+			attacker: describe(getSide(battle, "attacker")),
+			defender: describe(getSide(battle, "defender")),
+		};
+	}, [isComplete, battle, datasheets, stratagems, detachments]);
+	const [shownFight, forgetFight] = useShownFight(
+		"fight",
+		described?.fight ?? null,
 	);
-	const { fights: savedFights } = useSavedFights();
-	const savedFight = findSavedFight(savedFights, description);
-	const savedId = savedFight?.id;
-	// Remembered once the player changes the fight, so that they can save the changes to it.
-	const [lastSavedId, setLastSavedId] = useStoredState<string | null>(
-		LAST_SAVED_KEY,
-		null,
+	const [shownAttacker, forgetAttacker] = useShownFight(
+		"attacker",
+		described?.attacker ?? null,
 	);
-	useEffect(() => {
-		if (savedId && savedId !== lastSavedId) setLastSavedId(savedId);
-	});
+	const [shownDefender, forgetDefender] = useShownFight(
+		"defender",
+		described?.defender ?? null,
+	);
 	const [storedSections, setSections] = useStoredState(
 		SECTIONS_KEY,
 		FIRST_SECTIONS,
@@ -197,7 +190,9 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			((opened: Battle) => {
 				setAside(openLink(stored, opened));
 				// The player didn't make the changes to a fight that someone else shared.
-				setLastSavedId(null);
+				forgetFight();
+				forgetAttacker();
+				forgetDefender();
 				showFight(opened);
 			}),
 		datasheets,
@@ -219,6 +214,14 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		if (!opened) return false;
 		setAside(openSaved(stored, aside));
 		showFight(opened);
+		return true;
+	};
+	/** Puts a saved unit on its side, with everything that was chosen for it. The other side stays as it is. */
+	const openSavedUnit = (side: Side, saved: SavedFight) => {
+		const opened = stored && rebuildSaved(saved);
+		if (!opened) return false;
+		setBattle(replaceSide(battle, opened, side));
+		changeSections(side, {});
 		return true;
 	};
 	const goBackToAside = () => {
@@ -302,20 +305,29 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		? "Back to shared fight"
 		: "Back to your fight";
 	const shareProps = { battle, datasheets, stratagems, detachments };
-	const savedFightsProps = {
-		name: isComplete ? getFightName(battle) : null,
-		fight: description,
-		shown: savedFight,
-		changed: savedFight
-			? undefined
-			: findChangedFight(savedFights, lastSavedId, description),
+	/** What a list of saved fights needs, or one of saved units, for the part of the fight on show that it's about. */
+	const getSavedProps = <T extends SavedKind>(kind: T, part: Battle) => ({
+		kind,
+		name: isComplete ? getFightName(part) : null,
+		fight: described?.[kind] ?? null,
 		canOpen: datasheets.size > 0,
 		providers,
-		onOpen: openSavedFight,
 		getNewName: (saved: SavedFight) =>
-			getNameAfter(saved, rebuildSaved(saved), battle),
+			getNameAfter(saved, rebuildSaved(saved), part),
+	});
+	const savedFightsProps = {
+		...getSavedProps("fight", battle),
+		...shownFight,
+		onOpen: openSavedFight,
 	};
+	const getSavedUnitsProps = (side: Side, shown: ShownFight) => ({
+		...getSavedProps(side, getSide(battle, side)),
+		...shown,
+		onOpen: (saved: SavedFight) => openSavedUnit(side, saved),
+	});
 
+	/** The side that the player chooses a unit for, until both have one. */
+	const choosing = attacker ? "defender" : "attacker";
 	const header = useRef<HTMLElement>(null);
 	useHideOnScrollDown(header);
 
@@ -465,6 +477,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 										<UnitSetup
 											side="attacker"
 											unit={attacker}
+											saved={getSavedUnitsProps("attacker", shownAttacker)}
 											onChange={changeAttacker}
 										/>
 										<Attacker
@@ -527,6 +540,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 										<UnitSetup
 											side="defender"
 											unit={defender}
+											saved={getSavedUnitsProps("defender", shownDefender)}
 											onChange={changeDefender}
 										/>
 										<Defender
@@ -602,11 +616,16 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						)}
 					</div>
 					<UnitBrowser
-						key={attacker ? "defender" : "attacker"}
+						key={choosing}
+						side={choosing}
 						onSelect={(unit) => {
 							if (attacker) changeDefender(unit);
 							else changeAttacker(unit);
 							// The next page starts at its top, wherever the unit was in the list.
+							window.scrollTo({ top: 0 });
+						}}
+						onOpenSaved={(saved) => {
+							openSavedUnit(choosing, saved);
 							window.scrollTo({ top: 0 });
 						}}
 						className="rounded-xl bg-card"

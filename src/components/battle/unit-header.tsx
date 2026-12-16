@@ -18,10 +18,12 @@ import { attachUnit, detachUnit, getUnitName, joinUnit } from "@/battle/unit";
 import { AddButton } from "@/components/ui/add-button";
 import { Button } from "@/components/ui/button";
 import { OptionMenu } from "@/components/ui/option-menu";
+import { RowButton } from "@/components/ui/row-button";
 import { NameInput } from "@/components/ui/value-input";
 import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
 import { FullProfileButton } from "./full-profile";
+import { type SavedFightsProps, SavedUnitsMenu } from "./saved-fights";
 import { UnitPicker } from "./unit-picker";
 
 interface UnitHeaderProps {
@@ -99,11 +101,13 @@ export function UnitHeader({
 interface UnitSetupProps {
 	side: Side;
 	unit: BattleUnit;
+	/** The saved units of this side, with everything that was chosen for them. */
+	saved: SavedFightsProps & { kind: Side };
 	onChange: (unit: BattleUnit) => void;
 }
 
 /** Which unit was chosen, with its characters. */
-export function UnitSetup({ side, unit, onChange }: UnitSetupProps) {
+export function UnitSetup({ side, unit, saved, onChange }: UnitSetupProps) {
 	const [main, ...attached] = unit.parts;
 	if (!main) return null;
 
@@ -124,9 +128,11 @@ export function UnitSetup({ side, unit, onChange }: UnitSetupProps) {
 			<div className="flex gap-2">
 				<UnitPicker
 					title={`Choose the ${side}`}
+					side={side}
 					army={unit.army}
 					chosen={main.custom ? undefined : main.id}
 					onSelect={onChange}
+					onOpenSaved={saved.onOpen}
 				>
 					<button
 						type="button"
@@ -137,21 +143,21 @@ export function UnitSetup({ side, unit, onChange }: UnitSetupProps) {
 					</button>
 				</UnitPicker>
 				{!main.custom && <FullProfileButton id={main.id} />}
+				<SavedUnitsMenu {...saved} />
 			</div>
 			{attached.map((part) => (
 				<div key={part.id} className="flex gap-2">
-					<div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-muted py-1 pr-1 pl-4 leading-tight font-medium">
-						<span className="min-w-0 flex-1">{part.name}</span>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label={`Remove ${part.name}`}
-							onClick={() => onChange(detachUnit(unit, part.id))}
-						>
-							<X />
-						</Button>
+					<div className="min-w-0 flex-1 rounded-lg bg-muted px-4 py-2.5 leading-tight font-medium">
+						{part.name}
 					</div>
 					<FullProfileButton id={part.id} />
+					<RowButton
+						aria-label={`Remove ${part.name}`}
+						title={`Remove ${part.name}`}
+						onClick={() => onChange(detachUnit(unit, part.id))}
+					>
+						<X />
+					</RowButton>
 				</div>
 			))}
 			{main.custom ? (

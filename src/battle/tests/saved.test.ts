@@ -2,10 +2,13 @@ import { describe, expect, test } from "@jest/globals";
 import { MAX_NAME_LENGTH } from "@/lib/saved-fights";
 import {
 	addSavedFight,
+	canRebuild,
 	findChangedFight,
 	findSavedFight,
 	getFightName,
+	getKind,
 	getNameAfter,
+	getOfKind,
 	planMove,
 	readSavedFights,
 	renameSavedFight,
@@ -45,6 +48,8 @@ function createBattle(attacker: string, defender: string): Battle {
 
 const squad = describeFight("squad", "enemy");
 const raiders = describeFight("raiders", "squad");
+const attacker: SharedFight = { ...squad, u: [["squad"], null] };
+const defender: SharedFight = { ...squad, u: [null, ["enemy"]] };
 
 describe("fights saved in the browser", () => {
 	test("are read back the way they were saved, newest first", () => {
@@ -86,6 +91,56 @@ describe("fights saved in the browser", () => {
 		expect(readSavedFights("{")).toEqual([]);
 		expect(readSavedFights('{"fights":[]}')).toEqual([]);
 	});
+});
+
+describe("a saved fight with one side", () => {
+	const fights = [
+		save("Squad vs Enemy", squad),
+		save("Squad", attacker),
+		save("Enemy", defender),
+	];
+
+	test("is an attacker or a defender", () => {
+		expect(fights.map(({ fight }) => getKind(fight))).toEqual([
+			"fight",
+			"attacker",
+			"defender",
+		]);
+		// Custom units have no datasheets.
+		expect(getKind({ ...squad, u: [[], null] })).toBe("attacker");
+		expect(getKind({ ...squad, u: [[], []] })).toBe("fight");
+		// The app doesn't save fights without units, but the server has to count them as what they're saved as.
+		expect(getKind({ ...squad, u: [null, null] })).toBe("attacker");
+		expect(getOfKind(fights, "defender")).toEqual([fights[2]]);
+	});
+
+	test("is read back, and has the name of its unit", () => {
+		expect(readSavedFights(JSON.stringify(fights))).toEqual(fights);
+		expect(
+			getFightName({ ...createBattle("Squad", "Enemy"), attacker: null }),
+		).toBe("Enemy");
+	});
+
+	test("can have been changed, unless it has another unit now", () => {
+		const [, saved] = fights;
+		const changed = { ...attacker, g: ["fire", null] } as SharedFight;
+
+		expect(findChangedFight(fights, saved?.id ?? null, changed)).toBe(saved);
+		expect(
+			findChangedFight(fights, saved?.id ?? null, {
+				...attacker,
+				u: [["raiders"], null],
+			}),
+		).toBe(undefined);
+	});
+});
+
+test("a saved fight can be opened while its datasheets are there", () => {
+	const datasheets = new Map([["squad", {}]]);
+
+	expect(canRebuild(save("Squad", attacker), datasheets)).toBe(true);
+	expect(canRebuild(save("Enemy", defender), datasheets)).toBe(false);
+	expect(canRebuild(save("Squad vs Enemy", squad), datasheets)).toBe(false);
 });
 
 describe("renaming a saved fight", () => {
@@ -190,6 +245,21 @@ describe("moving fights from the browser to the account", () => {
 			forget: [],
 		});
 		expect(planMove([older, newer], [], 0).send).toEqual([]);
+	});
+
+	test("has room for as many fights as for attackers and for defenders", () => {
+		const waiting = [
+			older,
+			newer,
+			save("Squad", attacker, new Date(2026, 0, 3)),
+			save("Enemy", defender, new Date(2026, 0, 4)),
+		];
+		const other = { ...defender, u: [null, ["raiders"]] } as SharedFight;
+
+		expect(planMove(waiting, [save("Raiders", other)], 1)).toEqual({
+			send: [newer, waiting[2]],
+			forget: [],
+		});
 	});
 
 	test("forgets fights that the account has already, or that are there twice", () => {

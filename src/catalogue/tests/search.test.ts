@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import { createSquad } from "@/battle/tests/fixtures";
-import { getArmyUnits, searchUnits } from "../search";
+import { getArmyUnits, matchesName, searchUnits } from "../search";
 import type { Unit } from "../types";
 
 function createArmy(army: string, units: Partial<Unit>[]): Unit[] {
@@ -74,5 +74,14 @@ describe("search", () => {
 				["Other armies", "Captain in Terminator Armour"],
 			],
 		);
+	});
+});
+
+describe("matchesName", () => {
+	it("finds names with every word of the query, whatever the order and the punctuation", () => {
+		expect(
+			matchesName("Shield-Captain + Custodian Guard", "guard shield"),
+		).toBe(true);
+		expect(matchesName("Shield-Captain", "shield guard")).toBe(false);
 	});
 });

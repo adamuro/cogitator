@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 /** What the app keeps about players, in the plain words of the app. It has to change when what the app keeps does. */
 export default function Privacy() {
 	return (
-		<LegalPage title="Privacy" updated="2026-12-09">
+		<LegalPage title="Privacy" updated="2026-12-16">
 			<p className="mt-6">
 				Cogitator is a free damage calculator for Warhammer 40,000, run by{" "}
 				{SITE_OWNER}, who is responsible for what it keeps about you. This page
@@ -23,9 +23,10 @@ export default function Privacy() {
 			<LegalSection title="Without an account">
 				<p>
 					You can use Cogitator without an account. Your browser then remembers
-					the fight that you left open, which panels you folded, and up to{" "}
-					{MAX_BROWSER_FIGHTS} fights that you saved. They stay on your device,
-					and clearing the site's data in your browser deletes them.
+					the fight that you left open, which panels you folded, and what you
+					saved: up to {MAX_BROWSER_FIGHTS} fights, {MAX_BROWSER_FIGHTS}{" "}
+					attackers and {MAX_BROWSER_FIGHTS} defenders. All of that stays on
+					your device, and clearing the site's data in your browser deletes it.
 				</p>
 				<p>
 					A link that you share holds the fight itself, and nothing about you.
@@ -36,15 +37,18 @@ export default function Privacy() {
 			<LegalSection title="With an account">
 				<p>
 					Signing in with Google or Discord keeps up to {MAX_SAVED_FIGHTS}{" "}
-					fights in your account, on any device. The fights saved in your
-					browser move there when you sign in. For that, Cogitator keeps:
+					fights, {MAX_SAVED_FIGHTS} attackers and {MAX_SAVED_FIGHTS} defenders
+					in your account, on any device. Those saved in your browser move there
+					when you sign in. For that, Cogitator keeps:
 				</p>
 				<ul className="list-disc space-y-2 pl-5">
 					<li>
 						your name, email address and picture, and the ID of your Google or
 						Discord account
 					</li>
-					<li>the fights that you save, and their names</li>
+					<li>
+						the fights, attackers and defenders that you save, and their names
+					</li>
 					<li>
 						when you signed in on each browser, which browser it is, and its IP
 						address
@@ -106,18 +110,18 @@ export default function Privacy() {
 
 			<LegalSection title="How long it's kept">
 				<p>
-					Your account and its fights stay until you delete them. You stay
-					signed in until you sign out, or for {SIGNED_IN_DAYS} days after your
-					last visit.
+					Your account and what you saved in it stay until you delete them. You
+					stay signed in until you sign out, or for {SIGNED_IN_DAYS} days after
+					your last visit.
 				</p>
 			</LegalSection>
 
 			<LegalSection title="Your rights">
 				<p>
 					<span className="font-medium text-foreground">Delete account</span>,
-					in the account menu, deletes your account and its fights straight
-					away. You can also write to <ContactEmail /> to get a copy of what
-					Cogitator keeps about you, or to have it corrected or deleted.
+					in the account menu, deletes your account and everything saved in it
+					straight away. You can also write to <ContactEmail /> to get a copy of
+					what Cogitator keeps about you, or to have it corrected or deleted.
 				</p>
 				<p>
 					In the EU or the UK, you can also complain to your data protection

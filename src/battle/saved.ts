@@ -4,11 +4,16 @@ import { isSharedFight, type SharedFight } from "./share";
 import type { Battle } from "./types";
 import { getUnitName } from "./unit";
 
-/** A fight that the player saved, in their browser or in their account. */
+/** What the player can save: a whole fight, or one side of it with everything in its panel. */
+export const SAVED_KINDS = ["fight", "attacker", "defender"] as const;
+
+export type SavedKind = (typeof SAVED_KINDS)[number];
+
+/** A fight that the player saved, in their browser or in their account. One with a single unit is just that side. */
 export interface SavedFight {
 	/** The same in the browser and in the account, so that moving a fight there twice saves it once. */
 	id: string;
-	/** Who fights whom, such as "Intercessor Squad vs Boyz". */
+	/** Who fights whom, such as "Intercessor Squad vs Boyz", or the unit of a single side. */
 	name: string;
 	fight: SharedFight;
 	/** When it was saved, or when another fight took its place. */
@@ -18,6 +23,25 @@ export interface SavedFight {
 /** The ids that crypto.randomUUID() gives, which the account takes over. */
 const ID =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** A custom unit counts too, although it has no datasheets. The server sorts the fights that it has the same way. */
+export function getKind({ u: [attacker, defender] }: SharedFight): SavedKind {
+	if (!defender) return "attacker";
+	return attacker ? "fight" : "defender";
+}
+
+/** Leaves out every saved fight of another kind. */
+export function getOfKind(fights: SavedFight[], kind: SavedKind): SavedFight[] {
+	return fights.filter(({ fight }) => getKind(fight) === kind);
+}
+
+/** Whether the catalogue still has every datasheet of a saved fight. */
+export function canRebuild(
+	{ fight }: SavedFight,
+	datasheets: ReadonlyMap<string, unknown>,
+): boolean {
+	return fight.u.every((ids) => !ids || ids.every((id) => datasheets.has(id)));
+}
 
 /** Saves a fight in a list of them, with a new id, as the newest one. */
 export function addSavedFight(
@@ -57,7 +81,7 @@ export function renameSavedFight(
 	);
 }
 
-/** Returns names such as "Intercessor Squad vs Boyz", or just the attacker if there's no defender yet. */
+/** Returns names such as "Intercessor Squad vs Boyz", or just the unit if there's only one. */
 export function getFightName({ attacker, defender }: Battle): string {
 	return [attacker, defender]
 		.flatMap((unit) => (unit ? getUnitName(unit) : []))
@@ -137,27 +161,33 @@ export function findChangedFight(
 }
 
 /**
- * Sorts the fights in the browser into those that the account still needs, newest first and as many as it has room
- * for, and those that the browser can forget, because the account has the same fight already. Fights that are left
- * over wait in the browser until there's room.
+ * Sorts the fights in the browser into those that the account still needs, the newest of each kind and as many as it
+ * has room for, and those that the browser can forget, because the account has the same fight already. Fights that are
+ * left over wait in the browser until there's room.
+ * @param max How many fights of each kind the account keeps.
  */
 export function planMove(
 	waiting: SavedFight[],
 	account: SavedFight[],
-	room: number,
+	max: number,
 ): { send: SavedFight[]; forget: SavedFight[] } {
-	const send: SavedFight[] = [];
+	const needed: SavedFight[] = [];
 	const forget: SavedFight[] = [];
 	const newest = [...waiting].sort(
 		(a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
 	);
 	for (const fight of newest) {
 		const isKnown =
-			findSavedFight(account, fight.fight) || findSavedFight(send, fight.fight);
+			findSavedFight(account, fight.fight) ||
+			findSavedFight(needed, fight.fight);
 		if (isKnown) forget.push(fight);
-		else send.push(fight);
+		else needed.push(fight);
 	}
-	return { send: send.slice(0, Math.max(room, 0)), forget };
+	const send = SAVED_KINDS.flatMap((kind) => {
+		const room = max - getOfKind(account, kind).length;
+		return getOfKind(needed, kind).slice(0, Math.max(room, 0));
+	});
+	return { send, forget };
 }
 
 function isSameFight(a: SharedFight, b: SharedFight): boolean {

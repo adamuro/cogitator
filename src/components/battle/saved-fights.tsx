@@ -11,8 +11,9 @@ import {
 	Trash2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { SavedFight } from "@/battle/saved";
+import type { SavedFight, SavedKind } from "@/battle/saved";
 import type { SharedFight } from "@/battle/share";
+import type { Side } from "@/battle/types";
 import { SignInButtons } from "@/components/sign-in-buttons";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +21,12 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
-import { saveAfterSignIn, useSavedFights } from "@/hooks/saved-fights";
+import { RowButton } from "@/components/ui/row-button";
+import {
+	type ShownFight,
+	saveAfterSignIn,
+	useSavedFights,
+} from "@/hooks/saved-fights";
 import {
 	MAX_BROWSER_FIGHTS,
 	MAX_NAME_LENGTH,
@@ -35,15 +41,13 @@ type Notice = "full" | "failed" | "broken";
 /** What a saved fight only goes through once the player presses the same button again. */
 type Confirmed = "overwrite" | "delete";
 
-interface SavedFightsProps {
-	/** Who fights whom, or null if there's no fight to save. */
+export interface SavedFightsProps extends ShownFight {
+	/** Whether the list is about whole fights, or about attackers or defenders, which are fights with only one side. */
+	kind: SavedKind;
+	/** Who fights whom, or the unit, or null if there's nothing to save. */
 	name: string | null;
 	/** The fight on show, the way that it's saved. Null until it can be described, once the catalogue has loaded. */
 	fight: SharedFight | null;
-	/** The saved fight that's on show, if it's one of them. */
-	shown: SavedFight | undefined;
-	/** The saved fight that the one on show was, before the player changed it. */
-	changed: SavedFight | undefined;
 	/** Whether saved fights can be opened, which needs the catalogue. */
 	canOpen: boolean;
 	providers: Provider[];
@@ -58,21 +62,50 @@ interface SavedFightsProps {
 
 /** The saved fights in a menu next to the logo, on screens that have room for it. */
 export function SavedFightsMenu(props: SavedFightsProps) {
+	return (
+		<SavedMenu {...props} align="start">
+			<Button variant="ghost" size="sm">
+				<Bookmark className={cn(props.shown && "fill-current")} />
+				Saved fights
+			</Button>
+		</SavedMenu>
+	);
+}
+
+/** The saved attackers or defenders in a menu next to the unit. Its bookmark is filled while the unit is one of them. */
+export function SavedUnitsMenu(props: SavedFightsProps & { kind: Side }) {
+	const label = `Saved ${props.kind}s`;
+	return (
+		<SavedMenu {...props} align="end">
+			<RowButton aria-label={label} title={label}>
+				<Bookmark className={cn(props.shown && "fill-current")} />
+			</RowButton>
+		</SavedMenu>
+	);
+}
+
+/** A menu with saved fights, which closes once one of them is on show. */
+function SavedMenu({
+	align,
+	children,
+	...props
+}: SavedFightsProps & {
+	/** The side of the button that the menu lines up with. */
+	align: "start" | "end";
+	/** The button that opens it. */
+	children: ReactNode;
+}) {
 	const [isOpen, setOpen] = useState(false);
 
 	return (
 		<Popover open={isOpen} onOpenChange={setOpen}>
-			<PopoverTrigger asChild>
-				<Button variant="ghost" size="sm">
-					<Bookmark className={cn(props.shown && "fill-current")} />
-					Saved fights
-				</Button>
-			</PopoverTrigger>
+			<PopoverTrigger asChild>{children}</PopoverTrigger>
 			{/* The list scrolls below the button that saves, and all of it scrolls on screens too short for both. */}
 			<PopoverContent
-				align="start"
+				align={align}
+				collisionPadding={8}
 				onEscapeKeyDown={keepOpenWhileRenaming}
-				className="flex max-h-[min(36rem,var(--radix-popover-content-available-height))] w-96 flex-col overflow-y-auto p-0"
+				className="flex max-h-[min(36rem,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-1rem)] flex-col overflow-y-auto p-0"
 			>
 				<SavedFights {...props} onOpened={() => setOpen(false)} />
 			</PopoverContent>
@@ -90,6 +123,7 @@ export function keepOpenWhileRenaming(event: KeyboardEvent) {
 
 /** Saves the fight on show, and lists the saved ones to open, overwrite, rename or delete. */
 export function SavedFights({
+	kind,
 	name,
 	fight,
 	shown,
@@ -102,7 +136,7 @@ export function SavedFights({
 	className,
 }: SavedFightsProps) {
 	const { place, max, fights, isFailed, save, replace, rename, remove } =
-		useSavedFights();
+		useSavedFights(kind);
 	const [notice, setNotice] = useState<Notice | null>(null);
 	const [isSaving, setSaving] = useState(false);
 	/** The fight with a button that asks to be pressed again. */
@@ -232,7 +266,11 @@ export function SavedFights({
 								) : (
 									<BookmarkPlus />
 								)}
-								{shown ? "Saved" : changed ? "Save as new" : "Save this fight"}
+								{shown
+									? "Saved"
+									: changed
+										? "Save as new"
+										: `Save this ${kind}`}
 							</Button>
 						</div>
 					)}
@@ -242,7 +280,7 @@ export function SavedFights({
 								<p className="font-medium">Save more with a free account</p>
 								<p className="text-pretty text-muted-foreground">
 									To go easy on your browser, we keep only {MAX_BROWSER_FIGHTS}{" "}
-									fights in it. Once you sign in, we'll save this one and move
+									{kind}s in it. Once you sign in, we'll save this one and move
 									the rest from your browser to our database, where there's room
 									for {MAX_SAVED_FIGHTS}.
 								</p>
@@ -255,7 +293,7 @@ export function SavedFights({
 					) : (
 						notice && (
 							<p role="alert" className="text-sm text-muted-foreground">
-								{getNotice(notice, place)}
+								{getNotice(notice, place, kind)}
 							</p>
 						)
 					)}
@@ -276,14 +314,14 @@ export function SavedFights({
 			{fights === undefined ? (
 				<p className="p-3 text-sm text-muted-foreground">
 					{isFailed ? (
-						"Your fights couldn't be loaded."
+						`Your saved ${kind}s couldn't be loaded.`
 					) : (
 						<LoaderCircle className="size-4 animate-spin" />
 					)}
 				</p>
 			) : fights.length === 0 ? (
 				<p className="px-3 pb-3 text-sm text-muted-foreground">
-					Fights you save show up here.
+					Saved {kind}s show up here.
 				</p>
 			) : (
 				// At least one fight shows, however little room the rest leaves.
@@ -483,21 +521,25 @@ function NameField({ value, onChange, onBlur, onCancel }: NameFieldProps) {
 	);
 }
 
-function getNotice(notice: Notice, place: "browser" | "account" | null) {
+function getNotice(
+	notice: Notice,
+	place: "browser" | "account" | null,
+	kind: SavedKind,
+) {
 	switch (notice) {
 		case "full":
 			return place === "account"
-				? `You've saved ${MAX_SAVED_FIGHTS} fights, as many as an account keeps. Overwrite or delete one.`
-				: `Your browser keeps up to ${MAX_BROWSER_FIGHTS} fights. Overwrite or delete one.`;
+				? `You've saved ${MAX_SAVED_FIGHTS} ${kind}s, as many as an account keeps. Overwrite or delete one.`
+				: `Your browser keeps up to ${MAX_BROWSER_FIGHTS} ${kind}s. Overwrite or delete one.`;
 		case "failed":
 			return "Saving didn't work. Try again.";
 		case "broken":
-			return "That fight can't be opened anymore.";
+			return `That ${kind} can't be opened anymore.`;
 	}
 }
 
 /** The time for fights saved today, and otherwise the day, with the year if it isn't this one. */
-function formatDate(date: Date): string {
+export function formatDate(date: Date): string {
 	const now = new Date();
 	if (date.toDateString() === now.toDateString()) {
 		return date.toLocaleTimeString(undefined, {

@@ -69,6 +69,14 @@ function isAlly({ allyOf = [] }: Unit, army: string): boolean {
 	return allyOf.includes(army);
 }
 
+/** Whether a name has every word of the query. */
+export function matchesName(name: string, query: string): boolean {
+	const text = simplify(name);
+	return simplify(query)
+		.split(" ")
+		.every((word) => text.includes(word));
+}
+
 /** Returns the units that match every word of the query, best matches first. */
 function findUnits(units: Unit[], query: string): Unit[] {
 	const text = simplify(query);

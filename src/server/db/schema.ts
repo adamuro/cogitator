@@ -97,7 +97,7 @@ export const verifications = createTable(
 
 /**
  * The fights that players saved, described the way that links describe them, so that they get the latest rules when
- * they're opened.
+ * they're opened. Saved attackers and defenders are fights without the other side.
  */
 export const fights = createTable(
 	"fight",
@@ -107,7 +107,7 @@ export const fights = createTable(
 			.text()
 			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
-		/** Who fights whom, such as "Intercessor Squad vs Boyz". */
+		/** Who fights whom, such as "Intercessor Squad vs Boyz", or the unit of a single side. */
 		name: d.text().notNull(),
 		fight: d.jsonb().$type<SharedFight>().notNull(),
 		/** When it was saved, or when another fight took its place. */

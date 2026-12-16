@@ -1,7 +1,8 @@
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { getKind, SAVED_KINDS, type SavedKind } from "@/battle/saved";
 import { MAX_NAME_LENGTH, MAX_SAVED_FIGHTS } from "@/lib/saved-fights";
 import { sharedFight } from "@/server/api/shared-fight";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
@@ -18,26 +19,38 @@ const savedFight = {
 	createdAt: fights.createdAt,
 };
 
+/** What getKind() says about a fight: one with a single unit is just that side. */
+const kind = sql<SavedKind>`case
+	when jsonb_typeof(${fights.fight}->'u'->1) = 'null' then 'attacker'
+	when jsonb_typeof(${fights.fight}->'u'->0) = 'null' then 'defender'
+	else 'fight'
+end`;
+
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * How many more fights the player can save. Until the transaction ends, the player's other saves wait, so that two at
- * once can't go past the limit.
+ * Tells how many more fights of a kind the player can save. Until the transaction ends, the player's other saves wait,
+ * so that two at once can't go past the limit.
  */
-async function getRoom(tx: Transaction, userId: string): Promise<number> {
+async function getRoom(
+	tx: Transaction,
+	userId: string,
+): Promise<(kind: SavedKind) => number> {
 	await tx
 		.select({ id: users.id })
 		.from(users)
 		.where(eq(users.id, userId))
 		.for("update");
-	const [saved] = await tx
-		.select({ count: count() })
+	const saved = await tx
+		.select({ kind, count: count() })
 		.from(fights)
-		.where(eq(fights.userId, userId));
-	return MAX_SAVED_FIGHTS - (saved?.count ?? 0);
+		.where(eq(fights.userId, userId))
+		.groupBy(kind);
+	const counts = new Map(saved.map(({ kind, count }) => [kind, count]));
+	return (kind) => Math.max(MAX_SAVED_FIGHTS - (counts.get(kind) ?? 0), 0);
 }
 
-/** The fights that each player saved in their account, newest first. */
+/** The fights that each player saved in their account, and the attackers and defenders, newest first. */
 export const fightRouter = createTRPCRouter({
 	list: protectedProcedure.query(({ ctx }) =>
 		ctx.db
@@ -51,10 +64,12 @@ export const fightRouter = createTRPCRouter({
 		.input(z.object({ name, fight: sharedFight }))
 		.mutation(({ ctx, input }) =>
 			ctx.db.transaction(async (tx) => {
-				if ((await getRoom(tx, ctx.user.id)) <= 0) {
+				const getRoomFor = await getRoom(tx, ctx.user.id);
+				const kind = getKind(input.fight);
+				if (getRoomFor(kind) === 0) {
 					throw new TRPCError({
 						code: "FORBIDDEN",
-						message: `Players can save up to ${MAX_SAVED_FIGHTS} fights.`,
+						message: `Players can save up to ${MAX_SAVED_FIGHTS} ${kind}s.`,
 					});
 				}
 				const [created] = await tx
@@ -67,9 +82,9 @@ export const fightRouter = createTRPCRouter({
 		),
 
 	/**
-	 * Takes over the fights that the player saved in their browser before they signed in, as many as there's room for,
-	 * newest first. They keep the ids that the browser gave them, so that sending them again doesn't save them twice.
-	 * Returns the ids of those that the account has now.
+	 * Takes over the fights that the player saved in their browser before they signed in, as many of each kind as there's
+	 * room for, newest first. They keep the ids that the browser gave them, so that sending them again doesn't save them
+	 * twice. Returns the ids of those that the account has now.
 	 */
 	saveMany: protectedProcedure
 		.input(
@@ -89,7 +104,7 @@ export const fightRouter = createTRPCRouter({
 		.mutation(({ ctx, input }) =>
 			ctx.db.transaction(async (tx) => {
 				const userId = ctx.user.id;
-				const room = await getRoom(tx, userId);
+				const getRoomFor = await getRoom(tx, userId);
 				const sent = input.fights.map((fight) => fight.id);
 				const kept =
 					sent.length > 0
@@ -101,16 +116,19 @@ export const fightRouter = createTRPCRouter({
 				const keptIds = new Set(kept.map((fight) => fight.id));
 
 				const now = new Date();
-				const added = input.fights
+				const newest = input.fights
 					.filter((fight) => !keptIds.has(fight.id))
-					.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-					.slice(0, Math.max(room, 0))
-					.map((fight) => ({
-						...fight,
-						userId,
-						// A browser with its clock ahead mustn't put its fights above the newer ones.
-						createdAt: fight.createdAt > now ? now : fight.createdAt,
-					}));
+					.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+				const added = SAVED_KINDS.flatMap((kind) =>
+					newest
+						.filter(({ fight }) => getKind(fight) === kind)
+						.slice(0, getRoomFor(kind)),
+				).map((fight) => ({
+					...fight,
+					userId,
+					// A browser with its clock ahead mustn't put its fights above the newer ones.
+					createdAt: fight.createdAt > now ? now : fight.createdAt,
+				}));
 				const created =
 					added.length > 0
 						? await tx
@@ -124,14 +142,23 @@ export const fightRouter = createTRPCRouter({
 			}),
 		),
 
-	/** Saves a fight in the place of another one, which is then the newest. */
+	/**
+	 * Saves a fight in the place of another one of the same kind, which is then the newest. With one of another kind,
+	 * players could go past the limit of each.
+	 */
 	replace: protectedProcedure
 		.input(z.object({ id: z.uuid(), name, fight: sharedFight }))
 		.mutation(async ({ ctx, input: { id, ...changes } }) => {
 			const [replaced] = await ctx.db
 				.update(fights)
 				.set({ ...changes, createdAt: new Date() })
-				.where(and(eq(fights.id, id), eq(fights.userId, ctx.user.id)))
+				.where(
+					and(
+						eq(fights.id, id),
+						eq(fights.userId, ctx.user.id),
+						eq(kind, getKind(changes.fight)),
+					),
+				)
 				.returning(savedFight);
 			// The player may have deleted it on another device.
 			if (!replaced) throw new TRPCError({ code: "NOT_FOUND" });

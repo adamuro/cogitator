@@ -7,23 +7,30 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
 import {
 	addSavedFight,
+	findChangedFight,
+	findSavedFight,
+	getKind,
+	getOfKind,
 	planMove,
 	readSavedFights,
 	renameSavedFight,
 	replaceSavedFight,
 	type SavedFight,
+	type SavedKind,
 	toName,
 } from "@/battle/saved";
 import type { SharedFight } from "@/battle/share";
 import { authClient } from "@/lib/auth-client";
 import { MAX_BROWSER_FIGHTS, MAX_SAVED_FIGHTS } from "@/lib/saved-fights";
-import { SAVED_KEY, SAVING_KEY } from "@/lib/storage";
+import { LAST_SAVED_KEYS, SAVED_KEY, SAVING_KEY } from "@/lib/storage";
 import { useTRPC } from "@/trpc/react";
+import { useStoredState } from "./stored-state";
 
 /** How saving a fight went: "full" when there's no room for another one. */
 export type SaveResult = "saved" | "full" | "failed";
@@ -31,9 +38,9 @@ export type SaveResult = "saved" | "full" | "failed";
 interface SavedFights {
 	/** Where the fights are kept, or null until it's known whether the player is signed in. */
 	place: "browser" | "account" | null;
-	/** How many fights fit there. */
+	/** How many fights of each kind fit there. */
 	max: number;
-	/** The fights, newest first. Undefined until they've loaded. */
+	/** The fights of every kind, newest first. Undefined until they've loaded. */
 	fights: SavedFight[] | undefined;
 	/** Whether the fights couldn't be loaded. */
 	isFailed: boolean;
@@ -62,9 +69,46 @@ const LOADING: SavedFights = {
 
 const SavedFightsContext = createContext<SavedFights>(LOADING);
 
-/** The fights that the player saved: in their account once they've signed in, and in the browser until then. */
-export function useSavedFights(): SavedFights {
-	return useContext(SavedFightsContext);
+/**
+ * The fights that the player saved, or the attackers or defenders: in their account once they've signed in, and in the
+ * browser until then.
+ */
+export function useSavedFights(kind: SavedKind): SavedFights {
+	const { fights, ...saved } = useContext(SavedFightsContext);
+	const ofKind = useMemo(
+		() => fights && getOfKind(fights, kind),
+		[fights, kind],
+	);
+	return { ...saved, fights: ofKind };
+}
+
+export interface ShownFight {
+	/** The saved fight that's on show, if it's one of them. */
+	shown: SavedFight | undefined;
+	/** The saved fight that the one on show was, before the player changed it. */
+	changed: SavedFight | undefined;
+}
+
+/**
+ * Finds the fight on show among the saved ones of its kind. The last one is remembered once the player changes it, so
+ * that they can save the changes to it, until the returned function forgets it.
+ * @param fight The fight on show, the way that it's saved, or one side of it.
+ */
+export function useShownFight(
+	kind: SavedKind,
+	fight: SharedFight | null,
+): [ShownFight, forget: () => void] {
+	const { fights } = useSavedFights(kind);
+	const [lastId, setLastId] = useStoredState<string | null>(
+		LAST_SAVED_KEYS[kind],
+		null,
+	);
+	const shown = findSavedFight(fights, fight);
+	useEffect(() => {
+		if (shown && shown.id !== lastId) setLastId(shown.id);
+	});
+	const changed = shown ? undefined : findChangedFight(fights, lastId, fight);
+	return [{ shown, changed }, () => setLastId(null)];
 }
 
 /**
@@ -142,7 +186,8 @@ function useBrowserFights(): BrowserFights {
 		async (name: string, fight: SharedFight): Promise<SaveResult> => {
 			let isFull = false;
 			const isWritten = change((stored) => {
-				isFull = stored.length >= MAX_BROWSER_FIGHTS;
+				const ofKind = getOfKind(stored, getKind(fight));
+				isFull = ofKind.length >= MAX_BROWSER_FIGHTS;
 				return isFull ? null : addSavedFight(stored, name, fight);
 			});
 			return isFull ? "full" : isWritten ? "saved" : "failed";
@@ -338,7 +383,7 @@ function useMoveToAccount(
 		const fights = [...waiting, ...readStored(SAVING_KEY)];
 		if (fights.length === 0) return;
 
-		const plan = planMove(fights, account, MAX_SAVED_FIGHTS - account.length);
+		const plan = planMove(fights, account, MAX_SAVED_FIGHTS);
 		if (plan.forget.length > 0) forget(plan.forget.map(({ id }) => id));
 		const attempt = `${plan.send.map(({ id }) => id).join()}|${account.length}`;
 		if (plan.send.length === 0 || sent.current === attempt) return;

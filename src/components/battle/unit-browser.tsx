@@ -9,12 +9,14 @@ import {
 	X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { BattleUnit } from "@/battle/types";
+import { canRebuild, type SavedFight } from "@/battle/saved";
+import type { BattleUnit, Side } from "@/battle/types";
 import { createCustomUnit, createUnit } from "@/battle/unit";
 import {
 	canTake,
 	getArmies,
 	getArmyUnits,
+	matchesName,
 	searchUnits,
 } from "@/catalogue/search";
 import type { Unit } from "@/catalogue/types";
@@ -26,29 +28,40 @@ import {
 	CommandItem,
 	CommandList,
 } from "@/components/ui/command";
-import { useCatalogue } from "@/hooks/catalogue";
+import { useCatalogue, useDatasheets } from "@/hooks/catalogue";
+import { useSavedFights } from "@/hooks/saved-fights";
 import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
+import { formatDate } from "./saved-fights";
 
 /** How many matches from other armies are shown. */
 const MAX_OTHERS = 100;
 
+/** How many saved units are shown above the armies, until the player searches for others. */
+const MAX_SAVED = 10;
+
 interface UnitBrowserProps {
+	/** The side that the unit is for, whose saved units come first. */
+	side: Side;
 	/** The army that's open at first. */
 	army?: string;
 	/** The id of the datasheet that's chosen already, which the list starts at. */
 	chosen?: string;
 	onSelect: (unit: BattleUnit) => void;
+	/** Called with the unit that the player saved earlier and chose now. */
+	onOpenSaved: (saved: SavedFight) => void;
 	/** Closes what it's in, with a button next to the search. */
 	onClose?: () => void;
 	className?: string;
 }
 
-/** Shows every army, every unit of an army, or the results of a search. */
+/** Shows the saved units and every army, every unit of an army, or the results of a search. */
 export function UnitBrowser({
+	side,
 	army: initialArmy,
 	chosen,
 	onSelect,
+	onOpenSaved,
 	onClose,
 	className,
 }: UnitBrowserProps) {
@@ -133,10 +146,12 @@ export function UnitBrowser({
 			</div>
 			<CommandList ref={list} className="max-h-none flex-1 p-2">
 				<Choices
+					side={side}
 					query={query.trim()}
 					army={army}
 					chosen={chosen}
 					onOpenArmy={openArmy}
+					onOpenSaved={onOpenSaved}
 					onSelect={(unit) =>
 						onSelect(
 							createUnit(
@@ -152,15 +167,27 @@ export function UnitBrowser({
 }
 
 interface ChoicesProps {
+	side: Side;
 	query: string;
 	army?: string;
 	chosen?: string;
 	onOpenArmy: (army: string) => void;
+	onOpenSaved: (saved: SavedFight) => void;
 	onSelect: (unit: Unit) => void;
 }
 
-function Choices({ query, army, chosen, onOpenArmy, onSelect }: ChoicesProps) {
+function Choices({
+	side,
+	query,
+	army,
+	chosen,
+	onOpenArmy,
+	onOpenSaved,
+	onSelect,
+}: ChoicesProps) {
 	const { data: catalogue, isError, isFetching, refetch } = useCatalogue();
+	const datasheets = useDatasheets();
+	const { fights = [] } = useSavedFights(side);
 	if (isError) {
 		return (
 			<Message>
@@ -186,32 +213,50 @@ function Choices({ query, army, chosen, onOpenArmy, onSelect }: ChoicesProps) {
 	if (!catalogue) return <Message>Loading units…</Message>;
 
 	const { units } = catalogue;
+	const saved = fights.filter(
+		(fight) =>
+			(query ? matchesName(fight.name, query) : !army) &&
+			canRebuild(fight, datasheets),
+	);
+	const savedUnits = saved.length > 0 && (
+		<SavedUnits
+			title={`Saved ${side}s`}
+			saved={query ? saved : saved.slice(0, MAX_SAVED)}
+			more={query ? 0 : saved.length - MAX_SAVED}
+			onOpen={onOpenSaved}
+		/>
+	);
 	if (!query && !army) {
 		return (
-			<Columns title="Armies" className="[&_[cmdk-group-items]]:gap-2">
-				{[...getArmies(units)].map(([name, size]) => (
-					<CommandItem
-						key={name}
-						onSelect={() => onOpenArmy(name)}
-						className="mb-2 break-inside-avoid justify-between gap-4 rounded-lg bg-muted px-4 py-4 text-base font-medium"
-					>
-						{name}
-						{/* The name wraps on phones, but not the count. */}
-						<span className="shrink-0 text-sm font-normal text-muted-foreground">
-							{size} units
-						</span>
-					</CommandItem>
-				))}
-			</Columns>
+			<>
+				{savedUnits}
+				<Columns title="Armies" className="[&_[cmdk-group-items]]:gap-2">
+					{[...getArmies(units)].map(([name, size]) => (
+						<CommandItem
+							key={name}
+							onSelect={() => onOpenArmy(name)}
+							className="mb-2 break-inside-avoid justify-between gap-4 rounded-lg bg-muted px-4 py-4 text-base font-medium"
+						>
+							{name}
+							{/* The name wraps on phones, but not the count. */}
+							<span className="shrink-0 text-sm font-normal text-muted-foreground">
+								{size} units
+							</span>
+						</CommandItem>
+					))}
+				</Columns>
+			</>
 		);
 	}
 
 	const groups = query
 		? searchUnits(units, query, army)
 		: getArmyUnits(units, army ?? "");
-	if (groups.length === 0) return <Message>No units found.</Message>;
+	if (groups.length === 0 && !savedUnits) {
+		return <Message>No units found.</Message>;
+	}
 
-	return groups.map((group) => {
+	const found = groups.map((group) => {
 		// The chosen army is always complete.
 		const limit =
 			query && group.title !== army ? MAX_OTHERS : group.units.length;
@@ -237,6 +282,46 @@ function Choices({ query, army, chosen, onOpenArmy, onSelect }: ChoicesProps) {
 			</Columns>
 		);
 	});
+	return (
+		<>
+			{savedUnits}
+			{found}
+		</>
+	);
+}
+
+interface SavedUnitsProps {
+	title: string;
+	saved: SavedFight[];
+	/** How many others there are. */
+	more: number;
+	onOpen: (saved: SavedFight) => void;
+}
+
+/** Units that the player saved, with everything that was chosen for them. */
+function SavedUnits({ title, saved, more, onOpen }: SavedUnitsProps) {
+	return (
+		<Columns title={title}>
+			{saved.map((unit) => (
+				<CommandItem
+					key={unit.id}
+					value={unit.id}
+					onSelect={() => onOpen(unit)}
+					className="break-inside-avoid items-baseline justify-between gap-4"
+				>
+					<span className="min-w-0 wrap-break-word">{unit.name}</span>
+					<span className="shrink-0 text-muted-foreground">
+						{formatDate(unit.createdAt)}
+					</span>
+				</CommandItem>
+			))}
+			{more > 0 && (
+				<p className="px-2 py-1.5 text-sm text-muted-foreground">
+					…and {more} more. Type to find them.
+				</p>
+			)}
+		</Columns>
+	);
 }
 
 interface UnitItemProps {
