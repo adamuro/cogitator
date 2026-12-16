@@ -92,7 +92,7 @@ describe("a saved side", () => {
 		...EMPTY_BATTLE,
 		attacker: createUnit(raiders, raiders.faction),
 		defender: createUnit(squad, squad.faction),
-		situation: { ...NO_SITUATION, halfRange: true },
+		situation: { ...NO_SITUATION, halfRange: true, targetEngaged: true },
 	};
 
 	test("is the same once it's opened again", () => {
@@ -124,6 +124,10 @@ describe("a saved side", () => {
 
 		expect(getSide(next, "attacker")).toEqual(getSide(battle, "attacker"));
 		expect(next.attackType).toBe("melee");
-		expect(next.situation).toEqual({ ...NO_SITUATION, charged: true });
+		expect(next.situation).toEqual({
+			...NO_SITUATION,
+			charged: true,
+			targetEngaged: true,
+		});
 	});
 });

@@ -71,12 +71,45 @@ describe("hit roll", () => {
 
 	it("gets no bonus from Heavy while the attacker is engaged", () => {
 		const weapon = { skill: 4, keywords: ["HEAVY", "CLOSE-QUARTERS"] };
-		const engaged = { steady: true, engaged: true };
-		// Others can be engaged with these while the attacker isn't.
-		const vehicle = createTarget([{}], { keywords: ["VEHICLE"] });
+		const getMinimum = (situation: Partial<Situation>) =>
+			resolve(weapon, { steady: true, ...situation }).hit?.minimum;
 
-		expect(resolve(weapon, engaged).hit?.minimum).toBe(4);
-		expect(resolve(weapon, engaged, vehicle).hit?.minimum).toBe(3);
+		expect(getMinimum({})).toBe(3);
+		expect(getMinimum({ attackerEngaged: true })).toBe(4);
+		// The bonus and the penalty for an engaged target cancel each other out.
+		expect(getMinimum({ targetEngaged: true })).toBe(4);
+	});
+
+	describe("of units that shoot into or out of a combat", () => {
+		const getMinimums = (situation: Partial<Situation>) =>
+			[
+				{},
+				{ keywords: ["CLOSE-QUARTERS"] },
+				{ effects: [{ type: "noEngagedPenalty" } as const] },
+			].map(
+				(weapon) => resolve({ skill: 3, ...weapon }, situation).hit?.minimum,
+			);
+
+		it("gets worse while the attacker is engaged, unless its weapons or rules are made for that", () => {
+			expect(getMinimums({})).toEqual([3, 3, 3]);
+			expect(getMinimums({ attackerEngaged: true })).toEqual([4, 3, 3]);
+		});
+
+		it("gets worse with Close-Quarters too if it's engaged with another unit", () => {
+			expect(
+				getMinimums({ attackerEngaged: true, engagedElsewhere: true }),
+			).toEqual([4, 4, 3]);
+		});
+
+		it("gets worse for everyone if the target is engaged with others", () => {
+			expect(getMinimums({ targetEngaged: true })).toEqual([4, 4, 4]);
+		});
+
+		it("doesn't get worse in melee", () => {
+			const sword = { skill: 3, type: "melee" } as const;
+
+			expect(resolve(sword, { attackerEngaged: true }).hit?.minimum).toBe(3);
+		});
 	});
 
 	it("gets worse against targets in cover, but not below 6+", () => {

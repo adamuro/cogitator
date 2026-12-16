@@ -86,7 +86,7 @@ export function fitBattle(
 		defender &&= refreshEnhancement(defender, fitted.defender);
 	}
 
-	const situation = fitSituation(battle.situation);
+	const situation = fitSituation(battle.situation, attacker, defender);
 
 	return attacker === battle.attacker &&
 		defender === battle.defender &&

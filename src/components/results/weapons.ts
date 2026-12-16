@@ -1,4 +1,5 @@
 import { type ColorSlots, getColor } from "@/battle/colors";
+import { armUnit } from "@/battle/simulation";
 import { getWeaponName } from "@/battle/unit";
 import type { BattleAnalysis } from "@/hooks/analysis";
 import type { AttackingWeapon, WeaponResult } from "@/simulation/types";
@@ -18,17 +19,18 @@ export function getWeaponSummaries(
 	{ battle, fight, result }: BattleAnalysis,
 	colors: ColorSlots,
 ): WeaponSummary[] {
+	const attacker =
+		battle.attacker &&
+		armUnit(battle.attacker, battle.attackType, fight.attack.situation);
 	return result.weapons.flatMap((weaponResult) => {
 		const shares = fight.attack.weapons.filter(
 			({ id }) => id === weaponResult.id,
 		);
 		const [most] = [...shares].sort((a, b) => b.count - a.count);
-		const owned = battle.attacker?.weapons.find(
-			({ id }) => id === weaponResult.id,
-		);
+		const owned = attacker?.weapons.find(({ id }) => id === weaponResult.id);
 		const name =
 			most?.mortalWounds?.name ??
-			(battle.attacker && owned && getWeaponName(battle.attacker, owned));
+			(attacker && owned && getWeaponName(attacker, owned));
 		if (!most || !name) return [];
 
 		return {

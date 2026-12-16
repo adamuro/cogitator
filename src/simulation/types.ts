@@ -64,8 +64,12 @@ export interface Situation {
 	cover: boolean;
 	/** The attacker shoots down from terrain, or is towering and close. */
 	plungingFire: boolean;
-	/** The attacker or a targeted Monster or Vehicle is engaged. */
-	engaged: boolean;
+	/** The attacking unit is engaged, with the target unless the next fact is true. */
+	attackerEngaged: boolean;
+	/** It's engaged with another unit than the target, which only Monsters and Vehicles can shoot past. */
+	engagedElsewhere: boolean;
+	/** The target is a Monster or a Vehicle that's engaged with other units than the attacking one. */
+	targetEngaged: boolean;
 	/** The attack is made with snap shooting, such as Fire Overwatch. */
 	snapShooting: boolean;
 	/** Indirect Fire weapons shoot at a target the attacker cannot see. */

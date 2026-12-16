@@ -28,6 +28,11 @@ export interface BattleWeapon extends Omit<Weapon, "used" | "carried"> {
 	carriedBy?: Record<string, number>;
 	/** How many more or fewer are used than by default. */
 	extra: number;
+	/**
+	 * How many more or fewer than the models carry are used while the unit is engaged, if the player changed that for its
+	 * sidearms, or for what can take their place.
+	 */
+	engagedExtra?: number;
 	/** The index of the chosen profile. */
 	profile: number;
 	/** Modifiers that only affect this weapon. */

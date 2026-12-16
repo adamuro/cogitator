@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import { CountInput } from "@/components/ui/count-input";
 import { SortableItem } from "@/components/ui/sortable";
 import { NameInput } from "@/components/ui/value-input";
+import { cn } from "@/lib/utils";
+
+const IDLE_HINT = "Can't shoot while the unit or its target is engaged";
 
 interface ProfileRowProps {
 	id: string;
@@ -12,6 +15,8 @@ interface ProfileRowProps {
 	onRename?: (name: string) => void;
 	/** The colour that stands for it in the charts. */
 	color?: string;
+	/** Whether it's a weapon that can't shoot, because its unit or the target is engaged. */
+	isIdle?: boolean;
 	count: number;
 	/** The most that's allowed. */
 	maxCount?: number;
@@ -30,6 +35,7 @@ export function ProfileRow({
 	name,
 	onRename,
 	color,
+	isIdle,
 	count,
 	maxCount,
 	onCount,
@@ -42,10 +48,13 @@ export function ProfileRow({
 			id={id}
 			name={name}
 			hint={orderHint}
-			className="space-y-2 px-4 py-3"
+			className={cn("space-y-2 px-4 py-3", isIdle && "opacity-50")}
 		>
 			<div className="flex items-center justify-between gap-2">
-				<h4 className="flex min-w-0 items-center gap-2 leading-tight font-medium">
+				<h4
+					title={isIdle ? IDLE_HINT : undefined}
+					className="flex min-w-0 items-center gap-2 leading-tight font-medium"
+				>
 					{color && (
 						<span
 							className="size-2.5 shrink-0 rounded-full"

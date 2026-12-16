@@ -225,14 +225,21 @@ export function isUsed(
 	);
 }
 
-/** What the attacker's stratagem tells about the fight: a unit that uses Crushing Impact has charged. */
+/**
+ * What the attacker's stratagem tells about the fight: a unit that uses Crushing Impact has charged, and Explosives are
+ * neither for units that are engaged nor for use against them.
+ */
 export function getImplied(
 	stratagem: BattleStratagem | null,
 	type: AttackType,
 ): Partial<Situation> {
-	return isUsed(stratagem, "attacker", type) && stratagem.charged
-		? { charged: true }
-		: {};
+	if (!isUsed(stratagem, "attacker", type)) return {};
+	const { charged, engaged } = stratagem;
+	return {
+		...(charged && { charged }),
+		...(engaged !== undefined && { attackerEngaged: engaged }),
+		...(engaged === false && { targetEngaged: false }),
+	};
 }
 
 /** Adds what the stratagem that a side uses does, as active abilities of the unit. */

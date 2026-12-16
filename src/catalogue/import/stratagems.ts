@@ -184,6 +184,10 @@ const ROLLS: [RegExp, LimitedRoll][] = [
  */
 const UNKNOWN = /\bto the value of\b|\bhas not already inflicted\b/i;
 
+/** A unit that has to be engaged, or mustn't be, as in "that is not within Engagement Range of one or more enemy units". */
+const ENGAGED =
+	/\bfriendly (?<un>un)?engaged\b|\bthat is (?<not>not )?within Engagement Range of one or more enemy units\b/i;
+
 /** "Select one CHARACTER model in your unit. Until the end of the phase, that model's melee weapons have …" */
 const CHARACTER = /\bselect one CHARACTER model in your unit\. /i;
 
@@ -199,7 +203,11 @@ const REWORDING: [RegExp, string][] = [
 	],
 	[/\bgreaterthan\b/g, "greater than"],
 	[/\b(targets an?) visible /gi, "$1 "],
-	[/\b(models?|weapons|attacks) \(excluding [^)]*\)/gi, "$1"],
+	// Those of weapons with an ability, such as "ranged weapons (excluding Blast weapons)", are known.
+	[
+		/\b(models?|weapons|attacks) \(excluding (?!\[?(?:blast|devastating wounds)\]? (?:weapons|attacks)\))[^)]*\)/gi,
+		"$1",
+	],
 	// Attacks of enemy models, which don't target the unit, such as "that enemy model's attacks".
 	[
 		/[^.]*\benemy (?:model|unit)(?:'s|s') (?:melee |ranged )?attacks\b(?! have \[HAZARDOUS\])[^.]*\.?/gi,
@@ -413,6 +421,8 @@ export function readStratagem(
 	};
 
 	const inflicted = readInflicted(name, when, effect, cp, toKeywords);
+	const isShooting = /^shooting phase$/i.test(phase);
+	const target = text.split("EFFECT:")[0] ?? "";
 	if (inflicted.length > 0) {
 		const isCharge = /charge/i.test(phase);
 		return {
@@ -425,6 +435,7 @@ export function readStratagem(
 					? ["ranged", "melee"]
 					: readAttacks(phase),
 			...(isCharge && turn === "own" && { charged: true }),
+			...(isShooting && readEngaged(target, inflicted)),
 			...keywords,
 			versions: inflicted,
 		};
@@ -432,29 +443,31 @@ export function readStratagem(
 
 	const forCharacter = CHARACTER.test(effect);
 	const newAttacks = readNewAttacks(name, effect);
+	const versions = THAT_ROLL.test(effect)
+		? [{ cp, abilities: readThatRoll(name, when) }]
+		: newAttacks.length > 0
+			? [{ cp, abilities: newAttacks }]
+			: readVersions(
+					name,
+					markWeapons(
+						forCharacter
+							? helped.text
+									.replace(CHARACTER, "")
+									.replace(/\bthat model's\b/gi, "your unit's")
+							: helped.text,
+						known.weapons,
+					),
+					cp,
+					toKeywords,
+				);
 	return {
 		name,
 		...readUse(phase, turn, when, effect),
 		...(only?.charge && { charged: true }),
+		...(isShooting && readEngaged(target, versions)),
 		...keywords,
 		...(forCharacter && { forCharacter }),
-		versions: THAT_ROLL.test(effect)
-			? [{ cp, abilities: readThatRoll(name, when) }]
-			: newAttacks.length > 0
-				? [{ cp, abilities: newAttacks }]
-				: readVersions(
-						name,
-						markWeapons(
-							forCharacter
-								? helped.text
-										.replace(CHARACTER, "")
-										.replace(/\bthat model's\b/gi, "your unit's")
-								: helped.text,
-							known.weapons,
-						),
-						cp,
-						toKeywords,
-					),
+		versions,
 	};
 }
 
@@ -596,6 +609,30 @@ function readThatRoll(name: string, when: string): Ability[] {
 			? { name, side, effects: [{ type: "limitedReroll", value: 1, rolls }] }
 			: [],
 	);
+}
+
+/**
+ * Reads whether the unit that a stratagem targets has to be engaged, or can't be. One that only gives its weapons
+ * [CLOSE-QUARTERS] does nothing for other units, even if it doesn't say so.
+ */
+function readEngaged(
+	target: string,
+	versions: StratagemVersion[],
+): Pick<Stratagem, "engaged"> {
+	const { un, not } = ENGAGED.exec(target)?.groups ?? {};
+	if (ENGAGED.test(target)) return { engaged: !un && !not };
+
+	const effects = versions.flatMap(({ abilities }) =>
+		abilities.flatMap((ability) => ability.effects),
+	);
+	const isForCloseQuarters =
+		effects.length > 0 &&
+		effects.every(
+			(effect) =>
+				effect.type === "keyword" &&
+				parseKeyword(effect.value)?.name === "CLOSE-QUARTERS",
+		);
+	return isForCloseQuarters ? { engaged: true } : {};
 }
 
 function readTurn(turn: string): Stratagem["turn"] {

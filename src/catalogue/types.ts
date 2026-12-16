@@ -256,6 +256,8 @@ export interface Stratagem {
 	attacks: AttackType[];
 	/** Whether it's used after the unit has charged. */
 	charged?: boolean;
+	/** Whether it's for shooting while the unit is engaged, or only while it isn't. Missing if it doesn't matter. */
+	engaged?: boolean;
 	/** The id of the detachment that it belongs to. Every army can use core stratagems, which have none. */
 	detachment?: string;
 	/**

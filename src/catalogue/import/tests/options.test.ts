@@ -425,3 +425,30 @@ describe("the choices of wargear options", () => {
 		expect(weapons.get("Meltagun")).toEqual({ replaces: [], options: [1] });
 	});
 });
+
+test.each([
+	["INFANTRY", 0],
+	["MONSTER", 1],
+	["VEHICLE", 1],
+])(
+	"pistols are used together with other guns only by Monsters and Vehicles: %s",
+	(keyword, count) => {
+		const weapons = importWeapons(
+			[
+				ranged("Rifle"),
+				{ ...ranged("Pistol"), description: "pistol" },
+				melee("Knife"),
+			],
+			[],
+			"Every model is equipped with: rifle; pistol; knife.",
+			[createModel("Trooper", 5)],
+			[keyword],
+		);
+
+		expect(weapons.map(({ name, used }) => [name, used])).toEqual([
+			["Rifle", [1]],
+			["Pistol", [count]],
+			["Knife", [1]],
+		]);
+	},
+);

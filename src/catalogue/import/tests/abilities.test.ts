@@ -1135,6 +1135,46 @@ describe("hazard rolls", () => {
 	});
 });
 
+describe("shooting while engaged", () => {
+	test("can be without the penalty", () => {
+		expect(
+			read(
+				"This model does not suffer the penalty to its Hit rolls for making ranged attacks while enemy units are within Engagement Range of it.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "noEngagedPenalty", when: { attack: "ranged" } }],
+				single: true,
+			},
+		]);
+	});
+
+	test("can be with a Blast weapon that the rule names", () => {
+		expect(
+			read(
+				markWeapons(
+					"When making ranged attacks with its demolisher cannon, this model can target enemy units within Engagement Range of it (provided no other friendly units are also within Engagement Range of that enemy unit). In addition, when making ranged attacks, this model does not suffer the penalty to its Hit rolls for being within Engagement Range of one or more enemy units.",
+					getWeaponNames([{ name: "Demolisher cannon" }]),
+					[],
+				),
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "engagedBlast", when: { attack: "ranged" } }],
+				single: true,
+				weapon: "Demolisher cannon",
+			},
+			{
+				side: "attack",
+				effects: [{ type: "noEngagedPenalty", when: { attack: "ranged" } }],
+				single: true,
+			},
+		]);
+	});
+});
+
 describe("modifiers that attacks can ignore", () => {
 	const hit = { type: "ignoreHitModifiers" };
 	const skill = { type: "ignoreSkillModifiers" };

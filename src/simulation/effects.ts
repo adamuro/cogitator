@@ -109,6 +109,10 @@ type EffectValue =
 				| "ignoreApModifiers"
 				| "ignoreDamageModifiers";
 	  }
+	/** Being engaged doesn't make the hit rolls of the unit worse. */
+	| { type: "noEngagedPenalty" }
+	/** The unit can shoot at what it's engaged with even with Blast weapons. */
+	| { type: "engagedBlast" }
 	/** Added to the rolls for whether Hazardous weapons hurt the unit that uses them, or re-rolls those that do. */
 	| { type: "hazardRoll"; value: number }
 	| { type: "rerollHazards" }

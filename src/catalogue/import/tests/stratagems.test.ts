@@ -178,7 +178,7 @@ describe("effects", () => {
 		expect(readVersions(effect)).toEqual([]);
 	});
 
-	test("don't include abilities that are excluded", () => {
+	test("leave out weapons with an ability that's excluded", () => {
 		expect(
 			readVersions(
 				"Your unit's ranged attacks (excluding [BLAST] attacks) have [IGNORES COVER].",
@@ -193,8 +193,96 @@ describe("effects", () => {
 							{
 								type: "keyword",
 								value: "IGNORES COVER",
-								when: { attack: "ranged" },
+								when: { attack: "ranged", weapon: "NON-BLAST" },
 							},
+						],
+					],
+				],
+			],
+		]);
+	});
+});
+
+describe("units that are engaged", () => {
+	const readEngaged = (
+		when: string,
+		target: string,
+		phase = "Shooting phase",
+	) =>
+		readStratagem(
+			createRow("", {
+				phase,
+				description: `<b>WHEN:</b> ${when}<br><br><b>TARGET:</b> ${target}<br><br><b>EFFECT:</b> Your unit's attacks have [LETHAL HITS].`,
+			}),
+		).engaged;
+
+	test("are the only ones that some stratagems are for, or the ones that they aren't for", () => {
+		expect(
+			readEngaged(
+				"Your Shooting phase, when a friendly engaged TACTICUS unit is selected to shoot.",
+				"That TACTICUS unit.",
+			),
+		).toBe(true);
+		expect(
+			readEngaged(
+				"Your Shooting phase.",
+				"One HERETIC ASTARTES unit from your army that is within Engagement Range of one or more enemy units.",
+			),
+		).toBe(true);
+		expect(
+			readEngaged(
+				"Your Shooting phase.",
+				"One friendly unengaged GRENADES unit.",
+			),
+		).toBe(false);
+		expect(
+			readEngaged(
+				"Your Shooting phase.",
+				"One GRENADES unit from your army that is not within Engagement Range of one or more enemy units.",
+			),
+		).toBe(false);
+	});
+
+	test("are the only ones that can use weapons with nothing but [CLOSE-QUARTERS]", () => {
+		const read = (effect: string) => readStratagem(createRow(effect)).engaged;
+
+		expect(
+			read(
+				"Until the end of the phase, ranged weapons equipped by models in your unit have the [PISTOL] ability.",
+			),
+		).toBe(true);
+		expect(
+			read("Your unit's ranged attacks have [CLOSE-QUARTERS] and [LANCE]."),
+		).toBeUndefined();
+	});
+
+	test("don't matter for other stratagems, or in a fight", () => {
+		expect(
+			readEngaged("Your Shooting phase.", "One unit from your army."),
+		).toBeUndefined();
+		expect(
+			readEngaged(
+				"Fight phase.",
+				"One friendly engaged TACTICUS unit.",
+				"Fight phase",
+			),
+		).toBeUndefined();
+	});
+
+	test("can shoot without the penalty, and with Blast weapons", () => {
+		expect(
+			readVersions(
+				"Until the end of the phase, when making ranged attacks with Blast weapons, models in your unit can target enemy units within Engagement Range of your unit (provided no other friendly units are also within Engagement Range of that enemy unit). In addition, until the end of the phase, your unit does not suffer the penalty to its Hit rolls for being within Engagement Range of one or more enemy units, but each time a model in your unit makes an attack with a Blast weapon that targets a unit within Engagement Range of your unit, on an unmodified Hit roll of 1, your unit suffers 1 mortal wound after all of its attacks have been resolved.",
+			),
+		).toEqual([
+			[
+				1,
+				[
+					[
+						"attack",
+						[
+							{ type: "engagedBlast", when: { attack: "ranged" } },
+							{ type: "noEngagedPenalty", when: { attack: "ranged" } },
 						],
 					],
 				],

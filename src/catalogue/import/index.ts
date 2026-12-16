@@ -103,11 +103,19 @@ export function buildCatalogue(
 		}));
 		if (unitModels.length === 0) return [];
 
+		const unitKeywordNames = [
+			...new Set(
+				unitKeywords.flatMap(({ keyword }) =>
+					keyword ? toPlainText(keyword).toUpperCase() : [],
+				),
+			),
+		];
 		const weapons = importWeapons(
 			wargear.get(id) ?? [],
 			options.get(id) ?? [],
 			row.loadout ?? "",
 			unitModels,
+			unitKeywordNames,
 		);
 		const extra = importWargear(
 			options.get(id) ?? [],
@@ -116,13 +124,6 @@ export function buildCatalogue(
 			getDescribedNames(wargear.get(id) ?? [], unitAbilities, abilityNames),
 		);
 
-		const unitKeywordNames = [
-			...new Set(
-				unitKeywords.flatMap(({ keyword }) =>
-					keyword ? toPlainText(keyword).toUpperCase() : [],
-				),
-			),
-		];
 		const read = importAbilities(
 			unitAbilities,
 			abilityNames,

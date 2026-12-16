@@ -386,6 +386,14 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		},
 	},
 	{
+		pattern: /\bdo(?:es)? not suffer the penalty for being engaged/g,
+		read: () => [{ type: "noEngagedPenalty", when: { attack: "ranged" } }],
+	},
+	{
+		pattern: /\btarget units that it's engaged with/g,
+		read: () => [{ type: "engagedBlast", when: { attack: "ranged" } }],
+	},
+	{
 		// "[SUSTAINED HITS 1]", "the [LETHAL HITS] ability", but not "attacks that had the [PSYCHIC] ability", "benefit
 		// from [RAPID FIRE]", "(excluding [TORRENT] attacks)" or "this unit's [MELTA]/[TORRENT] weapons"
 		pattern:
@@ -538,8 +546,10 @@ export const CONDITIONS: Phrase<Condition>[] = [
 		}),
 	},
 	{
-		// "weapons equipped by models in this unit (excluding [one shot] weapons)"
-		pattern: / \(excluding (?:\[([a-z -]+)\]|(extra attacks)) weapons\)/g,
+		// "weapons equipped by models in this unit (excluding [one shot] weapons)", "ranged attacks (excluding [blast]
+		// attacks)"
+		pattern:
+			/ \(excluding (?:\[([a-z -]+)\]|(blast|devastating wounds|extra attacks|indirect fire)) (?:weapons|attacks)\)/g,
 		read: ([, first, second = ""]) => ({
 			weapon: `NON-${(first ?? second).toUpperCase()}`,
 		}),

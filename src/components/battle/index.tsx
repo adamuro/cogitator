@@ -30,9 +30,15 @@ import {
 	addRules,
 	getAttackingWeapons,
 	getAttackType,
+	getFightFacts,
 	NO_SITUATION,
 } from "@/battle/simulation";
-import { addStratagem, isCore, NO_STRATAGEMS } from "@/battle/stratagems";
+import {
+	addStratagem,
+	getImplied,
+	isCore,
+	NO_STRATAGEMS,
+} from "@/battle/stratagems";
 import type {
 	Battle,
 	BattleDetachment,
@@ -64,7 +70,7 @@ import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
 import { BATTLE_KEY, OLD_ASIDE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import type { AttackingWeapon } from "@/simulation/types";
+import type { AttackingWeapon, Situation } from "@/simulation/types";
 import { Attacker } from "./attacker";
 import { Defender } from "./defender";
 import { Fold } from "./fold";
@@ -147,6 +153,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		[stored, datasheets, stratagems, detachments],
 	);
 	const { attacker, defender, attackType, situation } = battle;
+	const facts = getFightFacts(battle);
+	const implied = getImplied(battle.stratagems.attacker, attackType);
 	const isComplete = Boolean(attacker && defender);
 	// The fight and each side of it, described the way that they're saved, which needs the catalogue.
 	const described = useMemo(() => {
@@ -232,7 +240,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	};
 	const isOpening = sharing === "opening";
 	const { analysis, isFailed } = useAnalysis(battle);
-	const colors = useColors(battle);
+	const colors = useColors(battle, facts);
 	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, getFirstFolded);
 	const folded = storedFolded ?? NOT_FOLDED;
 	const isAllFolded = folded.attacker && folded.defender;
@@ -485,6 +493,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 											target={defender}
 											attackType={attackType}
 											situation={situation}
+											facts={facts}
+											implied={implied}
 											stratagem={battle.stratagems.attacker}
 											detachments={battle.detachments.attacker}
 											colors={colors}
@@ -548,6 +558,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 											unit={defender}
 											attackType={attackType}
 											situation={situation}
+											facts={facts}
+											implied={implied}
 											stratagem={battle.stratagems.defender}
 											detachments={battle.detachments.defender}
 											onChange={changeDefender}
@@ -581,7 +593,9 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 							/>
 						) : (
 							<p className="p-5 text-muted-foreground">
-								Add at least one weapon and one model to see the result.
+								{facts.attackerEngaged || facts.targetEngaged
+									? `Nothing can shoot while the ${facts.attackerEngaged ? "attacker" : "target"} is engaged.`
+									: "Add at least one weapon and one model to see the result."}
 							</p>
 						)}
 						{/* The page ends in this column, so the lines of the columns next to it reach the bottom. */}
@@ -677,12 +691,10 @@ function useSharedFight(
 }
 
 /** Gives each attacking weapon a colour that it keeps for as long as it's used, and rules like Explosives too. */
-function useColors({
-	attacker,
-	attackType,
-	stratagems,
-	detachments,
-}: Battle): ColorSlots {
+function useColors(
+	{ attacker, attackType, stratagems, detachments }: Battle,
+	facts: Situation,
+): ColorSlots {
 	const [slots, setSlots] = useState<ColorSlots>([]);
 
 	const unit =
@@ -693,7 +705,7 @@ function useColors({
 			"attacker",
 			attackType,
 		);
-	const weapons = unit ? getAttackingWeapons(unit, attackType) : [];
+	const weapons = unit ? getAttackingWeapons(unit, attackType, facts) : [];
 	const isWeapon = ({ mortalWounds }: AttackingWeapon) => !mortalWounds;
 	// The weapons come first, so that they have the same colours without the rules that inflict mortal wounds.
 	const assigned = assignColors(

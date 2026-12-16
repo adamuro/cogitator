@@ -1,11 +1,14 @@
 import type { ColorSlots } from "@/battle/colors";
 import { ATTACK_TYPES } from "@/battle/describe";
+import { holsterSidearms, isCloseFight } from "@/battle/engagement";
 import {
 	addRules,
+	armUnit,
 	getAttackingWeapons,
 	getRelevantSituation,
+	getUsableProfiles,
 } from "@/battle/simulation";
-import { addStratagem, getImplied } from "@/battle/stratagems";
+import { addStratagem } from "@/battle/stratagems";
 import type {
 	BattleDetachment,
 	BattleStratagem,
@@ -28,6 +31,10 @@ interface AttackerProps {
 	target: BattleUnit;
 	attackType: AttackType;
 	situation: Situation;
+	/** What's true of the fight because of the situation and the units. */
+	facts: Situation;
+	/** The facts that the stratagem of the unit has settled. */
+	implied: Partial<Situation>;
 	/** The stratagem that the unit is targeted with. */
 	stratagem: BattleStratagem | null;
 	/** Those that the army of the unit is organised in. */
@@ -46,6 +53,8 @@ export function Attacker({
 	target,
 	attackType,
 	situation,
+	facts,
+	implied,
 	stratagem,
 	detachments,
 	colors,
@@ -55,16 +64,15 @@ export function Attacker({
 	onChangeStratagem,
 	onChangeDetachments,
 }: AttackerProps) {
+	const armed = armUnit(unit, attackType, facts);
 	// Stratagems, detachments and enhancements can depend on the situation too, such as being within half range.
-	const weapons = getAttackingWeapons(
-		addStratagem(
-			addRules(unit, detachments),
-			stratagem,
-			"attacker",
-			attackType,
-		),
+	const ready = addStratagem(
+		addRules(armed, detachments),
+		stratagem,
+		"attacker",
 		attackType,
 	);
+	const weapons = getAttackingWeapons(ready, attackType, facts);
 	const shared = { unit, attackType, onChange };
 
 	return (
@@ -88,10 +96,15 @@ export function Attacker({
 			/>
 			<UnitSize unit={unit} onChange={onChange} />
 			<Weapons
-				unit={unit}
+				unit={armed}
 				type={attackType}
 				colors={colors}
-				onChange={onChange}
+				getUsable={(weapon) => getUsableProfiles(ready, weapon, facts)}
+				onChange={(changed) =>
+					onChange(
+						armed === unit ? changed : holsterSidearms(unit, armed, changed),
+					)
+				}
 			/>
 			<Wargear {...shared} side="attack" />
 			<Abilities {...shared} side="attack" />
@@ -108,9 +121,13 @@ export function Attacker({
 				onChange={onChange}
 			/>
 			<SituationToggles
-				options={getRelevantSituation(weapons, situation, [unit, target])}
+				options={getRelevantSituation(weapons, facts, [unit, target])}
 				situation={situation}
-				implied={getImplied(stratagem, attackType)}
+				facts={facts}
+				implied={{
+					...implied,
+					...(isCloseFight(facts) && { halfRange: true }),
+				}}
 				onChange={onChangeSituation}
 			/>
 		</>

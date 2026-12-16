@@ -250,6 +250,26 @@ describe("rules of an army", () => {
 		]);
 	});
 
+	test("let units shoot while they're engaged, but not with every weapon", () => {
+		expect(
+			read(
+				"Each time an Astra Militarum Titanic or Astra Militarum Squadron unit from your army is selected to shoot, models in that unit can target enemy units within Engagement Range of that unit (including with Blast weapons), provided no other friendly units are also within Engagement Range of that enemy unit. When doing so, such models do not suffer the penalty to their Hit rolls for being within Engagement Range of one or more enemy units (excluding attacks made with Indirect Fire weapons).",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "engagedBlast", when: { attack: "ranged" } },
+					{
+						type: "noEngagedPenalty",
+						when: { attack: "ranged", weapon: "NON-INDIRECT FIRE" },
+					},
+				],
+				keywords: ["ASTRA MILITARUM TITANIC", "ASTRA MILITARUM SQUADRON"],
+			},
+		]);
+	});
+
 	test("list what the units have", () => {
 		expect(
 			read("Friendly TECH-PRIEST models have: 4+ InSv. Feel No Pain 5+."),

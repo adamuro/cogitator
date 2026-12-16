@@ -7,9 +7,12 @@ import { PanelSection } from "./panel-section";
 interface SituationTogglesProps {
 	/** The facts that can be changed. */
 	options: (keyof Situation)[];
+	/** What the player chose. */
 	situation: Situation;
+	/** What's true of the fight because of that. */
+	facts: Situation;
 	/** The facts that something else has settled, so the player can't change them. */
-	implied?: Partial<Situation>;
+	implied: Partial<Situation>;
 	onChange: (situation: Situation) => void;
 }
 
@@ -17,12 +20,13 @@ interface SituationTogglesProps {
 export function SituationToggles({
 	options,
 	situation,
-	implied = {},
+	facts: settled,
+	implied,
 	onChange,
 }: SituationTogglesProps) {
 	if (options.length === 0) return null;
 
-	const facts = { ...getFacts(situation), ...implied };
+	const facts = getFacts(settled);
 	return (
 		<PanelSection
 			id="situation"

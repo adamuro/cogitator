@@ -21,6 +21,14 @@ import type {
 import { getModelId } from "./amounts";
 import { addArmyRules } from "./army-rules";
 import { addDetachments, NO_DETACHMENTS } from "./detachments";
+import {
+	canShoot,
+	drawSidearms,
+	getOwner,
+	isBig,
+	isCloseFight,
+	settleEngagement,
+} from "./engagement";
 import { addEnhancement } from "./enhancements";
 import { getMortalWounds } from "./mortal-wounds";
 import { addStratagem, getImplied } from "./stratagems";
@@ -70,21 +78,55 @@ export const NO_SITUATION: Situation = {
 	charged: false,
 	cover: false,
 	plungingFire: false,
-	engaged: false,
+	attackerEngaged: false,
+	engagedElsewhere: false,
+	targetEngaged: false,
 	snapShooting: false,
 	indirect: false,
 	spotted: false,
 };
 
-/** Returns what has to be simulated, or null if nothing can happen. */
-export function getFight({
+/**
+ * Everything that's true of a fight: what the player says, what the attacker's stratagem needs, and what follows from
+ * that. What makes no difference to these units isn't true.
+ */
+export function getFightFacts({
 	attacker,
 	defender,
 	attackType,
 	situation,
 	stratagems,
-	detachments = NO_DETACHMENTS,
-}: Battle): Fight | null {
+}: Pick<
+	Battle,
+	"attacker" | "defender" | "attackType" | "situation" | "stratagems"
+>): Situation {
+	const facts = {
+		...situation,
+		...getImplied(stratagems.attacker, attackType),
+	};
+	if (attackType === "melee" || !attacker || !defender) {
+		return {
+			...facts,
+			attackerEngaged: false,
+			engagedElsewhere: false,
+			targetEngaged: false,
+		};
+	}
+	return {
+		...settleEngagement(facts, attacker, defender),
+		plungingFire: facts.plungingFire && canPlunge(attacker, defender),
+	};
+}
+
+/** Returns what has to be simulated, or null if nothing can happen. */
+export function getFight(battle: Battle): Fight | null {
+	const {
+		attacker,
+		defender,
+		attackType,
+		stratagems,
+		detachments = NO_DETACHMENTS,
+	} = battle;
 	if (!attacker || !defender) return null;
 
 	const target = getTarget(
@@ -95,11 +137,6 @@ export function getFight({
 			attackType,
 		),
 	);
-	const facts: Situation = {
-		...situation,
-		...getImplied(stratagems.attacker, attackType),
-		plungingFire: situation.plungingFire && canPlunge(attacker, defender),
-	};
 	const attack = getAttack(
 		addStratagem(
 			addRules(attacker, detachments.attacker),
@@ -108,7 +145,7 @@ export function getFight({
 			attackType,
 		),
 		attackType,
-		facts,
+		getFightFacts(battle),
 		target,
 	);
 	if (attack.weapons.length === 0 || target.groups.length === 0) return null;
@@ -130,7 +167,7 @@ function getAttack(
 ): Attack {
 	// The target's rules can give abilities to the attacks that target it, such as [HAZARDOUS].
 	const given = effects.filter((effect) => effect.type === "keyword");
-	const weapons = getAttackingWeapons(unit, type).map((weapon) =>
+	const weapons = getAttackingWeapons(unit, type, situation).map((weapon) =>
 		given.length > 0
 			? { ...weapon, effects: [...weapon.effects, ...given] }
 			: weapon,
@@ -180,32 +217,106 @@ export function getAttackType(
  * Returns the weapons of a unit that attack, with everything that modifies them, between the rules that inflict mortal
  * wounds before and after. A weapon that some of its models use with wargear that changes their attacks, such as a
  * weapon support system, attacks in shares: one for the models with the wargear, and one for the rest. The shares have
- * the id of the weapon.
+ * the id of the weapon. While the unit or its target is engaged, only the weapons that can shoot then are there, with a
+ * profile that can.
  */
 export function getAttackingWeapons(
 	unit: BattleUnit,
 	type: AttackType,
+	situation: Situation = NO_SITUATION,
 ): AttackingWeapon[] {
-	const abilities = getActiveAbilities(unit, "attack");
-	const bearers = addBearers(getBearers(unit, "attack"), abilities);
-	const weapons = sortByPart(unit.parts, unit.weapons).flatMap((weapon) => {
-		const profile = weapon.profiles[weapon.profile];
-		const count = getWeaponCount(unit, weapon);
-		if (!profile || weapon.type !== type || count === 0) return [];
+	const armed = armUnit(unit, type, situation);
+	const rules = getAttackRules(armed);
+	const weapons = sortByPart(armed.parts, armed.weapons).flatMap((weapon) => {
+		if (weapon.type !== type || getWeaponCount(armed, weapon) === 0) return [];
+		const [profile] = getUsableProfiles(armed, weapon, situation, rules);
+		return profile === undefined
+			? []
+			: getAttacks(armed, weapon, profile, situation, rules);
+	});
+	const { before, after } = getMortalWounds(
+		armed,
+		rules.abilities,
+		type,
+		weapons,
+	);
+	return [...before, ...weapons, ...after];
+}
 
-		const effects = [...weapon.effects, ...getWeaponEffects(abilities, weapon)];
-		return getWeaponShares(unit, weapon, count, bearers).map(
+/** A unit with the weapons that it uses in a fight, which are others while it shoots at what it's engaged with. */
+export function armUnit(
+	unit: BattleUnit,
+	type: AttackType,
+	situation: Situation,
+): BattleUnit {
+	return type === "ranged" && isCloseFight(situation)
+		? drawSidearms(unit)
+		: unit;
+}
+
+/**
+ * Returns the profiles of a weapon that its unit can attack with, by their index, with the one that the player chose
+ * first. There's none if the weapon can't shoot while the unit or its target is engaged.
+ */
+export function getUsableProfiles(
+	unit: BattleUnit,
+	weapon: BattleWeapon,
+	situation: Situation,
+	rules = getAttackRules(unit),
+): number[] {
+	const others = [...weapon.profiles.keys()].filter(
+		(index) => index !== weapon.profile,
+	);
+	return [weapon.profile, ...others].filter(
+		(profile) => getAttacks(unit, weapon, profile, situation, rules).length > 0,
+	);
+}
+
+/** What changes the attacks of a unit: its abilities, and what single models have, by the id of their profile. */
+interface AttackRules {
+	abilities: BattleAbility[];
+	bearers: Map<string, Carried[][]>;
+}
+
+function getAttackRules(unit: BattleUnit): AttackRules {
+	const abilities = getActiveAbilities(unit, "attack");
+	return {
+		abilities,
+		bearers: addBearers(getBearers(unit, "attack"), abilities),
+	};
+}
+
+/** The shares that a weapon attacks in with a profile, or would if the unit had one, as far as they can shoot. */
+function getAttacks(
+	unit: BattleUnit,
+	own: BattleWeapon,
+	index: number,
+	situation: Situation,
+	{ abilities, bearers }: AttackRules,
+): AttackingWeapon[] {
+	const { id, type } = own;
+	const profile = own.profiles[index];
+	if (!profile) return [];
+
+	const count = Math.max(1, getWeaponCount(unit, own));
+	const weapon = { ...own, profile: index };
+	const effects = [...weapon.effects, ...getWeaponEffects(abilities, weapon)];
+	const owner = getOwner(unit, weapon);
+	return getWeaponShares(unit, weapon, count, bearers)
+		.map(
 			(share): AttackingWeapon => ({
-				id: weapon.id,
+				id,
 				type,
 				count: share.count,
 				profile,
 				effects: [...effects, ...getCarriedEffects(share.carried, weapon)],
 			}),
+		)
+		.filter(
+			(attack) =>
+				type === "melee" ||
+				canShoot(attack, owner !== undefined && isBig(owner), situation),
 		);
-	});
-	const { before, after } = getMortalWounds(unit, abilities, type, weapons);
-	return [...before, ...weapons, ...after];
 }
 
 /** What a single model has that changes its attacks: its wargear, or an ability that the player selected it for. */
@@ -536,7 +647,7 @@ function getActiveAbilities(
 
 /**
  * Returns the facts about a fight that make a difference to these weapons.
- * @param units Both sides of the fight.
+ * @param units Both sides of the fight, the attacker first.
  */
 export function getRelevantSituation(
 	attacks: AttackingWeapon[],
@@ -565,23 +676,28 @@ export function getRelevantSituation(
 		return hasAny("LANCE") || conditions.includes("charged") ? ["charged"] : [];
 	}
 
-	const isIndirect = hasAny("INDIRECT FIRE");
+	const { attackerEngaged } = situation;
+	const isIndirect = hasAny("INDIRECT FIRE") && !attackerEngaged;
 	const relevant: [keyof Situation, boolean][] = [
 		[
 			"halfRange",
 			hasAny("RAPID FIRE", "MELTA", "CONVERSION") ||
 				conditions.includes("halfRange"),
 		],
-		["steady", hasAny("HEAVY")],
+		["steady", hasAny("HEAVY") && !attackerEngaged],
 		[
 			"stationary",
 			conditions.includes("stationary") || (isIndirect && situation.indirect),
 		],
 		["indirect", isIndirect],
 		["spotted", isIndirect && situation.indirect && situation.stationary],
-		["engaged", weapons.length > 0],
+		["attackerEngaged", weapons.length > 0 || attackerEngaged],
+		[
+			"engagedElsewhere",
+			attackerEngaged && Boolean(units[0]?.parts.some(isBig)),
+		],
 		["plungingFire", weapons.length > 0 && canPlunge(...units)],
-		["snapShooting", weapons.length > 0],
+		["snapShooting", weapons.length > 0 && !attackerEngaged],
 	];
 	return relevant.flatMap(([name, isRelevant]) => (isRelevant ? name : []));
 }

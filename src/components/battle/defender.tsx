@@ -1,3 +1,4 @@
+import { isBig, isCloseFight } from "@/battle/engagement";
 import type {
 	BattleDetachment,
 	BattleStratagem,
@@ -16,6 +17,10 @@ interface DefenderProps {
 	unit: BattleUnit;
 	attackType: AttackType;
 	situation: Situation;
+	/** What's true of the fight because of the situation and the units. */
+	facts: Situation;
+	/** The facts that the attacker's stratagem has settled. */
+	implied: Partial<Situation>;
 	/** The stratagem that the unit is targeted with. */
 	stratagem: BattleStratagem | null;
 	/** Those that the army of the unit is organised in. */
@@ -31,6 +36,8 @@ export function Defender({
 	unit,
 	attackType,
 	situation,
+	facts,
+	implied,
 	stratagem,
 	detachments,
 	onChange,
@@ -39,6 +46,8 @@ export function Defender({
 	onChangeDetachments,
 }: DefenderProps) {
 	const shared = { unit, attackType, onChange };
+	// Others can only be engaged with the attacker, whose panel says so.
+	const canBeEngaged = unit.parts.some(isBig) && !isCloseFight(facts);
 
 	return (
 		<>
@@ -66,8 +75,14 @@ export function Defender({
 				onChange={onChange}
 			/>
 			<SituationToggles
-				options={attackType === "ranged" ? ["cover"] : []}
+				options={
+					attackType === "ranged"
+						? ["cover", ...(canBeEngaged ? (["targetEngaged"] as const) : [])]
+						: []
+				}
 				situation={situation}
+				facts={facts}
+				implied={implied}
 				onChange={onChangeSituation}
 			/>
 		</>

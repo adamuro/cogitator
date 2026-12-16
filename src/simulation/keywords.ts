@@ -76,20 +76,25 @@ export function parseKeyword(text: string): Keyword | null {
 	return { name, value: value ? parseDice(value) : fixed(1), target };
 }
 
-/** Checks an ability that has no value, no matter whether the weapon always has it. */
+/** Checks an ability, whatever its value is and no matter whether the weapon always has it. */
 export function hasAbility(
 	weapon: AttackingWeapon,
 	ability: KeywordName,
 ): boolean {
-	if (weapon.profile.keywords.includes(ability)) return true;
-	return weapon.effects.some(
-		({ when, ...effect }) =>
-			effect.type === "keyword" &&
-			effect.value === ability &&
+	const isIt = (text: string) => parseKeyword(text)?.name === ability;
+	const effects = weapon.effects.filter(
+		({ when }) =>
 			// What makes a weapon psychic can't depend on whether it is.
-			(ability === "PSYCHIC"
-				? when?.psychic === undefined && fitsWeapon(weapon, when)
-				: fitsWeapon(weapon, when)),
+			(ability !== "PSYCHIC" || when?.psychic === undefined) &&
+			fitsWeapon(weapon, when),
+	);
+	const isLost = effects.some(
+		(effect) => effect.type === "lostKeyword" && isIt(effect.value),
+	);
+	return (
+		!isLost &&
+		(weapon.profile.keywords.some(isIt) ||
+			effects.some((effect) => effect.type === "keyword" && isIt(effect.value)))
 	);
 }
 

@@ -56,6 +56,27 @@ describe("hasAbility", () => {
 		).toBe(false);
 		expect(has({})).toBe(false);
 	});
+
+	it("doesn't depend on the value or the older name of an ability", () => {
+		expect(hasAbility(createWeapon({ keywords: ["BLAST 2"] }), "BLAST")).toBe(
+			true,
+		);
+		expect(
+			hasAbility(createWeapon({ keywords: ["PISTOL"] }), "CLOSE-QUARTERS"),
+		).toBe(true);
+	});
+
+	it("doesn't count what a rule takes away", () => {
+		const lost: Effect = { type: "lostKeyword", value: "BLAST" };
+		const has = (effect: Effect) =>
+			hasAbility(
+				createWeapon({ keywords: ["BLAST 2"], effects: [effect] }),
+				"BLAST",
+			);
+
+		expect(has(lost)).toBe(false);
+		expect(has({ ...lost, when: { weapon: "TORRENT" } })).toBe(true);
+	});
 });
 
 describe("fitsWeapon", () => {

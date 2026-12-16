@@ -647,7 +647,7 @@ function getAddedSlots(unit: BattleUnit, group: BattleWeapon[]): number {
 }
 
 /** How many weapons of a group the models could still take without giving any up. */
-function getFreeSlots(unit: BattleUnit, group: BattleWeapon[]): number {
+export function getFreeSlots(unit: BattleUnit, group: BattleWeapon[]): number {
 	return group.reduce(
 		(sum, other) => sum - getWeaponCount(unit, other),
 		getSlots(unit, group),
@@ -950,7 +950,7 @@ function getSwapsInPlace(
  * as it is. A weapon that comes in place of another, such as the torturer's tool of a hexrifle, always takes
  * the place of what it replaces, even if an option can add it too.
  */
-function changeWeaponCount(
+export function changeWeaponCount(
 	unit: BattleUnit,
 	weapon: BattleWeapon,
 	wanted: number,
@@ -1043,7 +1043,7 @@ function getSwaps(
  * Returns the weapons that can take each other's place, such as a rifle and the special weapons that
  * replace it. Together, the models can hold as many of them as they do at first.
  */
-function getInterchangeable(
+export function getInterchangeable(
 	unit: BattleUnit,
 	weapon: BattleWeapon,
 ): BattleWeapon[] {

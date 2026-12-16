@@ -357,14 +357,21 @@ function isInCover(context: Context, indirect: boolean): boolean {
 	);
 }
 
+/** Whether Heavy weapons get their bonus, which needs a unit that barely moved and isn't engaged. */
+function isSteady({ steady, stationary, attackerEngaged }: Situation): boolean {
+	return (steady || stationary) && !attackerEngaged;
+}
+
 /**
- * Whether Heavy weapons get their bonus, which needs a unit that barely moved and isn't engaged. Nobody else can shoot at
- * an engaged unit, unless it's a Monster or a Vehicle, so with any other target it's the attacker that's engaged.
+ * Whether shooting into or out of a combat makes the hit rolls worse. Close-Quarters weapons don't mind as long as they
+ * shoot at what the unit is engaged with.
  */
-function isSteady({ situation, target }: Context): boolean {
-	const { steady, stationary, engaged } = situation;
-	const isBigTarget = matchesKeywords("MONSTER/VEHICLE", target.keywords);
-	return (steady || stationary) && (!engaged || isBigTarget);
+function isHindered({ situation, keywords, attackEffects }: Context): boolean {
+	const { attackerEngaged, engagedElsewhere, targetEngaged } = situation;
+	const isUsedToIt =
+		hasEffect(attackEffects, "noEngagedPenalty") ||
+		(!engagedElsewhere && hasKeyword(keywords, "CLOSE-QUARTERS"));
+	return targetEngaged || (attackerEngaged && !isUsedToIt);
 }
 
 function resolveHit(context: Context, skill: number): Check {
@@ -386,12 +393,10 @@ function resolveHit(context: Context, skill: number): Check {
 	if (ranged && situation.plungingFire) skillModifiers.push(1);
 
 	const rollModifiers = getValues(effects, "hitRoll");
-	if (hasKeyword(keywords, "HEAVY") && isSteady(context)) {
+	if (hasKeyword(keywords, "HEAVY") && isSteady(situation)) {
 		rollModifiers.push(1);
 	}
-	if (ranged && situation.engaged && !hasKeyword(keywords, "CLOSE-QUARTERS")) {
-		rollModifiers.push(-1);
-	}
+	if (ranged && isHindered(context)) rollModifiers.push(-1);
 
 	const psychic = hasKeyword(keywords, "PSYCHIC");
 	const modifiedSkill = clamp(

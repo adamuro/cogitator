@@ -27,24 +27,38 @@ import {
 	parseNumber,
 	parseRoll,
 } from "@/lib/parse";
+import type { Effect } from "@/simulation/effects";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
 import { ModifierMenu } from "./modifier-menu";
 import { PanelSection } from "./panel-section";
 import { ProfileRow } from "./profile-row";
 
+const CLOSE_QUARTERS: Effect = { type: "keyword", value: "CLOSE-QUARTERS" };
+
 interface WeaponsProps {
 	unit: BattleUnit;
 	type: AttackType;
 	colors: ColorSlots;
+	/** The profiles that a weapon can be used with, the chosen one first. None if it can't shoot in this situation. */
+	getUsable: (weapon: BattleWeapon) => number[];
 	onChange: (unit: BattleUnit) => void;
 }
 
 /** The weapons that a unit attacks with, under the names of its parts if it has characters. */
-export function Weapons({ unit, type, colors, onChange }: WeaponsProps) {
+export function Weapons({
+	unit,
+	type,
+	colors,
+	getUsable,
+	onChange,
+}: WeaponsProps) {
 	const groups = groupByPart(unit.parts, unit.weapons);
 	const used = groups.flatMap(({ items }) =>
 		items.filter(
-			(weapon) => weapon.type === type && getWeaponCount(unit, weapon) > 0,
+			(weapon) =>
+				weapon.type === type &&
+				getWeaponCount(unit, weapon) > 0 &&
+				getUsable(weapon).length > 0,
 		),
 	);
 
@@ -83,6 +97,7 @@ export function Weapons({ unit, type, colors, onChange }: WeaponsProps) {
 						weapons={items}
 						type={type}
 						colors={colors}
+						getUsable={getUsable}
 						onChange={onChange}
 					/>
 				</div>
@@ -105,17 +120,29 @@ function PartWeapons({
 	weapons: all,
 	type,
 	colors,
+	getUsable,
 	onChange,
 }: PartWeaponsProps) {
 	const weapons = all.filter((weapon) => weapon.type === type);
 	const used = weapons.filter((weapon) => getWeaponCount(unit, weapon) > 0);
-	// Weapons that no model has room for aren't offered.
+	// Weapons that no model has room for, or can't shoot with, aren't offered.
 	const unused = weapons.filter(
 		(weapon) =>
 			!weapon.custom &&
 			!used.includes(weapon) &&
-			getMaxWeaponCount(unit, weapon) > 0,
+			getMaxWeaponCount(unit, weapon) > 0 &&
+			getUsable(weapon).length > 0,
 	);
+
+	const addCustom = () => {
+		const weapon = createWeapon(unit, type, partId);
+		// While its unit is engaged, it has to be one that can shoot.
+		const added =
+			getUsable(weapon).length > 0
+				? weapon
+				: toggleWeaponModifier(weapon, CLOSE_QUARTERS);
+		onChange({ ...unit, weapons: [...unit.weapons, added] });
+	};
 
 	return (
 		<div>
@@ -134,6 +161,7 @@ function PartWeapons({
 							name={weapon.name}
 							color={getColor(colors, weapon.id)}
 							weapon={weapon}
+							usable={getUsable(weapon)}
 							count={getWeaponCount(unit, weapon)}
 							maxCount={getMaxWeaponCount(unit, weapon)}
 							onCount={(count) => onChange(setWeaponCount(unit, weapon, count))}
@@ -158,14 +186,7 @@ function PartWeapons({
 							})),
 							{
 								label: "Custom weapon",
-								onSelect: () =>
-									onChange({
-										...unit,
-										weapons: [
-											...unit.weapons,
-											createWeapon(unit, type, partId),
-										],
-									}),
+								onSelect: addCustom,
 							},
 						],
 					},
@@ -181,6 +202,8 @@ interface WeaponRowProps {
 	name: string;
 	color: string;
 	weapon: BattleWeapon;
+	/** The profiles that it can be used with, by their index. */
+	usable: number[];
 	count: number;
 	maxCount: number;
 	onCount: (count: number) => void;
@@ -190,15 +213,24 @@ interface WeaponRowProps {
 function WeaponRow({
 	name,
 	color,
-	weapon,
+	weapon: own,
+	usable,
 	count,
 	maxCount,
 	onCount,
-	onChange,
+	onChange: onChangeOwn,
 }: WeaponRowProps) {
-	const profile = weapon.profiles[weapon.profile];
+	const [used = own.profile] = usable;
+	const weapon = { ...own, profile: used };
+	/** Another profile than the one that the player chose is only used for as long as that one can't be. */
+	const onChange = (changed: BattleWeapon) =>
+		onChangeOwn(
+			changed.profile === used ? { ...changed, profile: own.profile } : changed,
+		);
+	const profile = weapon.profiles[used];
 	if (!profile) return null;
 
+	const isIdle = usable.length === 0;
 	const modifiers = getWeaponModifiers(weapon);
 
 	return (
@@ -210,7 +242,8 @@ function WeaponRow({
 					? (changed) => onChange({ ...weapon, name: changed })
 					: undefined
 			}
-			color={color}
+			color={isIdle ? undefined : color}
+			isIdle={isIdle}
 			count={count}
 			maxCount={maxCount}
 			onCount={onCount}
@@ -236,6 +269,7 @@ function WeaponRow({
 					options={weapon.profiles.map(({ name = "" }, index) => ({
 						value: index,
 						label: name,
+						disabled: !isIdle && !usable.includes(index),
 					}))}
 					value={weapon.profile}
 					onChange={(index) => onChange({ ...weapon, profile: index })}

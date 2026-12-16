@@ -24,10 +24,13 @@ export function replaceSide(battle: Battle, other: Battle, side: Side): Battle {
 	return {
 		attacker: attacking.attacker,
 		defender: defending.defender,
-		// The attacker's panel has the type of attack and every fact about the fight, besides whether the target is in
-		// cover.
+		// The attacker's panel has the type of attack and every fact about the fight, besides those about the target.
 		attackType: attacking.attackType,
-		situation: { ...attacking.situation, cover: defending.situation.cover },
+		situation: {
+			...attacking.situation,
+			cover: defending.situation.cover,
+			targetEngaged: defending.situation.targetEngaged,
+		},
 		stratagems: {
 			attacker: attacking.stratagems.attacker,
 			defender: defending.stratagems.defender,

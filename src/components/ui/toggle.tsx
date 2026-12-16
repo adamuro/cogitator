@@ -22,7 +22,7 @@ export function Toggle({
 
 interface ChoiceProps<T> {
 	label: string;
-	options: { value: T; label: string }[];
+	options: { value: T; label: string; disabled?: boolean }[];
 	value: T;
 	onChange: (value: T) => void;
 	className?: string;
@@ -44,8 +44,9 @@ export function Choice<T extends string | number>({
 					key={option.value}
 					type="button"
 					aria-pressed={option.value === value}
+					disabled={option.disabled}
 					onClick={() => onChange(option.value)}
-					className="min-h-7 flex-1 rounded-md px-2 py-1 text-sm leading-tight text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground"
+					className="min-h-7 flex-1 rounded-md px-2 py-1 text-sm leading-tight text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground"
 				>
 					{option.label}
 				</button>

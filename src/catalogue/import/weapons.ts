@@ -1,4 +1,5 @@
 import { averageDice, isDice, parseDice } from "@/simulation/dice";
+import { matchesKeywords } from "@/simulation/keywords";
 import { getWoundRoll } from "@/simulation/resolve";
 import type { AttackType, WeaponProfile } from "@/simulation/types";
 import type { ModelProfile, Weapon } from "../types";
@@ -26,12 +27,15 @@ interface Swap {
 	taken: string;
 }
 
+/** @param keywords Those of the unit, because Monsters and Vehicles can use pistols together with other weapons. */
 export function importWeapons(
 	wargear: Row[],
 	options: Row[],
 	loadout: string,
 	models: ModelProfile[],
+	keywords: string[] = [],
 ): Weapon[] {
+	const isBig = matchesKeywords("MONSTER/VEHICLE", keywords);
 	const weapons = groupProfiles(wargear).map((weapon) => ({
 		...weapon,
 		used: models.map(() => 0),
@@ -48,7 +52,7 @@ export function importWeapons(
 		for (const { weapon, count } of carried) {
 			weapon.carried = add(weapon.carried, count);
 		}
-		for (const { weapon, count } of getUsedWeapons(carried)) {
+		for (const { weapon, count } of getUsedWeapons(carried, isBig)) {
 			weapon.used = add(weapon.used, count);
 		}
 	}
@@ -263,9 +267,13 @@ function getCarriedWeapons<T extends Pick<Weapon, "name">>(
 	});
 }
 
-/** Models shoot with all of their weapons except pistols, and fight with their best weapon. */
+/**
+ * Models shoot with all of their weapons except pistols, which only Monsters and Vehicles use together with others, and
+ * fight with their best weapon.
+ */
 function getUsedWeapons<T extends Pick<Weapon, "type" | "profiles">>(
 	carried: { weapon: T; count: number }[],
+	isBig: boolean,
 ) {
 	const ranged = carried.filter(({ weapon }) => weapon.type === "ranged");
 	const pistols = ranged.filter(({ weapon }) => isPistol(weapon));
@@ -277,9 +285,9 @@ function getUsedWeapons<T extends Pick<Weapon, "type" | "profiles">>(
 		.sort((a, b) => getPower(b.weapon) - getPower(a.weapon));
 
 	return [
-		...(pistols.length < ranged.length
+		...(pistols.length < ranged.length && !isBig
 			? ranged.filter((item) => !pistols.includes(item))
-			: pistols),
+			: ranged),
 		...extra,
 		...(best ? [{ ...best, count: 1 }] : []),
 	];

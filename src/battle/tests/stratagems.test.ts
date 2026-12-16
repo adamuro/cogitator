@@ -15,6 +15,7 @@ import {
 	canUse,
 	chooseOption,
 	getDetachments,
+	getImplied,
 	getStratagemOptions,
 	getUnitStratagems,
 	isUsed,
@@ -715,6 +716,24 @@ describe("fights", () => {
 			expect(getCharged({ attacker: null, defender: used })).toBe(false);
 		},
 	);
+
+	test("tell whether the unit that uses them is engaged", () => {
+		const getImpliedBy = (engaged?: boolean) =>
+			getImplied(
+				{
+					...createStratagem(engaged === undefined ? {} : { engaged }),
+					version: 0,
+				},
+				"ranged",
+			);
+
+		expect(getImpliedBy()).toEqual({});
+		expect(getImpliedBy(true)).toEqual({ attackerEngaged: true });
+		expect(getImpliedBy(false)).toEqual({
+			attackerEngaged: false,
+			targetEngaged: false,
+		});
+	});
 
 	test("only use the effects for the side of the unit", () => {
 		const unit = addStratagem(

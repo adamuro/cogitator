@@ -20,7 +20,9 @@ export const SITUATIONS: Record<keyof Situation, string> = {
 	charged: "Charged",
 	cover: "In cover",
 	plungingFire: "Plunging fire",
-	engaged: "Engaged",
+	attackerEngaged: "Engaged",
+	engagedElsewhere: "With another unit",
+	targetEngaged: "Engaged",
 	snapShooting: "Overwatch",
 	indirect: "Target not visible",
 	spotted: "Spotted by a friendly unit",
@@ -35,8 +37,12 @@ export const SITUATION_HINTS: Record<keyof Situation, string> = {
 	charged: "Lance weapons get +1 to wound, and rules for charging units work",
 	cover: "Ranged attacks get −1 BS, unless they Ignore Cover",
 	plungingFire: "Shooting down from high terrain gives +1 BS",
-	engaged:
-		"The attacker or its target is in Engagement Range: −1 to hit, except with Close-Quarters",
+	attackerEngaged:
+		"Only Close-Quarters weapons can shoot. Monsters and Vehicles can use all but Blast weapons, with −1 to hit",
+	engagedElsewhere:
+		"The unit isn't engaged with the target, so Blast weapons can shoot too",
+	targetEngaged:
+		"With another unit of the attacker's army: −1 to hit, and Blast weapons can't shoot at it",
 	snapShooting: "Only unmodified 6s hit",
 	indirect:
 		"Indirect Fire at a target that can't be seen: only 6s hit, and the target has cover",
@@ -180,7 +186,7 @@ export function describeAbility({
 	return `${description} with ${listNames(weapon.toLowerCase().split("/"))}`;
 }
 
-/** "+1 BS" already says that it's for shooting, as cover always is, and mortal wounds aren't attacks. */
+/** "+1 BS" already says that it's for shooting, as cover and being engaged always are, and mortal wounds aren't attacks. */
 const CLEAR_EFFECTS: Effect["type"][] = [
 	"skill",
 	"newSkill",
@@ -188,6 +194,8 @@ const CLEAR_EFFECTS: Effect["type"][] = [
 	"stealth",
 	"noCover",
 	"mortalWounds",
+	"noEngagedPenalty",
+	"engagedBlast",
 ];
 
 /** Describes a modifier in a few words, such as "+1 to hit in melee". */
@@ -273,6 +281,10 @@ function getDescription(effect: Effect): string {
 		case "ignoreApModifiers":
 		case "ignoreDamageModifiers":
 			return `Ignore negative ${getIgnored(effect)} modifiers`;
+		case "noEngagedPenalty":
+			return "No penalty while engaged";
+		case "engagedBlast":
+			return "Blast at close quarters";
 		case "hazardRoll":
 			return `${withSign(effect.value)} to hazard rolls`;
 		case "rerollHazards":

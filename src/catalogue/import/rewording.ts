@@ -122,6 +122,37 @@ const OTHER_WORDS: [pattern: RegExp, known: string][] = [
 		/\beach time an enemy unit (within \d+" of this (?:unit|model)) targets (this (?:unit|model))\b/gi,
 		"each time an attack targets $2, if it's $1",
 	],
+	// "When making ranged attacks with its weapons «Demolisher cannon», this model can target enemy units within Engagement
+	// Range of it (provided no other friendly units are also within Engagement Range of that enemy unit)"
+	[
+		/\btarget enemy units within Engagement Range of (?:it|that unit|this unit)(?: \(including with Blast weapons\))?,? \(?provided no other friendly units are also within Engagement Range of that enemy unit\)?/gi,
+		"target units that it's engaged with",
+	],
+	[
+		/\b(do(?:es)?) not suffer the penalty to (?:its|their|the) Hit rolls? for (?:being within Engagement Range of one or more enemy units|making ranged attacks while enemy units are within Engagement Range of it)/gi,
+		"$1 not suffer the penalty for being engaged",
+	],
+	[
+		/\b(?:when making ranged attacks, )?((?:this|your) (?:model|unit)) (?=does not suffer the penalty for being engaged)/gi,
+		"$1's ranged attacks ",
+	],
+	[
+		/\bwhen doing so, such models (?=do not suffer the penalty for being engaged)([^.(]*) \(excluding attacks made with ([a-z ]+) weapons\)/gi,
+		"this unit's ranged attacks (excluding [$2] attacks) $1",
+	],
+	[
+		/\bwhen making ranged attacks with Blast weapons, (?=models in this unit can target\b)/gi,
+		"",
+	],
+	// What such shooting costs the unit itself, which doesn't change what it does to the target.
+	[
+		/(\bnot suffer the penalty for being engaged), but each time [^.]*? on an unmodified Hit roll of 1, (?:your|this) unit suffers [^.]*/gi,
+		"$1",
+	],
+	[
+		/\bwhen making ranged attacks with its (weapons «[^»]*»), (this model) (?=can target)/gi,
+		"$2's $1 ",
+	],
 	// What Fire Overwatch does differently for the unit, which only matters in Overwatch.
 	[
 		/\b(?:each time )?you (?:can )?target (this unit|the bearer's unit) with the Fire Overwatch Stratagem\b[^.]*?\bhits are scored on (?=unmodified hit rolls of )/gi,
