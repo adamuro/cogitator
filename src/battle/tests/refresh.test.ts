@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import type { Ability, Stratagem, Unit } from "@/catalogue/types";
+import type { Situation } from "@/simulation/types";
 import { NO_DETACHMENTS } from "../detachments";
 import { fitBattle, refreshUnit } from "../refresh";
 import { NO_SITUATION } from "../simulation";
@@ -256,6 +257,17 @@ describe("saved fights", () => {
 		});
 
 		expect(fitBattle(battle, new Map(), new Map())).toBe(battle);
+	});
+
+	it("get the facts that the app didn't know of when they were saved", () => {
+		const { steady: _, ...older } = { ...NO_SITUATION, stationary: true };
+		const fitted = fitBattle(
+			createBattle({ situation: older as Situation }),
+			datasheets,
+			stratagems,
+		);
+
+		expect(fitted.situation).toEqual({ ...NO_SITUATION, stationary: true });
 	});
 
 	it("stay the same once they're up to date", () => {

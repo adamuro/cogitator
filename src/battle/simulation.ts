@@ -65,6 +65,7 @@ const TIE = 1e-9;
 
 export const NO_SITUATION: Situation = {
 	halfRange: false,
+	steady: false,
 	stationary: false,
 	charged: false,
 	cover: false,
@@ -94,7 +95,11 @@ export function getFight({
 			attackType,
 		),
 	);
-	const implied = getImplied(stratagems.attacker, attackType);
+	const facts: Situation = {
+		...situation,
+		...getImplied(stratagems.attacker, attackType),
+		plungingFire: situation.plungingFire && canPlunge(attacker, defender),
+	};
 	const attack = getAttack(
 		addStratagem(
 			addRules(attacker, detachments.attacker),
@@ -103,12 +108,17 @@ export function getFight({
 			attackType,
 		),
 		attackType,
-		{ ...situation, ...implied },
+		facts,
 		target,
 	);
 	if (attack.weapons.length === 0 || target.groups.length === 0) return null;
 
 	return { attack, target };
+}
+
+/** Whether Plunging Fire works, which it doesn't for attacks of Aircraft or against them. */
+function canPlunge(...units: BattleUnit[]): boolean {
+	return !units.some((unit) => getKeywords(unit).includes("AIRCRAFT"));
 }
 
 /** What a unit attacks a target with, without the rules that inflict mortal wounds but don't work in this fight. */
@@ -524,10 +534,14 @@ function getActiveAbilities(
 	);
 }
 
-/** Returns the facts about a fight that make a difference to these weapons. */
+/**
+ * Returns the facts about a fight that make a difference to these weapons.
+ * @param units Both sides of the fight.
+ */
 export function getRelevantSituation(
 	attacks: AttackingWeapon[],
 	situation: Situation,
+	units: BattleUnit[],
 ): (keyof Situation)[] {
 	// Nothing changes the dice for mortal wounds, but some rules only roll them after charging.
 	const weapons = attacks.filter(({ mortalWounds }) => !mortalWounds);
@@ -558,16 +572,15 @@ export function getRelevantSituation(
 			hasAny("RAPID FIRE", "MELTA", "CONVERSION") ||
 				conditions.includes("halfRange"),
 		],
+		["steady", hasAny("HEAVY")],
 		[
 			"stationary",
-			hasAny("HEAVY") ||
-				conditions.includes("stationary") ||
-				(isIndirect && situation.indirect),
+			conditions.includes("stationary") || (isIndirect && situation.indirect),
 		],
 		["indirect", isIndirect],
 		["spotted", isIndirect && situation.indirect && situation.stationary],
 		["engaged", weapons.length > 0],
-		["plungingFire", weapons.length > 0],
+		["plungingFire", weapons.length > 0 && canPlunge(...units)],
 		["snapShooting", weapons.length > 0],
 	];
 	return relevant.flatMap(([name, isRelevant]) => (isRelevant ? name : []));

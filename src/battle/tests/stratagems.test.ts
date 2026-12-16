@@ -403,7 +403,7 @@ describe("stratagems that inflict mortal wounds", () => {
 		const [explosives] = getWeapons({});
 		if (!explosives) throw new Error("There are no mortal wounds.");
 
-		expect(getRelevantSituation([explosives], NO_SITUATION)).toEqual([]);
+		expect(getRelevantSituation([explosives], NO_SITUATION, [])).toEqual([]);
 	});
 
 	test("say how many dice the unit rolls", () => {

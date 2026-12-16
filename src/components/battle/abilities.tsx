@@ -40,26 +40,32 @@ export function Abilities({
 							{unit.parts.length > 1 && (
 								<h4 className="text-sm text-muted-foreground">{part.name}</h4>
 							)}
-							{items.map((ability) => (
-								<Switch
-									key={ability.id}
-									checked={ability.active}
-									onChange={(active) =>
-										onChange({
-											...unit,
-											abilities: replaceItem(unit.abilities, {
-												...ability,
-												active,
-											}),
-										})
-									}
-								>
-									{ability.name}
-									<span className="block text-muted-foreground">
-										{describeAbility(ability)}
-									</span>
-								</Switch>
-							))}
+							{items.map((ability) => {
+								const description = describeAbility(ability);
+								return (
+									<Switch
+										key={ability.id}
+										checked={ability.active}
+										onChange={(active) =>
+											onChange({
+												...unit,
+												abilities: replaceItem(unit.abilities, {
+													...ability,
+													active,
+												}),
+											})
+										}
+									>
+										{ability.name}
+										{/* The name of Stealth already says what it is. */}
+										{description !== ability.name && (
+											<span className="block text-muted-foreground">
+												{description}
+											</span>
+										)}
+									</Switch>
+								);
+							})}
 						</div>
 					))}
 			</div>

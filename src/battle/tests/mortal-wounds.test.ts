@@ -95,7 +95,7 @@ describe("abilities that inflict mortal wounds", () => {
 		]);
 		// The player can always say that it has.
 		expect(
-			getRelevantSituation(getAttackingWeapons(unit, type), NO_SITUATION),
+			getRelevantSituation(getAttackingWeapons(unit, type), NO_SITUATION, []),
 		).toContain("charged");
 	});
 

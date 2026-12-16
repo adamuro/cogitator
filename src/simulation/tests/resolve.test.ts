@@ -60,11 +60,23 @@ describe("hit roll", () => {
 		expect(resolve({ skill: 4, effects }).hit?.minimum).toBe(2);
 	});
 
-	it("gets a bonus from Heavy while stationary", () => {
+	it("gets a bonus from Heavy if the unit barely moved, or didn't at all", () => {
 		const weapon = { skill: 4, keywords: ["HEAVY"] };
 
 		expect(resolve(weapon).hit?.minimum).toBe(4);
+		expect(resolve(weapon, { steady: true }).hit?.minimum).toBe(3);
 		expect(resolve(weapon, { stationary: true }).hit?.minimum).toBe(3);
+		expect(resolve({ skill: 4 }, { steady: true }).hit?.minimum).toBe(4);
+	});
+
+	it("gets no bonus from Heavy while the attacker is engaged", () => {
+		const weapon = { skill: 4, keywords: ["HEAVY", "CLOSE-QUARTERS"] };
+		const engaged = { steady: true, engaged: true };
+		// Others can be engaged with these while the attacker isn't.
+		const vehicle = createTarget([{}], { keywords: ["VEHICLE"] });
+
+		expect(resolve(weapon, engaged).hit?.minimum).toBe(4);
+		expect(resolve(weapon, engaged, vehicle).hit?.minimum).toBe(3);
 	});
 
 	it("gets worse against targets in cover, but not below 6+", () => {
@@ -81,13 +93,50 @@ describe("hit roll", () => {
 		).toBe(3);
 	});
 
-	it("only gets worse against Stealth if every model has it", () => {
-		const stealth: Effect[] = [{ type: "cover" }];
-		const hidden = createTarget([{ effects: stealth }, { effects: stealth }]);
-		const visible = createTarget([{ effects: stealth }, {}]);
+	describe("against Stealth", () => {
+		const stealth: Effect[] = [{ type: "stealth" }];
+		const cover: Effect[] = [{ type: "cover" }];
+		const getMinimum = (
+			target: ReturnType<typeof createTarget>,
+			weapon: WeaponOptions = {},
+		) => resolve({ skill: 3, ...weapon }, {}, target).hit?.minimum;
+		const ignoresCover = { keywords: ["IGNORES COVER"] };
 
-		expect(resolve({ skill: 3 }, {}, hidden).hit?.minimum).toBe(4);
-		expect(resolve({ skill: 3 }, {}, visible).hit?.minimum).toBe(3);
+		it("only gets worse if every model has it", () => {
+			const hidden = createTarget([{ effects: stealth }, { effects: stealth }]);
+			const visible = createTarget([{ effects: stealth }, {}]);
+
+			expect(getMinimum(hidden)).toBe(4);
+			expect(getMinimum(visible)).toBe(3);
+		});
+
+		it("gets worse even for weapons that ignore cover, but only by 1", () => {
+			const hidden = createTarget([{}], { effects: [...stealth, ...cover] });
+
+			expect(getMinimum(hidden, ignoresCover)).toBe(4);
+			expect(getMinimum(hidden)).toBe(4);
+			expect(getMinimum(hidden, { type: "melee" })).toBe(3);
+			expect(
+				getMinimum(createTarget([{}], { effects: cover }), ignoresCover),
+			).toBe(3);
+		});
+
+		it("gets worse if the other models have cover, unless the weapon ignores that", () => {
+			const mixed = createTarget([{ effects: stealth }, { effects: cover }]);
+
+			expect(getMinimum(mixed)).toBe(4);
+			expect(getMinimum(mixed, ignoresCover)).toBe(3);
+		});
+
+		it("doesn't get worse if the target can't have cover at all", () => {
+			const noCover: WeaponOptions = { effects: [{ type: "noCover" }] };
+			const hidden = createTarget([{}], { effects: stealth });
+
+			expect(getMinimum(hidden, noCover)).toBe(3);
+			expect(
+				resolve({ skill: 3, ...noCover }, { cover: true }).hit?.minimum,
+			).toBe(3);
+		});
 	});
 
 	it("needs a 6 that isn't critical for snap shooting", () => {
@@ -96,7 +145,12 @@ describe("hit roll", () => {
 			{ snapShooting: true },
 		);
 
-		expect(hit).toEqual({ minimum: 6, critical: 7, rerollUpTo: 0 });
+		expect(hit).toEqual({
+			minimum: 6,
+			critical: 7,
+			rerollUpTo: 0,
+			isFinal: true,
+		});
 	});
 
 	it("needs a 6 for indirect fire, or a 4 when the target is spotted", () => {
@@ -110,9 +164,32 @@ describe("hit roll", () => {
 		).toBe(4);
 	});
 
+	it("can't be re-rolled for indirect fire or snap shooting, not even once", () => {
+		const effects: Effect[] = [
+			{ type: "limitedReroll", rolls: ["hit"], value: 1 },
+		];
+		const getGain = (situation: Partial<Situation>) =>
+			resolve({ effects, keywords: ["INDIRECT FIRE"] }, situation).defence.gains
+				.hit;
+
+		expect(getGain({})).toBeGreaterThan(0);
+		expect(getGain({ snapShooting: true })).toBe(0);
+		expect(getGain({ indirect: true })).toBe(0);
+		expect(getGain({ indirect: true, stationary: true, spotted: true })).toBe(
+			0,
+		);
+	});
+
 	it("isn't needed for Torrent weapons", () => {
 		expect(resolve({ keywords: ["TORRENT"] }).hit).toBeNull();
 		expect(resolve({ skill: undefined }).hit).toBeNull();
+	});
+
+	it("leaves Torrent weapons without Precision", () => {
+		const effects: Effect[] = [{ type: "keyword", value: "PRECISION" }];
+
+		expect(resolve({ effects }).precision).toBe(true);
+		expect(resolve({ effects, keywords: ["TORRENT"] }).precision).toBe(false);
 	});
 });
 

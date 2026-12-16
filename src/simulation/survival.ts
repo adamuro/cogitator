@@ -1,5 +1,6 @@
 import { getTotals } from "./dice";
 import {
+	getAverageHits,
 	getChances,
 	getDamageChances,
 	getOpenFailures,
@@ -13,12 +14,16 @@ import {
 
 /** What the defender can still use in the activation. */
 export type Resources = Record<
-	"save" | "rerollSave" | "zeroUnsavedDamage" | "zeroFirstUnsavedDamage",
+	| "save"
+	| "rerollSave"
+	| "zeroDamage"
+	| "zeroUnsavedDamage"
+	| "zeroFirstUnsavedDamage",
 	number
 >;
 
 /** What the defender chooses when to use. */
-export type Choice = "save" | "rerollSave" | "zeroUnsavedDamage";
+export type Choice = Exclude<keyof Resources, "zeroFirstUnsavedDamage">;
 
 /** What is still to come of a weapon's attacks, after the one that the defender decides on. */
 export interface Remaining {
@@ -33,6 +38,15 @@ export interface Remaining {
 /** The chance of each number, from 0 up. */
 type Chances = number[];
 
+/** One way in which a weapon's attacks can go. */
+interface Outcome {
+	chance: number;
+	/** The saves that the defender has to roll, or those that failed. */
+	attacks: number;
+	/** The Devastating Wounds that come after them. */
+	mortals: number;
+}
+
 /** What one weapon's attacks do to the model. */
 interface Threat {
 	/** The chance that a save succeeds. */
@@ -44,18 +58,17 @@ interface Threat {
 	rerolled: number;
 	/** The chance that a failed save can be re-rolled, because no other rule has re-rolled it. */
 	open: number;
+	zeroDamage: boolean;
 	zeroUnsavedDamage: boolean;
 	zeroFirstUnsavedDamage: boolean;
 	/** The chance of losing each number of wounds to an attack whose save failed. */
 	loss: Chances;
 	/** The chance of losing each number of wounds to a Devastating Wound. */
 	mortalLoss: Chances;
-	/** The chance of each number of attacks that get as far as the save. */
-	saves: Chances;
-	/** The chance of each number of failed saves. */
-	failed: Chances;
-	/** The chance of each number of Devastating Wounds. */
-	mortals: Chances;
+	/** Every way in which the attacks can go before the saves are rolled. */
+	saves: Outcome[];
+	/** Every way in which they can go once the saves are rolled together. */
+	failed: Outcome[];
 }
 
 const HARMLESS: Threat = {
@@ -64,18 +77,19 @@ const HARMLESS: Threat = {
 	rerollSave: false,
 	rerolled: 1,
 	open: 0,
+	zeroDamage: false,
 	zeroUnsavedDamage: false,
 	zeroFirstUnsavedDamage: false,
 	loss: [1],
 	mortalLoss: [1],
-	saves: [1],
-	failed: [1],
-	mortals: [1],
+	saves: [{ chance: 1, attacks: 0, mortals: 0 }],
+	failed: [{ chance: 1, attacks: 0, mortals: 0 }],
 };
 
 const NOTHING: Resources = {
 	save: 0,
 	rerollSave: 0,
+	zeroDamage: 0,
 	zeroUnsavedDamage: 0,
 	zeroFirstUnsavedDamage: 0,
 };
@@ -83,7 +97,7 @@ const NOTHING: Resources = {
 /** What the defender can use, in the order in which a state counts it. */
 const RULES = Object.keys(NOTHING) as (keyof Resources)[];
 
-/** Chances this small are left out of a distribution. */
+/** Chances this small count as none. */
 const NEGLIGIBLE = 1e-12;
 
 /** Whether a rule of the defender applies to the models of a group. */
@@ -146,6 +160,7 @@ export class Survival {
 		this.limits = {
 			save: getLimit("save"),
 			rerollSave: getLimit("rerollSave"),
+			zeroDamage: getLimit("zeroDamage"),
 			zeroUnsavedDamage: getLimit("zeroUnsavedDamage"),
 			zeroFirstUnsavedDamage: getLimit("zeroFirstUnsavedDamage"),
 		};
@@ -175,9 +190,10 @@ export class Survival {
 
 	/**
 	 * How much likelier the model is to survive the activation if the defender uses a die for this save, or Damage 0
-	 * for this failed save, than if it keeps it. It's 0 if that makes no difference.
+	 * for this attack, than if it keeps it. It's 0 if that makes no difference.
 	 * @param index The weapon's place in the activation.
 	 * @param wounds The wounds that the model has left.
+	 * @param isMortal Whether the attack is a Devastating Wound, rather than one whose save failed.
 	 */
 	public getGain(
 		index: number,
@@ -185,6 +201,7 @@ export class Survival {
 		wounds: number,
 		left: Resources,
 		remaining: Remaining,
+		isMortal = false,
 	): number {
 		const threat = this.threats[index];
 		const state = this.getState(left);
@@ -207,11 +224,13 @@ export class Survival {
 					this.rerollSave(next, threat, health, after) -
 					this.sufferFailure(next, threat, health, state)
 				);
-			case "zeroUnsavedDamage":
+			case "zeroDamage":
+			case "zeroUnsavedDamage": {
+				const loss = isMortal ? threat.mortalLoss : threat.loss;
 				return (
-					next.get(health, after) -
-					sufferDamage(next, threat.loss, health, state)
+					next.get(health, after) - sufferDamage(next, loss, health, state)
 				);
+			}
 		}
 	}
 
@@ -225,26 +244,34 @@ export class Survival {
 		if (!threat) {
 			start = this.fill(() => 1);
 		} else {
+			// Those that the model can't survive, even if the defender re-rolls some of the saves, don't add anything.
+			const addChains = (outcomes: Outcome[], rolled: boolean) =>
+				outcomes.flatMap(({ chance, attacks, mortals }) => {
+					const chain = this.getChain(index, mortals, rolled, attacks);
+					return attacks - this.limits.rerollSave < chain.length
+						? { chance, attacks, chain }
+						: [];
+				});
+			const together = addChains(threat.failed, true);
 			// The defender rolls the saves one at a time while it has a die that it can use for them.
-			const together = this.getChain(index, -1, true, threat.failed.length - 1);
 			const inTurn =
 				threat.saveDie && this.limits.save > 0
-					? this.getChain(index, -1, false, threat.saves.length - 1)
-					: null;
+					? addChains(threat.saves, false)
+					: [];
 			start = this.fill((wounds, state) => {
-				const saves = inTurn && this.getLeft(state).save > 0 ? inTurn : null;
-				let chance = 0;
-				for (const [count, weight] of (saves
-					? threat.saves
-					: threat.failed
-				).entries()) {
-					chance +=
-						weight *
-						(saves
-							? (saves[count]?.get(wounds, state) ?? 0)
-							: this.resolveFailures(threat, together, count, wounds, state));
+				let survived = 0;
+				if (inTurn.length > 0 && this.getLeft(state).save > 0) {
+					for (const { chance, attacks, chain } of inTurn) {
+						survived += chance * (chain[attacks]?.get(wounds, state) ?? 0);
+					}
+					return survived;
 				}
-				return chance;
+				for (const { chance, attacks, chain } of together) {
+					survived +=
+						chance *
+						this.resolveFailures(threat, chain, attacks, wounds, state);
+				}
+				return survived;
 			});
 		}
 		this.starts[index] = start;
@@ -253,23 +280,10 @@ export class Survival {
 
 	/**
 	 * The chance to survive once a weapon's attacks are resolved, apart from its Devastating Wounds.
-	 * @param mortals The Devastating Wounds still to come, or -1 for any number of them by their chances.
+	 * @param mortals The Devastating Wounds still to come.
 	 */
 	private getAfterAttacks(index: number, mortals: number): Table {
 		const threat = this.threats[index] ?? HARMLESS;
-		if (mortals < 0) {
-			const tables = threat.mortals.map((_, count) =>
-				this.getAfterAttacks(index, count),
-			);
-			return this.fill((wounds, state) =>
-				threat.mortals.reduce(
-					(sum, weight, count) =>
-						sum + weight * (tables[count]?.get(wounds, state) ?? 0),
-					0,
-				),
-			);
-		}
-
 		let tables = this.afterAttacks[index];
 		if (!tables) {
 			tables = [this.getStart(index + 1)];
@@ -277,14 +291,15 @@ export class Survival {
 		}
 		extend(tables, mortals, (next) =>
 			this.fill((wounds, state) =>
-				sufferDamage(next, threat.mortalLoss, wounds, state),
+				this.sufferMortal(next, threat, wounds, state),
 			),
 		);
 		return tables[mortals] ?? this.fill(() => 0);
 	}
 
 	/**
-	 * Tables for each number of a weapon's attacks still to come before its Devastating Wounds.
+	 * Tables for each number of a weapon's attacks still to come before its Devastating Wounds, up to the number that
+	 * the model can't survive.
 	 * @param rolled Whether the attacks are failed saves, or saves still to be rolled one at a time.
 	 * @param last The most attacks that a table is needed for.
 	 */
@@ -294,8 +309,8 @@ export class Survival {
 		rolled: boolean,
 		last: number,
 	): Table[] {
-		// Weapons never have this many Devastating Wounds, and -1 is for any number of them.
-		const key = (index * 2 + (rolled ? 1 : 0)) * 1_000_000 + mortals + 1;
+		// Weapons never have this many Devastating Wounds.
+		const key = (index * 2 + (rolled ? 1 : 0)) * 1_000_000 + mortals;
 		let chain = this.chains.get(key);
 		if (!chain) {
 			chain = [this.getAfterAttacks(index, mortals)];
@@ -380,6 +395,7 @@ export class Survival {
 		return this.fill((wounds, state) => {
 			const left = this.getLeft(state);
 			const hasChoices =
+				(threat.zeroDamage && left.zeroDamage > 0) ||
 				(threat.zeroUnsavedDamage && left.zeroUnsavedDamage > 0) ||
 				(threat.rerollSave && left.rerollSave > 0);
 			if (left.save === 0 && hasChoices) return rollTogether(wounds, state);
@@ -432,12 +448,24 @@ export class Survival {
 			return next.get(wounds, state - this.steps.zeroFirstUnsavedDamage);
 		}
 
-		const suffered = sufferDamage(next, threat.loss, wounds, state);
-		return threat.zeroUnsavedDamage && left.zeroUnsavedDamage > 0
-			? Math.max(
-					suffered,
-					next.get(wounds, state - this.steps.zeroUnsavedDamage),
-				)
+		let best = sufferDamage(next, threat.loss, wounds, state);
+		for (const rule of ["zeroUnsavedDamage", "zeroDamage"] as const) {
+			if (!threat[rule] || left[rule] === 0) continue;
+			best = Math.max(best, next.get(wounds, state - this.steps[rule]));
+		}
+		return best;
+	}
+
+	/** The chance to survive a Devastating Wound, and then what the table is for. */
+	private sufferMortal(
+		next: Table,
+		threat: Threat,
+		wounds: number,
+		state: number,
+	): number {
+		const suffered = sufferDamage(next, threat.mortalLoss, wounds, state);
+		return threat.zeroDamage && this.getLeft(state).zeroDamage > 0
+			? Math.max(suffered, next.get(wounds, state - this.steps.zeroDamage))
 			: suffered;
 	}
 
@@ -468,6 +496,7 @@ export class Survival {
 /** The chance to survive, by the wounds that the model has left and what it can still use. A dead model has none. */
 class Table {
 	private readonly chances: Float64Array;
+	private highest = 0;
 
 	constructor(
 		private readonly states: number,
@@ -482,17 +511,26 @@ class Table {
 
 	public set(wounds: number, state: number, chance: number): void {
 		this.chances[wounds * this.states + state] = chance;
+		if (chance > this.highest) this.highest = chance;
+	}
+
+	/** Whether the model dies whatever it has left, so that nothing that comes before can change that. */
+	public get isHopeless(): boolean {
+		return this.highest < NEGLIGIBLE;
 	}
 }
 
-/** Adds tables to the list, each one for what comes before the one before it, up to this index. */
+/**
+ * Adds tables to the list, each one for what comes before the one before it, up to this index or the first one that's
+ * hopeless.
+ */
 function extend(
 	tables: Table[],
 	last: number,
 	addBefore: (next: Table, index: number) => Table,
 ): Table[] {
 	let next = tables.at(-1);
-	while (next && tables.length <= last) {
+	while (next && !next.isHopeless && tables.length <= last) {
 		next = addBefore(next, tables.length);
 		tables.push(next);
 	}
@@ -517,52 +555,70 @@ function getThreat(weapon: ResolvedWeapon, group: number): Threat {
 	const defence = weapon.defences[group];
 	if (!defence) return HARMLESS;
 
+	const attacks = countAttacks(weapon);
+	const damage = getDamageChances(weapon);
+	const mortalLoss = getLoss(damage, defence, defence.mortalFeelNoPain);
+	if (weapon.mortalWounds) {
+		const mortals = countMortalWounds(weapon.mortalWounds, attacks);
+		return { ...HARMLESS, mortalLoss, failed: getOutcomes(mortals, 1) };
+	}
+
 	const save = getSaveChance(weapon, group);
 	const wound = getChances(defence.wound);
 	const devastating = weapon.devastatingWounds ? wound.critical : 0;
-	const damage = getDamageChances(weapon);
-	if (weapon.mortalWounds) {
-		return {
-			...HARMLESS,
-			mortalLoss: getLoss(damage, (rolled) => rolled, defence.mortalFeelNoPain),
-			mortals: countMortalWounds(weapon.mortalWounds, countAttacks(weapon)),
-		};
-	}
-
+	const normal = wound.success - devastating;
+	const { rolling, lethal } = getAverageHits(weapon);
+	/** @param reached The chance that a wound that isn't a Devastating one gets this far. */
+	const getWounds = (reached: number) =>
+		getOutcomes(
+			countHits(weapon, attacks, devastating + normal * reached, reached),
+			(rolling * devastating) /
+				(rolling * (devastating + normal * reached) + lethal * reached),
+		);
 	return {
 		save,
 		saveDie: canReplaceSave(defence),
 		rerollSave: canRerollSave(defence),
 		rerolled: getChances({ ...defence.save, rerollUpTo: 0 }).success,
 		open: save < 1 ? getOpenFailures(defence.save) / (1 - save) : 0,
+		zeroDamage: defence.zeroDamage > 0,
 		zeroUnsavedDamage: defence.zeroUnsavedDamage > 0,
 		zeroFirstUnsavedDamage: defence.zeroFirstUnsavedDamage > 0,
-		loss: getLoss(
-			damage,
-			(rolled) => reduceDamage(rolled, defence),
-			defence.feelNoPain,
-		),
-		mortalLoss: getLoss(damage, (rolled) => rolled, defence.mortalFeelNoPain),
-		saves: countHits(weapon, wound.success - devastating, 1),
-		failed: countHits(
-			weapon,
-			(wound.success - devastating) * (1 - save),
-			1 - save,
-		),
-		mortals: countHits(weapon, devastating, 0),
+		loss: getLoss(damage, defence, defence.feelNoPain),
+		mortalLoss,
+		saves: getWounds(1),
+		failed: getWounds(1 - save),
 	};
 }
 
-/** The chance of losing each number of wounds to one attack, after Feel No Pain. */
+/**
+ * Every way in which a weapon's attacks can go, from the chance of each number of wounds.
+ * @param devastating The chance that each of them is a Devastating Wound. It doesn't depend on the others, and is only an
+ * average for weapons that also have Lethal Hits, which never are.
+ */
+function getOutcomes(wounds: Chances, devastating: number): Outcome[] {
+	return wounds.flatMap((chance, count) => {
+		const { first, chances } = getBinomial(count, devastating);
+		return chances.flatMap((weight, offset) => {
+			const mortals = first + offset;
+			return chance * weight > NEGLIGIBLE
+				? { chance: chance * weight, attacks: count - mortals, mortals }
+				: [];
+		});
+	});
+}
+
+/** The chance of losing each number of wounds to one attack, once its damage is reduced and after Feel No Pain. */
 function getLoss(
 	damage: Map<number, number>,
-	reduce: (damage: number) => number,
+	defence: ResolvedDefence,
 	feelNoPain: number,
 ): Chances {
 	const lost = [1 - getSuffered(feelNoPain), getSuffered(feelNoPain)];
 	const loss: Chances = [];
 	for (const [rolled, chance] of damage) {
-		for (const [wounds, weight] of power(lost, reduce(rolled)).entries()) {
+		const chances = power(lost, reduceDamage(rolled, defence));
+		for (const [wounds, weight] of chances.entries()) {
 			loss[wounds] = (loss[wounds] ?? 0) + chance * weight;
 		}
 	}
@@ -572,9 +628,11 @@ function getLoss(
 /**
  * The chance of each number of a weapon's hits that something happens to, from the chance of it for a hit that
  * rolls to wound, and for one that wounds automatically with Lethal Hits.
+ * @param attacks The chance of each number of attacks.
  */
 function countHits(
 	weapon: ResolvedWeapon,
+	attacks: Chances,
 	chance: number,
 	lethalChance: number,
 ): Chances {
@@ -596,7 +654,7 @@ function countHits(
 		scale(critical, hit.critical),
 	);
 	attack[0] = (attack[0] ?? 0) + 1 - hit.success;
-	return trim(mixPowers(attack, countAttacks(weapon)));
+	return trim(mixPowers(attack, attacks));
 }
 
 /**

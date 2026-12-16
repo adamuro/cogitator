@@ -38,6 +38,8 @@ export interface Check {
 	critical: number;
 	/** Results up to this one are re-rolled. 0 means there are no re-rolls. */
 	rerollUpTo: number;
+	/** Set if nothing can re-roll it, not even a limited re-roll, as with indirect and snap shooting. */
+	isFinal?: true;
 }
 
 /** What one weapon needs to roll against one group of defending models. */
@@ -58,10 +60,12 @@ export interface ResolvedDefence {
 	rerollSave: number;
 	/**
 	 * The wounds that re-rolling one failed roll makes a difference of on average, for the side that rolls it, or 0 if
-	 * the failed rolls are all re-rolled anyway. For attacks, what each one more is worth.
+	 * it can't be re-rolled or the failed rolls are all re-rolled anyway. For attacks, what each one more is worth.
 	 */
 	gains: Record<Exclude<LimitedRoll, "damage">, number>;
-	/** How many attacks of the activation the defender can change to Damage 0 once their saves fail. */
+	/** How many attacks of the activation the defender can change to Damage 0, Devastating Wounds included. */
+	zeroDamage: number;
+	/** How many more it can change once their saves fail. */
 	zeroUnsavedDamage: number;
 	/** How many of the first attacks of the activation whose saves fail get Damage 0. */
 	zeroFirstUnsavedDamage: number;
@@ -197,7 +201,9 @@ export function resolveWeapon(
 		lethalHits:
 			offence.lethalHits &&
 			!(offence.devastatingWounds && isWoundRollBetter(defences[0])),
-		precision: hasKeyword(keywords, "PRECISION"),
+		// Torrent weapons can't have Precision, even if a rule gives it to them.
+		precision:
+			hasKeyword(keywords, "PRECISION") && !hasKeyword(keywords, "TORRENT"),
 		defences,
 		...(critical && { critical }),
 	};
@@ -333,32 +339,54 @@ function getExtraAttacks({ keywords, situation, target }: Context): Dice[] {
 	].filter((dice) => averageDice(dice) > 0);
 }
 
+/**
+ * Whether the target has the benefit of cover against a ranged attack. A rule only gives it to a unit whose models all
+ * have that rule. Weapons that ignore cover take it away, unless the unit has Stealth.
+ */
+function isInCover(context: Context, indirect: boolean): boolean {
+	const { situation, target, keywords, attackEffects } = context;
+	if (hasEffect(attackEffects, "noCover")) return false;
+
+	const groups = target.groups.map((group) => getOwnEffects(context, group));
+	const doAllHave = (...types: EffectType[]) =>
+		groups.every((own) => types.some((type) => hasEffect(own, type)));
+	if (doAllHave("stealth")) return true;
+	return (
+		(situation.cover || indirect || doAllHave("cover", "stealth")) &&
+		!hasKeyword(keywords, "IGNORES COVER")
+	);
+}
+
+/**
+ * Whether Heavy weapons get their bonus, which needs a unit that barely moved and isn't engaged. Nobody else can shoot at
+ * an engaged unit, unless it's a Monster or a Vehicle, so with any other target it's the attacker that's engaged.
+ */
+function isSteady({ situation, target }: Context): boolean {
+	const { steady, stationary, engaged } = situation;
+	const isBigTarget = matchesKeywords("MONSTER/VEHICLE", target.keywords);
+	return (steady || stationary) && (!engaged || isBigTarget);
+}
+
 function resolveHit(context: Context, skill: number): Check {
-	const { weapon, situation, target, keywords } = context;
+	const { weapon, situation, keywords } = context;
 	const { attackEffects, targetEffects } = context;
 	const effects = [...attackEffects, ...targetEffects];
 	const ranged = weapon.type === "ranged";
 
 	if (ranged && situation.snapShooting) {
 		const minimum = Math.min(6, ...getValues(attackEffects, "snapHits"));
-		return { minimum, critical: NEVER, rerollUpTo: 0 };
+		return { minimum, critical: NEVER, rerollUpTo: 0, isFinal: true };
 	}
 
 	const indirect = situation.indirect && hasKeyword(keywords, "INDIRECT FIRE");
-	const inCover =
-		(situation.cover ||
-			indirect ||
-			hasEffect(targetEffects, "cover") ||
-			target.groups.every((group) => hasEffect(group.effects, "cover"))) &&
-		!hasKeyword(keywords, "IGNORES COVER");
 
 	/* Modifiers to the characteristic have no limit, modifiers to the roll do. */
 	const skillModifiers = getValues(effects, "skill");
-	if (ranged && inCover) skillModifiers.push(-1);
+	if (ranged && isInCover(context, indirect)) skillModifiers.push(-1);
 	if (ranged && situation.plungingFire) skillModifiers.push(1);
 
 	const rollModifiers = getValues(effects, "hitRoll");
-	if (situation.stationary && hasKeyword(keywords, "HEAVY")) {
+	if (hasKeyword(keywords, "HEAVY") && isSteady(context)) {
 		rollModifiers.push(1);
 	}
 	if (ranged && situation.engaged && !hasKeyword(keywords, "CLOSE-QUARTERS")) {
@@ -396,6 +424,7 @@ function resolveHit(context: Context, skill: number): Check {
 		minimum: Math.max(check.minimum, lowestHit),
 		critical: Math.max(check.critical, lowestHit),
 		rerollUpTo: 0,
+		isFinal: true,
 	};
 }
 
@@ -434,6 +463,17 @@ function resolveWound(context: Context, toughness: number): Check {
 	});
 }
 
+/** Everything that changes the weapon's attacks against a group: what the whole unit has, and these models. */
+function getOwnEffects(
+	{ weapon, situation, target }: Context,
+	group: TargetGroup,
+): Effect[] {
+	return getContext(weapon, situation, {
+		...target,
+		effects: [...target.effects, ...group.effects],
+	}).targetEffects;
+}
+
 /** @param criticalSave The save against critical wounds, if that's another one. */
 function resolveDefence(
 	context: Context,
@@ -441,11 +481,8 @@ function resolveDefence(
 	offence: Offence,
 	criticalSave?: Check,
 ): ResolvedDefence {
-	const { weapon, situation, target, attackEffects } = context;
-	const own = getContext(weapon, situation, {
-		...target,
-		effects: [...target.effects, ...group.effects],
-	}).targetEffects;
+	const { weapon, attackEffects } = context;
+	const own = getOwnEffects(context, group);
 
 	const toughness = Math.max(
 		1,
@@ -510,6 +547,7 @@ function resolveDefence(
 		rerolls: getLimitedRerolls(attackEffects),
 		rerollSave:
 			getLimitedRerolls(own).find(({ key }) => key === "save")?.count ?? 0,
+		zeroDamage: sumValues(own, "zeroDamage"),
 		zeroUnsavedDamage: sumValues(own, "zeroUnsavedDamage"),
 		zeroFirstUnsavedDamage: sumValues(own, "zeroFirstUnsavedDamage"),
 	};
@@ -536,6 +574,7 @@ type Rolls = Omit<
 	| "rerolls"
 	| "rerollSave"
 	| "gains"
+	| "zeroDamage"
 	| "zeroUnsavedDamage"
 	| "zeroFirstUnsavedDamage"
 	| "unsavedDamage"
@@ -634,16 +673,16 @@ function getLimitedRerolls(effects: Effect[]): LimitedReroll[] {
 	return [...rerolls.values()].sort((a, b) => a.rolls.length - b.rolls.length);
 }
 
-/** What re-rolling a failed roll gains, or 0 if the failed rolls are all re-rolled anyway. */
+/** What re-rolling a failed roll gains, or 0 if that isn't allowed or the failed rolls are all re-rolled anyway. */
 function getRerollGain(check: Check, success: number, critical: number) {
-	if (check.rerollUpTo >= check.minimum - 1) return 0;
+	if (check.isFinal || check.rerollUpTo >= check.minimum - 1) return 0;
 	return getAverage({ ...check, rerollUpTo: 0 }, success, critical);
 }
 
 /**
- * The wounds that a model loses on average to an attack with this damage.
+ * The wounds that a model loses on average to an attack with this damage, which is reduced for Devastating Wounds too.
  * @param wounds The most that it can lose.
- * @param isMortal Whether they're mortal wounds, which can't be reduced.
+ * @param isMortal Whether they're mortal wounds, which the model can have a better chance to ignore.
  */
 export function averageLoss(
 	damage: number,
@@ -654,10 +693,10 @@ export function averageLoss(
 	wounds: number,
 	isMortal = false,
 ): number {
-	const inflicted = isMortal
-		? damage * getSuffered(defence.mortalFeelNoPain)
-		: reduceDamage(damage, defence) * getSuffered(defence.feelNoPain);
-	return Math.min(wounds, inflicted);
+	const suffered = getSuffered(
+		isMortal ? defence.mortalFeelNoPain : defence.feelNoPain,
+	);
+	return Math.min(wounds, reduceDamage(damage, defence) * suffered);
 }
 
 /** The chance that a lost wound isn't ignored with Feel No Pain. */
@@ -794,6 +833,23 @@ export function getChances({ minimum, critical, rerollUpTo }: Check) {
 	return { success: getChance(minimum), critical: getChance(critical) };
 }
 
+/**
+ * How many hits each of a weapon's attacks has on average: those that roll to wound, and those that wound automatically
+ * with Lethal Hits.
+ */
+export function getAverageHits({
+	hit,
+	sustainedHits,
+	lethalHits,
+}: ResolvedWeapon): { rolling: number; lethal: number } {
+	const { success, critical } = hit
+		? getChances(hit)
+		: { success: 1, critical: 0 };
+	const lethal = lethalHits ? critical : 0;
+	const extra = sustainedHits ? averageDice(sustainedHits) * critical : 0;
+	return { rolling: success - lethal + extra, lethal };
+}
+
 /** The chance that a group saves a wound of the weapon, on average if critical wounds have another save. */
 export function getSaveChance(
 	{ defences, devastatingWounds, critical }: ResolvedWeapon,
@@ -812,7 +868,12 @@ export function getSaveChance(
 }
 
 /** The chance that a check fails and can still be re-rolled, because no other rule has re-rolled it. */
-export function getOpenFailures({ minimum, rerollUpTo }: Check): number {
+export function getOpenFailures({
+	minimum,
+	rerollUpTo,
+	isFinal,
+}: Check): number {
+	if (isFinal) return 0;
 	return Math.max(0, Math.min(minimum, NEVER) - 1 - rerollUpTo) / 6;
 }
 

@@ -13,18 +13,11 @@ import {
 	findUndescribedWargear,
 	readFactionWargear,
 } from "@/catalogue/import/wargear";
+import { download } from "./download";
 
 const EXPORT_URL = "https://wahapedia.ru/wh40k11ed";
 const OUTPUT_FILE = "public/units.json";
 const DETAILS_FILE = "public/details.json";
-
-async function download(url: string) {
-	const response = await fetch(url);
-	if (!response.ok) {
-		throw new Error(`Could not download ${url}: ${response.status}`);
-	}
-	return response.text();
-}
 
 const tables = {} as Tables;
 for (const name of TABLES) {

@@ -68,7 +68,7 @@ const DICE_COUNTS = ["", "", "Double ", "Triple "];
  * Writes out dice that are drawn: "1-2" for the faces of a roll on a table, "Double 4+" for two dice that roll 4+, and
  * the numbers of abilities that a roll picks.
  */
-function writeDice(html: string): string {
+export function writeDice(html: string): string {
 	return (
 		html
 			.replace(/(?:<img[^>]*\/d[1-6]\.png"[^>]*>(?:&nbsp;|\s)*)+/g, (run) => {

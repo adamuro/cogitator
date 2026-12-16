@@ -1,4 +1,5 @@
 import { SITUATION_HINTS, SITUATIONS } from "@/battle/describe";
+import { getFacts, toggleFact } from "@/battle/situation";
 import { Toggle } from "@/components/ui/toggle";
 import type { Situation } from "@/simulation/types";
 import { PanelSection } from "./panel-section";
@@ -21,7 +22,7 @@ export function SituationToggles({
 }: SituationTogglesProps) {
 	if (options.length === 0) return null;
 
-	const facts = { ...situation, ...implied };
+	const facts = { ...getFacts(situation), ...implied };
 	return (
 		<PanelSection
 			id="situation"
@@ -37,9 +38,7 @@ export function SituationToggles({
 						title={SITUATION_HINTS[option]}
 						pressed={facts[option]}
 						disabled={option in implied}
-						onClick={() =>
-							onChange({ ...situation, [option]: !situation[option] })
-						}
+						onClick={() => onChange(toggleFact(situation, option))}
 					>
 						{SITUATIONS[option]}
 					</Toggle>

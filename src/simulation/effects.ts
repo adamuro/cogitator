@@ -129,17 +129,21 @@ type EffectValue =
 			value: number;
 	  }
 	| { type: "halfDamage" }
-	| { type: "cover" }
+	/** The unit has the benefit of cover. With Stealth, it keeps that even against weapons that ignore cover. */
+	| { type: "cover" | "stealth" }
+	/** The target can't have the benefit of cover, not even from Stealth, because of something that the attacker has. */
+	| { type: "noCover" }
 	/**
 	 * One roll of the activation is an unmodified roll of this value instead, like with a Miracle dice. Each
 	 * side uses it where it makes the biggest difference, and the defender decides before rolling the save.
 	 */
 	| { type: SubstituteType; value: number }
 	/**
-	 * The defender changes the Damage of this many attacks to 0 once their saves fail, choosing the most
-	 * damaging ones. It decides after rolling the saves and before rolling the damage.
+	 * The defender changes the Damage of this many attacks to 0, choosing the most damaging ones. It decides after
+	 * rolling the saves and before rolling the damage. Some rules are only for attacks whose saves failed, so they
+	 * can't change Devastating Wounds.
 	 */
-	| { type: "zeroUnsavedDamage"; value: number }
+	| { type: "zeroDamage" | "zeroUnsavedDamage"; value: number }
 	/** The Damage of the first attacks whose saves fail changes to 0, this many of them, without a choice. */
 	| { type: "zeroFirstUnsavedDamage"; value: number };
 

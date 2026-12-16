@@ -54,7 +54,9 @@ export interface MortalWounds {
 export interface Situation {
 	/** The target is within half of the weapon's range. */
 	halfRange: boolean;
-	/** The attacking unit did not move. */
+	/** No model of the attacking unit moved more than 3", which Heavy weapons need. */
+	steady: boolean;
+	/** The attacking unit didn't move at all. */
 	stationary: boolean;
 	/** The attacking unit charged this turn. */
 	charged: boolean;

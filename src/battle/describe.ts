@@ -15,6 +15,7 @@ export const ATTACK_TYPES: Record<AttackType, string> = {
 
 export const SITUATIONS: Record<keyof Situation, string> = {
 	halfRange: "Within half range",
+	steady: 'Moved 3" or less',
 	stationary: "Stationary",
 	charged: "Charged",
 	cover: "In cover",
@@ -28,7 +29,9 @@ export const SITUATIONS: Record<keyof Situation, string> = {
 /** What each fact does, for players who don't remember the rule. */
 export const SITUATION_HINTS: Record<keyof Situation, string> = {
 	halfRange: "Rapid Fire and Melta get their bonus",
-	stationary: "The unit didn't move, so Heavy weapons get +1 to hit",
+	steady:
+		"Heavy weapons get +1 to hit, unless the unit is engaged or was set up this turn",
+	stationary: "The unit didn't move at all, which some rules need",
 	charged: "Lance weapons get +1 to wound, and rules for charging units work",
 	cover: "Ranged attacks get −1 BS, unless they Ignore Cover",
 	plungingFire: "Shooting down from high terrain gives +1 BS",
@@ -177,10 +180,19 @@ export function describeAbility({
 	return `${description} with ${listNames(weapon.toLowerCase().split("/"))}`;
 }
 
+/** "+1 BS" already says that it's for shooting, as cover always is, and mortal wounds aren't attacks. */
+const CLEAR_EFFECTS: Effect["type"][] = [
+	"skill",
+	"newSkill",
+	"cover",
+	"stealth",
+	"noCover",
+	"mortalWounds",
+];
+
 /** Describes a modifier in a few words, such as "+1 to hit in melee". */
 export function describeEffect(effect: Effect): string {
-	// "+1 BS" already says that it's for shooting, and mortal wounds aren't attacks.
-	const when = ["skill", "newSkill", "mortalWounds"].includes(effect.type)
+	const when = CLEAR_EFFECTS.includes(effect.type)
 		? { ...effect.when, attack: undefined }
 		: effect.when;
 	return [
@@ -279,6 +291,10 @@ function getDescription(effect: Effect): string {
 			return "Half damage";
 		case "cover":
 			return "Benefit of cover";
+		case "stealth":
+			return "Stealth";
+		case "noCover":
+			return "Target has no cover";
 		case "substituteHit":
 			return `One hit roll of ${effect.value}`;
 		case "substituteWound":
@@ -287,6 +303,8 @@ function getDescription(effect: Effect): string {
 			return `One damage roll of ${effect.value}`;
 		case "substituteSave":
 			return `One save roll of ${effect.value}`;
+		case "zeroDamage":
+			return `Damage 0 for ${effect.value} ${effect.value === 1 ? "attack" : "attacks"}`;
 		case "zeroUnsavedDamage":
 			return `Damage 0 for ${effect.value} failed ${effect.value === 1 ? "save" : "saves"}`;
 		case "zeroFirstUnsavedDamage":

@@ -193,7 +193,7 @@ const LISTED_WEAPONS =
  */
 const IGNORED_LIST =
 	/\b(ignore (?:any or all )?modifiers to)(?: (?:your|this) unit's| the following)?( until [^.:]*)?: ((?:(?:M|[BW]S|(?:hit|wound) rolls)(?:(?:\/| and )(?:[BW]S|(?:hit|wound) rolls))*(?:\. ?|$))+|[^.:;]*;[^.:]*(?:\. ?|$))/gi;
-/** An enemy unit that can't have cover, which is as if the attacks of this unit ignored it. */
+/** An enemy unit that can't have cover, which is only known to matter while this unit shoots at it. */
 const NO_COVER =
 	/(?:that|the selected) (?:enemy )?unit cannot have the benefit of cover/gi;
 /** What rules do once the unit has shot only helps the attacks that come after. */
@@ -254,7 +254,7 @@ export function rewordForOwnUnit(
 			NO_COVER,
 			isAfterwards
 				? "$&"
-				: "this unit's ranged attacks have the [IGNORES COVER] ability",
+				: "the targets of this unit's ranged attacks cannot have the benefit of cover",
 		);
 	const own = reword(known, [
 		...OWN_MODELS,

@@ -268,7 +268,7 @@ const REWORDING: [RegExp, string][] = [
 	// Smoke, which also hides the units behind it.
 	[
 		/\b(?:each time|when) an attack targets either your (?:[A-Z]+ )?unit, or [^,]*, the target has the benefit of cover against that attack/gi,
-		"your unit has the Stealth ability",
+		"your unit has the benefit of cover",
 	],
 	[
 		/\b(models? in|weapons equipped by models in) (?:one of |each of |both of |either of |any of )?(?:those|your|your selected|those selected) units(?: from your army)?/gi,

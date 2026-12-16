@@ -51,7 +51,12 @@ it.each<[string, Effect]>([
 		"+1 to wound except against Monster/Vehicle",
 		{ type: "woundRoll", value: 1, when: { target: "NON-MONSTER/VEHICLE" } },
 	],
+	["Benefit of cover", { type: "cover", when: { attack: "ranged" } }],
+	["Stealth", { type: "stealth", when: { attack: "ranged" } }],
+	["Target has no cover", { type: "noCover", when: { attack: "ranged" } }],
 	["One save roll of 6", { type: "substituteSave", value: 6 }],
+	["Damage 0 for 1 attack", { type: "zeroDamage", value: 1 }],
+	["Damage 0 for 2 attacks", { type: "zeroDamage", value: 2 }],
 	["Damage 0 for 1 failed save", { type: "zeroUnsavedDamage", value: 1 }],
 	["Damage 0 for 2 failed saves", { type: "zeroUnsavedDamage", value: 2 }],
 	[

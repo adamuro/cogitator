@@ -9,6 +9,7 @@ import type {
 
 export const SITUATION: Situation = {
 	halfRange: false,
+	steady: false,
 	stationary: false,
 	charged: false,
 	cover: false,

@@ -1,0 +1,28 @@
+name: Check core rules
+
+# Fails if the core rules that the simulation follows have changed on Wahapedia, so that GitHub sends an email. They're
+# written into the code, so the weekly update of the units doesn't bring them.
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays at 06:00 UTC
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      - name: Install dependencies
+        run: npm install
+
+      # The page of the run shows what has changed.
+      - name: Compare the rules
+        shell: bash
+        run: npm run --silent check-rules 2>&1 | tee "$GITHUB_STEP_SUMMARY"

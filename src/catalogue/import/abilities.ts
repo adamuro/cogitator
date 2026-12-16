@@ -127,6 +127,7 @@ const FILLER =
 
 const DEFENSIVE_EFFECTS: Effect["type"][] = [
 	"cover",
+	"stealth",
 	"toughness",
 	"save",
 	"newSave",
@@ -136,6 +137,7 @@ const DEFENSIVE_EFFECTS: Effect["type"][] = [
 	"mortalFeelNoPain",
 	"substituteSave",
 	"rerollInvulnerableSaves",
+	"zeroDamage",
 	"zeroUnsavedDamage",
 	"zeroFirstUnsavedDamage",
 ];
@@ -280,7 +282,7 @@ function getMostCommon(values: (number | undefined)[]): number | undefined {
 
 function readCoreAbility(name: string): Ability[] {
 	if (name === "Stealth") {
-		const effects: Effect[] = [{ type: "cover", when: { attack: "ranged" } }];
+		const effects: Effect[] = [{ type: "stealth", when: { attack: "ranged" } }];
 		return [{ name, side: "defence", effects, single: true }];
 	}
 	if (name.startsWith("Damaged")) {

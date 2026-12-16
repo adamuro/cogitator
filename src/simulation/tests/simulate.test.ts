@@ -145,6 +145,25 @@ describe("damage", () => {
 		expect(weapon.damage.mean).toBeCloseTo(weapon.unsaved.mean * 2, 5);
 	});
 
+	it.each<[Effect, number]>([
+		[{ type: "damage", value: -1 }, 2],
+		[{ type: "halfDamage" }, 2],
+		[{ type: "newDamage", value: 1 }, 1],
+	])("is changed for Devastating Wounds too (%j)", (effect, each) => {
+		const { weapon } = fight(
+			// Everything that wounds is a critical wound.
+			{
+				strength: 1,
+				damage: "3",
+				keywords: ["TORRENT", "DEVASTATING WOUNDS"],
+			},
+			createTarget([{ save: 2, wounds: 10 }], { effects: [effect] }),
+		);
+
+		expect(weapon.unsaved.mean).toBeCloseTo(1, 1);
+		expect(weapon.damage.mean).toBeCloseTo(weapon.unsaved.mean * each, 5);
+	});
+
 	it("can be ignored with Feel No Pain", () => {
 		const target = createTarget([
 			{ wounds: 10, effects: [{ type: "feelNoPain", value: 5 }] },
@@ -629,6 +648,7 @@ describe("mortal wounds of a rule", () => {
 				{ type: "attacks", value: -1 },
 				{ type: "invulnerable", value: 2 },
 				{ type: "halfDamage" },
+				{ type: "zeroDamage", value: 2 },
 				{ type: "zeroUnsavedDamage", value: 2 },
 				{ type: "mortalFeelNoPain", value: 4 },
 			],
@@ -845,8 +865,9 @@ describe("rules that are only for critical wounds", () => {
 	it.each([[[]], [["DEVASTATING WOUNDS"]]])(
 		"let only those pick out a character with Precision (%j)",
 		(keywords) => {
+			// Without a Ballistic Skill, every attack hits.
 			const { groups } = fight(
-				{ keywords: ["TORRENT", ...keywords], effects: [precision] },
+				{ skill: undefined, keywords, effects: [precision] },
 				squad,
 			);
 
@@ -948,6 +969,35 @@ describe("Damage 0", () => {
 		// The lascannon only does damage if the bolter's save failed first, which is a chance of 5/12 for each.
 		expect(weapons[0]?.damage.mean).toBe(0);
 		expect(weapons[1]?.damage.mean).toBeCloseTo((5 / 12) ** 2 * 4.5, 1);
+	});
+
+	it("works on a Devastating Wound, unless the rule needs a failed save", () => {
+		// Everything that wounds is a critical wound.
+		const spear = {
+			...sure,
+			strength: 1,
+			damage: "3",
+			keywords: ["TORRENT", "DEVASTATING WOUNDS"],
+		};
+		const attack = (type: "zeroDamage" | "zeroUnsavedDamage") =>
+			fight(spear, createGhostkeel({ type, value: 1 })).weapon;
+
+		expect(attack("zeroDamage").unsaved.mean).toBeCloseTo(1 / 6, 1);
+		expect(attack("zeroDamage").damage.mean).toBe(0);
+		expect(attack("zeroUnsavedDamage").damage.mean).toBeCloseTo(3 / 6, 1);
+	});
+
+	it("uses the rules that need a failed save first, and keeps the others", () => {
+		const target = createTarget([{ models: 1, wounds: 10 }], {
+			effects: [{ type: "zeroDamage", value: 1 }, once],
+		});
+		const { weapon } = fight(
+			{ ...sure, attacks: "2", keywords: ["TORRENT", "DEVASTATING WOUNDS"] },
+			target,
+		);
+
+		// Both attacks do nothing, unless both are Devastating Wounds.
+		expect(weapon.damage.mean).toBeCloseTo(1 / 36, 2);
 	});
 
 	it("is available again in every activation", () => {

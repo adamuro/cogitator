@@ -478,7 +478,7 @@ describe("attacks", () => {
 });
 
 describe("Damage 0", () => {
-	test("is chosen for an allocated attack once its saving throw fails", () => {
+	test("is chosen for any allocated attack, which can be a Devastating Wound", () => {
 		expect(
 			read(
 				"Twice per battle, after an attack has been allocated to this model, you can change the Damage characteristic of that attack to 0.",
@@ -486,7 +486,7 @@ describe("Damage 0", () => {
 		).toEqual([
 			{
 				side: "defence",
-				effects: [{ type: "zeroUnsavedDamage", value: 2 }],
+				effects: [{ type: "zeroDamage", value: 2 }],
 				single: true,
 			},
 		]);
@@ -497,20 +497,22 @@ describe("Damage 0", () => {
 		).toEqual([
 			{
 				side: "defence",
-				effects: [{ type: "zeroUnsavedDamage", value: 1 }],
+				effects: [{ type: "zeroDamage", value: 1 }],
 				single: true,
 			},
 		]);
 	});
 
-	test("can be chosen once a saving throw fails", () => {
-		expect(
-			read(
-				"Once per battle, after a saving throw is failed for this unit, you can change the Damage characteristic of that attack to 0.",
-			),
-		).toEqual([
-			{ side: "defence", effects: [{ type: "zeroUnsavedDamage", value: 1 }] },
-		]);
+	test.each([
+		"Once per battle, after a saving throw is failed for this unit, you can change the Damage characteristic of that attack to 0.",
+		"The bearer has the Stealth ability. In addition, once per battle, after you make a saving throw for the bearer, you can change the Damage characteristic of that attack to 0.",
+	])("can need a saving throw that failed: %s", (description) => {
+		expect(read(description)).toContainEqual(
+			expect.objectContaining({
+				side: "defence",
+				effects: [{ type: "zeroUnsavedDamage", value: 1 }],
+			}),
+		);
 	});
 
 	test("can be for the first attack whose saving throw fails", () => {
@@ -801,19 +803,22 @@ describe("short wordings", () => {
 		]);
 	});
 
-	test("of the Stealth ability, which gives the benefit of cover against ranged attacks", () => {
+	test("of the Stealth ability, which is more than the benefit of cover", () => {
+		const stealth = { type: "stealth", when: { attack: "ranged" } };
+		const cover = { type: "cover", when: { attack: "ranged" } };
+
 		expect(read("The bearer has the Stealth ability.")).toEqual([
-			{
-				side: "defence",
-				effects: [{ type: "cover", when: { attack: "ranged" } }],
-				single: true,
-			},
+			{ side: "defence", effects: [stealth], single: true },
 		]);
 		expect(read("This unit has Stealth.")).toEqual([
-			{
-				side: "defence",
-				effects: [{ type: "cover", when: { attack: "ranged" } }],
-			},
+			{ side: "defence", effects: [stealth] },
+		]);
+		expect(
+			read(
+				"Models in this unit have the Benefit of Cover and the Stealth ability.",
+			),
+		).toEqual([
+			{ side: "defence", effects: expect.arrayContaining([stealth, cover]) },
 		]);
 		expect(
 			read("Select one Stealth, Ghostkeel or Commander Shadowsun unit."),
@@ -1158,23 +1163,15 @@ describe("modifiers that attacks can ignore", () => {
 });
 
 describe("targets without the benefit of cover", () => {
-	test("are what the unit's ranged attacks ignore", () => {
-		expect(
-			read(
-				'In your Shooting phase, you can select one visible enemy unit within 18" of this unit. That enemy unit cannot have the benefit of cover.',
-				OWN,
-			),
-		).toEqual([
-			{
+	test.each([
+		'In your Shooting phase, you can select one visible enemy unit within 18" of this unit. That enemy unit cannot have the benefit of cover.',
+		"Each time this model ends a Normal move, you can select one enemy unit it moved over during that move. Until the end of the turn, models in that unit cannot have the Benefit of Cover.",
+	])("are those of the unit's ranged attacks: %s", (description) => {
+		expect(read(description, OWN)).toEqual([
+			expect.objectContaining({
 				side: "attack",
-				effects: [
-					{
-						type: "keyword",
-						value: "IGNORES COVER",
-						when: { attack: "ranged" },
-					},
-				],
-			},
+				effects: [{ type: "noCover", when: { attack: "ranged" } }],
+			}),
 		]);
 	});
 

@@ -102,7 +102,7 @@ test("only detachments of the regular game are imported, with their rules and en
 						{
 							name: "Nether-realm Casket",
 							side: "defence",
-							effects: [{ type: "cover", when: { attack: "ranged" } }],
+							effects: [{ type: "stealth", when: { attack: "ranged" } }],
 							leading: true,
 						},
 					],

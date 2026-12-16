@@ -155,7 +155,7 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		// not "one stealth, ghostkeel or commander shadowsun unit"
 		pattern:
 			/(?<=(?:^|\b(?:has|have|gains?|and):? ))(?:the )?stealth(?: abilit(?:y|ies))?\b(?! drones?| battlesuits?| projectors?)/g,
-		read: () => [{ type: "cover", when: { attack: "ranged" } }],
+		read: () => [{ type: "stealth", when: { attack: "ranged" } }],
 	},
 	{
 		// "add 1 to the attacks characteristic of", "subtract 1 from the damage characteristic", or "add 3 to the
@@ -238,6 +238,13 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 		read: () => [{ type: "cover", when: { attack: "ranged" } }],
 	},
 	{
+		// What rewordForOwnUnit() makes of "that enemy unit cannot have the benefit of cover"
+		pattern:
+			/the targets of (this unit's ranged attacks) cannot have the benefit of cover/g,
+		read: () => [{ type: "noCover", when: { attack: "ranged" } }],
+		subject: 1,
+	},
+	{
 		// "melee weapons equipped by models in this unit have an Attacks characteristic of 3", but not "an attack with a
 		// Damage characteristic of 1"
 		pattern:
@@ -281,14 +288,17 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 	{
 		// "twice per battle, after an attack has been allocated to this model, you can change the damage
 		// characteristic of that attack to 0", or after a saving throw is failed, which can be the first one. Players
-		// choose such an attack once they've rolled its save.
+		// choose such an attack once they've rolled its save. Only Devastating Wounds have none, but like those of any
+		// attack that's allocated, their damage can be changed.
 		pattern:
 			/(?:\b(once|twice) per (?:battle|turn|phase), )?(?:((?:after|when|the first time)\b.*?),? )?(?:you (?:can )?)?change the damage characteristic(?: of that attack)? to 0/g,
 		read: ([, times, when = ""]) => [
 			{
 				type: /the first time/.test(when)
 					? "zeroFirstUnsavedDamage"
-					: "zeroUnsavedDamage",
+					: /\ballocated\b/.test(when)
+						? "zeroDamage"
+						: "zeroUnsavedDamage",
 				value: times === "twice" ? 2 : 1,
 			},
 		],

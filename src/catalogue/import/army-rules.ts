@@ -46,7 +46,7 @@ const SOMETIMES = /\b(?:if|while|when|each time|select|until)\b/i;
 /** "While an enemy unit is within Contagion Range …, it is Afflicted", so the rule is about what that does to it. */
 const STATE =
 	/\bwhile an enemy unit is within [^.]*?, it is (?<state>\p{Lu}\p{Ll}+)\b/u;
-/** What an enemy unit's own attacks suffer from cover is the same as if the units that they target had Stealth. */
+/** What an enemy unit's own attacks suffer is the same as if the units that they target were in cover. */
 const COVER_FROM_ENEMY =
 	/Each time a model in this unit makes a ranged attack, enemy units have the benefit of cover against that attack\. ?/;
 /** What changes the characteristics of an enemy model changes the attacks that target it. */
@@ -340,7 +340,7 @@ function readEnemySection(
 			.filter((ability) => ability.side === side)
 			.flatMap(({ effects }) => effects);
 
-	const stealth: Effect = { type: "cover", when: { attack: "ranged" } };
+	const cover: Effect = { type: "cover", when: { attack: "ranged" } };
 	const turned: Record<Ability["side"], Effect[]> = {
 		attack: getEffects("defence").flatMap((effect): Effect | [] => {
 			const type = OF_TARGET[effect.type];
@@ -349,7 +349,7 @@ function readEnemySection(
 				: [];
 		}),
 		defence: [
-			...(COVER_FROM_ENEMY.test(text) ? [stealth] : []),
+			...(COVER_FROM_ENEMY.test(text) ? [cover] : []),
 			...getEffects("attack"),
 		],
 	};

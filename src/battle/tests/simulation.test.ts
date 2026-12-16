@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import type { Ability, Weapon } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
+import type { Situation } from "@/simulation/types";
 import { NO_DETACHMENTS } from "../detachments";
 import {
 	getAttackingWeapons,
@@ -12,6 +13,7 @@ import {
 	NO_SITUATION,
 } from "../simulation";
 import { NO_STRATAGEMS } from "../stratagems";
+import type { BattleUnit } from "../types";
 import {
 	attachUnit,
 	createWeapon as createCustomWeapon,
@@ -168,12 +170,62 @@ describe("weapons with special rules", () => {
 	}
 
 	it("decide which facts about the fight matter", () => {
-		const { weapons } = getWeapons(["RAPID FIRE 1"]);
+		const getFacts = (keywords: string[], situation: Partial<Situation> = {}) =>
+			getRelevantSituation(
+				getWeapons(keywords).weapons,
+				{ ...NO_SITUATION, ...situation },
+				[],
+			).filter((fact) => ["halfRange", "steady", "stationary"].includes(fact));
 
-		expect(getRelevantSituation(weapons, NO_SITUATION)).toContain("halfRange");
-		expect(getRelevantSituation(weapons, NO_SITUATION)).not.toContain(
+		expect(getFacts(["RAPID FIRE 1"])).toEqual(["halfRange"]);
+		// Heavy weapons only need a unit that barely moved, and Indirect Fire one that didn't move at all.
+		expect(getFacts(["HEAVY"])).toEqual(["steady"]);
+		expect(getFacts(["HEAVY", "INDIRECT FIRE"])).toEqual(["steady"]);
+		expect(getFacts(["HEAVY", "INDIRECT FIRE"], { indirect: true })).toEqual([
+			"steady",
 			"stationary",
-		);
+		]);
+	});
+
+	it("can have rules for a unit that didn't move at all", () => {
+		const { weapons } = getWeapons([]);
+		const effect: Effect = {
+			type: "attacks",
+			value: 1,
+			when: { situation: "stationary" },
+		};
+
+		expect(
+			getRelevantSituation(
+				weapons.map((weapon) => ({ ...weapon, effects: [effect] })),
+				NO_SITUATION,
+				[],
+			),
+		).toContain("stationary");
+	});
+
+	it("get nothing from Plunging Fire in a fight with an Aircraft", () => {
+		const { unit: squad, weapons } = getWeapons([]);
+		const aircraft = createUnit(createSquad({ keywords: ["AIRCRAFT"] }));
+		const situation = { ...NO_SITUATION, plungingFire: true };
+		const isRelevant = (defender: BattleUnit) =>
+			getRelevantSituation(weapons, situation, [squad, defender]).includes(
+				"plungingFire",
+			);
+		const isUsed = (attacker: BattleUnit, defender: BattleUnit) =>
+			getFight({
+				attacker,
+				defender,
+				attackType: "ranged",
+				situation,
+				stratagems: NO_STRATAGEMS,
+				detachments: NO_DETACHMENTS,
+			})?.attack.situation.plungingFire;
+
+		expect([isRelevant(squad), isUsed(squad, squad)]).toEqual([true, true]);
+		expect(isRelevant(aircraft)).toBe(false);
+		expect(isUsed(squad, aircraft)).toBe(false);
+		expect(isUsed(aircraft, squad)).toBe(false);
 	});
 
 	it("can hurt their own unit", () => {

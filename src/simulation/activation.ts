@@ -22,6 +22,7 @@ const NOTHING: Record<Limited, number> = {
 	damage: 0,
 	save: 0,
 	rerollSave: 0,
+	zeroDamage: 0,
 	zeroUnsavedDamage: 0,
 	zeroFirstUnsavedDamage: 0,
 };
@@ -31,6 +32,15 @@ const TIE = 1e-9;
 
 /** The defender's re-rolls are only for saves. */
 const SAVE: LimitedRoll[] = ["save"];
+
+/**
+ * What the defender can change the Damage of an attack to 0 with. Once its save has failed, the rules that need that are
+ * used first, because the others can be kept for Devastating Wounds.
+ */
+const ZERO_DAMAGE = {
+	unsaved: ["zeroUnsavedDamage", "zeroDamage"],
+	mortal: ["zeroDamage"],
+} as const;
 
 /**
  * Keeps track of what each side can only use a few times in an activation, such as a Miracle dice, the Stealth
@@ -76,6 +86,7 @@ export class Activation {
 			}
 			for (const limited of [
 				"rerollSave",
+				"zeroDamage",
 				"zeroUnsavedDamage",
 				"zeroFirstUnsavedDamage",
 			] as const) {
@@ -244,48 +255,54 @@ export class Activation {
 	public mayChangeDamage(): boolean {
 		return (
 			this.left.damage > 0 ||
+			this.left.zeroDamage > 0 ||
 			this.left.zeroUnsavedDamage > 0 ||
 			this.left.zeroFirstUnsavedDamage > 0
 		);
 	}
 
 	/**
-	 * Whether the defender changes the Damage of an attack whose saving throw failed to 0. It decides before the
-	 * damage is rolled.
+	 * Whether the defender changes the Damage of an attack to 0. It decides before the damage is rolled.
 	 * @param group The group of the model that the attack is allocated to.
+	 * @param isMortal Whether it's a Devastating Wound, rather than an attack whose saving throw failed.
 	 */
-	public zeroUnsavedDamage(
+	public zeroDamage(
 		weapon: ResolvedWeapon,
 		group: number,
 		unit: DefendingUnit,
 		remaining: Remaining,
+		isMortal = false,
 	): boolean {
 		const defence = weapon.defences[group];
 		if (!defence) return false;
 
-		// Some rules always change the first ones.
+		// Some rules always change the first failed saves.
 		if (
+			!isMortal &&
 			this.left.zeroFirstUnsavedDamage > 0 &&
 			defence.zeroFirstUnsavedDamage > 0
 		) {
 			this.left.zeroFirstUnsavedDamage--;
 			return true;
 		}
-		if (
-			this.left.zeroUnsavedDamage === 0 ||
-			defence.zeroUnsavedDamage === 0 ||
-			!this.choose(weapon, "zeroUnsavedDamage", group, unit, remaining)
-		) {
-			return false;
+		for (const rule of ZERO_DAMAGE[isMortal ? "mortal" : "unsaved"]) {
+			if (
+				this.left[rule] > 0 &&
+				defence[rule] > 0 &&
+				this.choose(weapon, rule, group, unit, remaining, isMortal)
+			) {
+				this.left[rule]--;
+				return true;
+			}
 		}
-		this.left.zeroUnsavedDamage--;
-		return true;
+		return false;
 	}
 
 	/**
 	 * Whether the defender uses a rule now. For the last model that the rule protects, it does whenever that gives
 	 * the model a better chance to survive. Otherwise, or if that makes no difference, the rule is used on the weapon
 	 * that it's kept for.
+	 * @param isMortal Whether it's for a Devastating Wound.
 	 */
 	private choose(
 		weapon: ResolvedWeapon,
@@ -293,6 +310,7 @@ export class Activation {
 		group: number,
 		unit: DefendingUnit,
 		remaining: Remaining,
+		isMortal = false,
 	): boolean {
 		if (countProtected(weapon, choice, unit) === 1) {
 			const gain = this.getSurvival(group).getGain(
@@ -301,6 +319,7 @@ export class Activation {
 				unit.getWoundsLeft(group),
 				this.left,
 				remaining,
+				isMortal,
 			);
 			if (Math.abs(gain) > TIE) return gain > 0;
 		}
@@ -388,9 +407,9 @@ function getGains(defence: ResolvedDefence): [string, number][] {
 		...Object.entries(defence.substitutes).map(
 			([roll, { gain }]): [string, number] => [roll, gain],
 		),
-		[
-			"zeroUnsavedDamage",
-			defence.zeroUnsavedDamage > 0 ? defence.unsavedDamage : 0,
-		],
+		...ZERO_DAMAGE.unsaved.map((rule): [string, number] => [
+			rule,
+			defence[rule] > 0 ? defence.unsavedDamage : 0,
+		]),
 	];
 }

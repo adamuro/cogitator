@@ -24,6 +24,8 @@ import { Weapons } from "./weapons";
 
 interface AttackerProps {
 	unit: BattleUnit;
+	/** The unit that it attacks. */
+	target: BattleUnit;
 	attackType: AttackType;
 	situation: Situation;
 	/** The stratagem that the unit is targeted with. */
@@ -41,6 +43,7 @@ interface AttackerProps {
 /** What can be changed about the attacking unit, in sections. */
 export function Attacker({
 	unit,
+	target,
 	attackType,
 	situation,
 	stratagem,
@@ -105,7 +108,7 @@ export function Attacker({
 				onChange={onChange}
 			/>
 			<SituationToggles
-				options={getRelevantSituation(weapons, situation)}
+				options={getRelevantSituation(weapons, situation, [unit, target])}
 				situation={situation}
 				implied={getImplied(stratagem, attackType)}
 				onChange={onChangeSituation}

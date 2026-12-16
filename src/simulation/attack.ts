@@ -427,7 +427,7 @@ function saveInTurn(
 }
 
 /**
- * Inflicts the damage of an attack whose save failed, unless the defender changes it to 0.
+ * Inflicts the damage of an attack whose save failed, unless a rule of the defender changes it to 0.
  * @param remaining What is still to come of the weapon's attacks.
  */
 function sufferAttack(
@@ -446,7 +446,7 @@ function sufferAttack(
 	const mayChangeDamage = activation.mayChangeDamage();
 	if (
 		mayChangeDamage &&
-		activation.zeroUnsavedDamage(weapon, group, unit, remaining)
+		activation.zeroDamage(weapon, group, unit, remaining)
 	) {
 		return;
 	}
@@ -476,7 +476,10 @@ function sufferAttack(
 	result.wasted += inflicted - lost;
 }
 
-/** Each critical wound damages one model at most, and can't be saved or reduced. */
+/**
+ * Each critical wound damages one model at most. Nothing saves it, but what changes the damage of an attack changes it
+ * too.
+ */
 function inflictMortalWounds(
 	weapon: ResolvedWeapon,
 	criticalWounds: number,
@@ -489,8 +492,25 @@ function inflictMortalWounds(
 		const defence = weapon.defences[group];
 		if (!defence) return result;
 
-		const die = activation.substitute(weapon, "damage", group);
-		const upcoming = { unsaved: criticalWounds - i - 1 };
+		result.unsaved++;
+		const mortals = criticalWounds - i - 1;
+		const mayChangeDamage = activation.mayChangeDamage();
+		if (
+			mayChangeDamage &&
+			activation.zeroDamage(
+				weapon,
+				group,
+				unit,
+				{ saves: 0, failed: 0, mortals },
+				true,
+			)
+		) {
+			continue;
+		}
+
+		const die = mayChangeDamage
+			? activation.substitute(weapon, "damage", group)
+			: 0;
 		const reroll = activation.hasRerolls
 			? (rolled: number, again: Dice) =>
 					rerollDamage(
@@ -499,14 +519,16 @@ function inflictMortalWounds(
 						rolled,
 						again,
 						{ unit, activation },
-						upcoming,
+						{ unsaved: mortals },
 						true,
 					)
 			: undefined;
-		const damage = rollDamage(weapon, die, random, reroll);
+		const damage = reduceDamage(
+			rollDamage(weapon, die, random, reroll),
+			defence,
+		);
 		const inflicted = rollFeelNoPain(damage, defence.mortalFeelNoPain, random);
 		const lost = unit.damage(group, inflicted);
-		result.unsaved++;
 		result.damage += lost;
 		result.wasted += inflicted - lost;
 	}

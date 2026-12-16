@@ -482,6 +482,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 										/>
 										<Attacker
 											unit={attacker}
+											target={defender}
 											attackType={attackType}
 											situation={situation}
 											stratagem={battle.stratagems.attacker}

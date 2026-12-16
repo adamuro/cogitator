@@ -11,7 +11,7 @@ npm run update-units
 npm run dev
 ```
 
-Then open http://localhost:3000. The database in `.env` doesn't have to exist, because nothing uses it yet.
+Then open http://localhost:3000. The app works without the database in `.env`, which is only for accounts and the fights that signed-in players save.
 
 Before you push, run `npm test`, `npm run typecheck` and `npm run check`.
 
@@ -28,6 +28,12 @@ npm run update-units && npm run build
 On Vercel, `vercel.json` does this. The "Update units" workflow redeploys every Monday, so that new rules arrive without a code change. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
 
 Without the files, players can still create custom units.
+
+## Core rules
+
+The core rules, such as the attack sequence, cover and the weapon abilities, are written into `src/simulation`, so updating the unit data doesn't bring new ones. `npm run check-rules` compares the [core rules](https://wahapedia.ru/wh40k11ed/the-rules/core-rules/) and their [appendix](https://wahapedia.ru/wh40k11ed/the-rules/rules-appendix/) with the version that the simulation was last checked against, errata and FAQs included, and lists what's different. Once the simulation follows the new rules, `npm run check-rules -- --update` saves that version in `scripts/core-rules.json`. The file only has hashes, because the text belongs to Games Workshop.
+
+The "Check core rules" workflow does the same every Monday and fails if anything is different, so that GitHub sends an email. The page of the run shows what has changed.
 
 ## Where things are
 
@@ -46,10 +52,12 @@ Without the files, players can still create custom units.
 - **Stratagems of earlier phases** count if they last until the attacks, such as those of the Command phase. A unit is offered the version for its keywords, and a stratagem that helps another unit than its target is offered to the unit that it helps.
 - **Rules for a part of a unit** only change that part, such as the weapons that they name, the models with a keyword, or the characters whom Tyrant Guard protect. Rules for critical wounds only change the attacks that cause them.
 - **Wargear options** are read from their text too. A model that takes a weapon or a piece of wargear gives up what its option replaces, and what one choice gives together, such as an assault cannon and a power fist, comes and goes together. Options for units of some sizes, such as the special weapons of ten Vespid Stingwings, are only offered at those sizes, and a unit that becomes too small gets back what they replaced. Warhammer Legends datasheets aren't included.
-- **Devastating Wounds** cause as many mortal wounds as the weapon's Damage characteristic, so abilities that reduce the damage of an attack, or change it to 0, don't affect them.
-- **Damage 0**, like the Stealth Drones of a Ghostkeel, is chosen once the saves are rolled, for one of the failed ones, before its damage is rolled. It's kept for the weapon whose attacks do the most damage, even when that weapon attacks last. Rules for the first failed save, like Channeller Stones, use it on the first one.
+- **Cover** makes ranged attacks hit on a result that's 1 worse. Stealth gives cover to a unit whose models all have it, and Ignores Cover can't take that away, only cover from anything else.
+- **Heavy** weapons get +1 to hit if no model of the unit moved more than 3". Rules for units that are stationary need one that didn't move at all.
+- **Devastating Wounds** can't be saved, but abilities that reduce the damage of an attack reduce theirs too.
+- **Damage 0**, like the Stealth Drones of a Ghostkeel, is chosen once the saves are rolled, for one of the failed ones or for a Devastating Wound, before its damage is rolled. It's kept for the weapon whose attacks do the most damage, even when that weapon attacks last. Rules that need a failed save don't work against Devastating Wounds, so they're used first, and those for the first failed save, like Channeller Stones, are used on the first one.
 - **Miracle and Fate dice** replace one roll of the activation with an unmodified roll of their value. The attacker uses one on the weapon that gains most from it, and the defender on the most dangerous attack whose save it passes, even when its weapon attacks last. The defender decides before rolling the save, and such a roll isn't re-rolled.
-- **Limited re-rolls**, like a Command Re-roll, are used once that gains at least as much on average as keeping them for the rolls still to come. Of several dice rolled together, one is re-rolled.
+- **Limited re-rolls**, like a Command Re-roll, are used once that gains at least as much on average as keeping them for the rolls still to come. Of several dice rolled together, one is re-rolled. Nothing re-rolls the hit rolls of indirect fire and Fire Overwatch.
 - **The last model** that Damage 0, or a die or re-roll for its saves, can protect gets whichever choice gives it the best chance to survive the activation, worked out from everything that the remaining attacks can do. So it doesn't die holding them back for a later weapon, and it keeps a die when the save would likely succeed anyway.
 - **Mortal wounds** of rules like Explosives come before the attacks, or after them if the rule says so. Those of a phase go with its attacks, those of a charge need the unit to have charged, and the others can go with any attack. In the charts, the dice are attacks, and each mortal wound is a hit, a wound and unsaved. Rules that need the target to fail a test, to move or to be destroyed aren't included.
 - **Lethal Hits** are used unless the attack is better off with a chance of a critical wound.

@@ -2,6 +2,7 @@ import { averageDice, getTotals } from "./dice";
 import type { LimitedRoll } from "./effects";
 import {
 	averageLoss,
+	getAverageHits,
 	getChances,
 	getOpenFailures,
 	getSaveChance,
@@ -237,16 +238,12 @@ function getPassing(
 	defence: ResolvedDefence,
 	group: number,
 ): Passing {
-	const { hit, sustainedHits, lethalHits, devastatingWounds } = weapon;
-	const hitChances = hit ? getChances(hit) : { success: 1, critical: 0 };
+	const { hit, devastatingWounds } = weapon;
+	const { rolling, lethal } = getAverageHits(weapon);
 	const woundChances = getChances(defence.wound);
 	const devastating = devastatingWounds ? woundChances.critical : 0;
-	const lethal = lethalHits ? hitChances.critical : 0;
 	return {
-		hits:
-			hitChances.success -
-			lethal +
-			(sustainedHits ? averageDice(sustainedHits) * hitChances.critical : 0),
+		hits: rolling,
 		lethalHits: lethal,
 		missed: hit ? getOpenFailures(hit) : 0,
 		wounds: woundChances.success - devastating,

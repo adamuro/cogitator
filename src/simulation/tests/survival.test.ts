@@ -18,6 +18,7 @@ const lascannon = { ...sure, id: "lascannon", damage: "D6+1" };
 const NONE: Resources = {
 	save: 0,
 	rerollSave: 0,
+	zeroDamage: 0,
 	zeroUnsavedDamage: 0,
 	zeroFirstUnsavedDamage: 0,
 };
@@ -112,6 +113,67 @@ describe("Damage 0 for a failed save", () => {
 	});
 });
 
+describe("Damage 0 for a Devastating Wound", () => {
+	const ANY: Resources = { ...NONE, zeroDamage: 1 };
+	const keywords = ["TORRENT", "DEVASTATING WOUNDS"];
+	const none = { saves: 0, failed: 0, mortals: 0 };
+
+	it("is used or kept like for a failed save", () => {
+		const target = createModel(3, 4, [{ type: "zeroDamage", value: 1 }]);
+		const survival = createSurvival(
+			[{ ...bolter, keywords }, lascannon],
+			target,
+			ANY,
+		);
+		const getGain = (wounds: number, mortals = 0) =>
+			survival.getGain(
+				0,
+				"zeroDamage",
+				wounds,
+				ANY,
+				{ ...none, mortals },
+				true,
+			);
+
+		expect(getGain(1)).toBeCloseTo(1 - (5 / 6) * (1 / 2));
+		expect(getGain(3)).toBeCloseTo(-(5 / 12) * (5 / 6));
+		// With one more to come, the model is left with 1 wound either way.
+		expect(getGain(2, 1)).toBeCloseTo(0);
+	});
+
+	it.each([
+		// Kept, it always saves the model from the lascannon, or only if that isn't a critical wound.
+		["zeroDamage", 1],
+		["zeroUnsavedDamage", 5 / 6],
+	] as const)("is only possible with some rules (%s)", (type, kept) => {
+		const target = createModel(3, 4, [{ type, value: 1 }]);
+		const limits: Resources = { ...NONE, [type]: 1 };
+		const survival = createSurvival(
+			[bolter, { ...lascannon, keywords }],
+			target,
+			limits,
+		);
+
+		// Used on the bolter, the model loses 3 wounds to the lascannon if it rolls at least a 2 for the damage.
+		const used = 1 - (1 / 6 + (4 / 6) * (1 / 2)) * (5 / 6);
+		expect(survival.getGain(0, type, 3, limits, none)).toBeCloseTo(used - kept);
+	});
+
+	it("allows for rules that reduce the damage", () => {
+		const getChance = (effects: Effect[]) =>
+			createSurvival(
+				[{ ...sure, strength: 1, damage: "3", keywords }],
+				createModel(3, 2, effects),
+				NONE,
+			).getChance(3, NONE);
+
+		// The weapon only wounds on a 6.
+		expect(getChance([])).toBeCloseTo(5 / 6);
+		expect(getChance([{ type: "damage", value: -1 }])).toBeCloseTo(1);
+		expect(getChance([{ type: "halfDamage" }])).toBeCloseTo(1);
+	});
+});
+
 describe("a die for a save", () => {
 	it("is better kept when the save will likely succeed and the lascannon is next", () => {
 		const target = createModel(1, 2, [{ type: "substituteSave", value: 6 }]);
@@ -186,15 +248,21 @@ describe("a re-roll of one save", () => {
 });
 
 describe("the chance to survive", () => {
-	it("is the one that playing out the fight gives", () => {
+	it.each<[Effect[], Resources]>([
+		[[{ type: "zeroUnsavedDamage", value: 1 }], ONCE],
+		[[{ type: "zeroDamage", value: 1 }], { ...NONE, zeroDamage: 1 }],
+		[
+			[
+				{ type: "damage", value: -1 },
+				{ type: "zeroDamage", value: 2 },
+				{ type: "zeroUnsavedDamage", value: 1 },
+			],
+			{ ...ONCE, zeroDamage: 2 },
+		],
+	])("is the one that playing out the fight gives (%j)", (effects, limits) => {
 		const target = createTarget(
 			[{ models: 1, toughness: 6, wounds: 8, save: 3 }],
-			{
-				effects: [
-					{ type: "feelNoPain", value: 6 },
-					{ type: "zeroUnsavedDamage", value: 1 },
-				],
-			},
+			{ effects: [{ type: "feelNoPain", value: 6 }, ...effects] },
 		);
 		const weapons: WeaponOptions[] = [
 			{
@@ -223,14 +291,14 @@ describe("the chance to survive", () => {
 			},
 			{ ...lascannon, keywords: [], skill: 3, strength: 12, ap: 3 },
 		];
-		const survival = createSurvival(weapons, target, ONCE);
+		const survival = createSurvival(weapons, target, limits);
 		const { destroyed } = simulate({
 			attack: { weapons: weapons.map(createWeapon), situation: SITUATION },
 			target,
 		});
 
 		expect(
-			Math.abs(survival.getChance(8, ONCE) - (1 - destroyed)),
+			Math.abs(survival.getChance(8, limits) - (1 - destroyed)),
 		).toBeLessThan(0.015);
 	});
 
