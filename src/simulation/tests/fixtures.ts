@@ -75,18 +75,23 @@ export function createTarget(
 	};
 }
 
+/** @param runs How often it's played out, if chances have to be more exact than usual. */
 export function fight(
 	weapons: WeaponOptions | WeaponOptions[],
 	target: Target = createTarget(),
 	situation: Partial<Situation> = {},
+	runs?: number,
 ) {
-	const result = simulate({
-		attack: {
-			weapons: [weapons].flat().map(createWeapon),
-			situation: { ...SITUATION, ...situation },
+	const result = simulate(
+		{
+			attack: {
+				weapons: [weapons].flat().map(createWeapon),
+				situation: { ...SITUATION, ...situation },
+			},
+			target,
 		},
-		target,
-	});
+		runs,
+	);
 	const weapon = result.weapons[0];
 	if (!weapon) throw new Error("The fight needs a weapon.");
 

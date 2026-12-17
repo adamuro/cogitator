@@ -3,6 +3,7 @@
 import { ArrowLeft, ArrowLeftRight, Undo2, X } from "lucide-react";
 import {
 	type CSSProperties,
+	type ReactNode,
 	useEffect,
 	useMemo,
 	useRef,
@@ -15,7 +16,23 @@ import {
 	openLink,
 	openSaved,
 } from "@/battle/aside";
-import { assignColors, type ColorSlots } from "@/battle/colors";
+import {
+	addAttack,
+	type ChangedAttacks,
+	changeAttack,
+	getAttackerKeys,
+	getAttackersPoints,
+	getAttacks,
+	getSharedType,
+	getTakenStratagems,
+	getTargetSituation,
+	nameAttackers,
+	organiseAttackers,
+	setAttacks,
+} from "@/battle/attackers";
+import { listAttacking } from "@/battle/colors";
+import type { Outcome } from "@/battle/outcome";
+import { getPoints } from "@/battle/points";
 import { fitBattle } from "@/battle/refresh";
 import {
 	getFightName,
@@ -25,40 +42,40 @@ import {
 } from "@/battle/saved";
 import { FIRST_SECTIONS, type Sections } from "@/battle/sections";
 import { describeFight, openFight, rebuildFight } from "@/battle/share";
-import { EMPTY_BATTLE, getSide, replaceSide } from "@/battle/sides";
 import {
-	addRules,
-	getAttackingWeapons,
+	EMPTY_BATTLE,
+	getSide,
+	isNewUnit,
+	organise,
+	replaceSide,
+	setUnit,
+} from "@/battle/sides";
+import {
 	getAttackType,
+	getFight,
 	getFightFacts,
 	NO_SITUATION,
 } from "@/battle/simulation";
-import {
-	addStratagem,
-	getImplied,
-	isCore,
-	NO_STRATAGEMS,
-} from "@/battle/stratagems";
-import type {
-	Battle,
-	BattleDetachment,
-	BattleStratagem,
-	BattleUnit,
-	Side,
-} from "@/battle/types";
+import { getImplied, NO_STRATAGEMS } from "@/battle/stratagems";
+import type { Battle, BattleUnit, Side } from "@/battle/types";
+import { getUnitName } from "@/battle/unit";
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { AccountMenu } from "@/components/account-menu";
 import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
 import { Results } from "@/components/results";
+import { getAttackerParts } from "@/components/results/attackers";
+import { PartChoice } from "@/components/results/part-choice";
+import { SequenceResults } from "@/components/results/sequence-results";
 import { Button } from "@/components/ui/button";
-import { useAnalysis } from "@/hooks/analysis";
+import { pickAttack, useAnalysis, useSequence } from "@/hooks/analysis";
 import {
 	useCatalogue,
 	useDatasheets,
 	useDetachmentsById,
 	useStratagems,
 } from "@/hooks/catalogue";
+import { useColors, useResultColors } from "@/hooks/colors";
 import { useHideOnScrollDown } from "@/hooks/hide-on-scroll";
 import {
 	SavedFightsProvider,
@@ -70,17 +87,17 @@ import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
 import { BATTLE_KEY, OLD_ASIDE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import type { AttackingWeapon, Situation } from "@/simulation/types";
+import { AddAttacker } from "./add-attacker";
 import { Attacker } from "./attacker";
+import { AttackerList } from "./attacker-list";
 import { Defender } from "./defender";
-import { Fold } from "./fold";
-import { FoldedPanel } from "./folded-panel";
 import { MobileMenu } from "./mobile-menu";
+import { Panel } from "./panel";
 import { PanelSections } from "./panel-section";
 import { SavedFightsMenu } from "./saved-fights";
 import { ShareButton } from "./share-button";
 import { UnitBrowser } from "./unit-browser";
-import { UnitHeader, UnitSetup } from "./unit-header";
+import { UnitSetup } from "./unit-header";
 
 const FOLDED_KEY = `${STORAGE_PREFIX}folded`;
 const SECTIONS_KEY = `${STORAGE_PREFIX}sections`;
@@ -103,11 +120,15 @@ const PANEL_WIDTH = "clamp(18rem,22vw,28rem)";
 const SIDEBAR_WIDTH = "clamp(20rem,22vw,28rem)";
 const FOLDED_WIDTH = "3.5rem";
 
-const COLUMN = "wide:sticky wide:top-14 wide:h-[calc(100dvh-3.5rem)]";
-/** Keeps room for the scrollbar, so that nothing moves sideways when a section opens. */
-const PANEL = `${COLUMN} p-5 wide:overflow-y-auto wide:[scrollbar-gutter:stable]`;
-/** Smaller screens keep the line at the top of a folded panel, in the same place. */
-const FOLDED_PANEL = `${COLUMN} max-lg:p-5`;
+/** Which of several attackers is on show. */
+interface Shown {
+	/** Its place in their order. Its settings are in the panel. */
+	index: number;
+	/** Whether the results are its own, rather than those of all attackers together. */
+	isAlone: boolean;
+}
+
+const FIRST_SHOWN: Shown = { index: 0, isAlone: false };
 
 /** Takes the page back to the top, with the columns of the units, which scroll on their own on wide screens. */
 function scrollToTop() {
@@ -152,10 +173,16 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			fitBattle(stored ?? EMPTY_BATTLE, datasheets, stratagems, detachments),
 		[stored, datasheets, stratagems, detachments],
 	);
-	const { attacker, defender, attackType, situation } = battle;
-	const facts = getFightFacts(battle);
-	const implied = getImplied(battle.stratagems.attacker, attackType);
+	const attacks = useMemo(() => getAttacks(battle), [battle]);
+	const isSeveral = attacks.length > 1;
+	const [shown, setShown] = useState(FIRST_SHOWN);
+	const index = Math.min(shown.index, attacks.length - 1);
+	const isAlone = !isSeveral || shown.isAlone;
+	/** The fight of the attacker whose settings are in the panel. It's the whole fight if there are no others. */
+	const attack = attacks[index] ?? battle;
+	const { attacker, defender } = attack;
 	const isComplete = Boolean(attacker && defender);
+	const facts = getFightFacts(attack);
 	// The fight and each side of it, described the way that they're saved, which needs the catalogue.
 	const described = useMemo(() => {
 		if (!isComplete || datasheets.size === 0) return null;
@@ -163,10 +190,10 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			describeFight(part, datasheets, stratagems, detachments);
 		return {
 			fight: describe(battle),
-			attacker: describe(getSide(battle, "attacker")),
+			attacker: describe(getSide(attack, "attacker")),
 			defender: describe(getSide(battle, "defender")),
 		};
-	}, [isComplete, battle, datasheets, stratagems, detachments]);
+	}, [isComplete, battle, attack, datasheets, stratagems, detachments]);
 	const [shownFight, forgetFight] = useShownFight(
 		"fight",
 		described?.fight ?? null,
@@ -190,6 +217,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const showFight = (opened: Battle) => {
 		setBattle(opened);
 		setSections(FIRST_SECTIONS);
+		setShown(FIRST_SHOWN);
 	};
 	// Once the fight that the player left the app with has been read, so that it doesn't replace the shared one.
 	const [sharing, setSharing] = useSharedFight(
@@ -224,13 +252,32 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		showFight(opened);
 		return true;
 	};
-	/** Puts a saved unit on its side, with everything that was chosen for it. The other side stays as it is. */
+	/** Changes the attackers, of which the one at the index is in the panel from now on. */
+	const changeAttacks = (changed: ChangedAttacks) => {
+		setBattle(setAttacks(battle, changed.attacks));
+		setShown({ ...shown, index: changed.index });
+	};
+	const change = (side: Side, changed: Battle) => {
+		if (side === "attacker") {
+			changeAttacks(changeAttack(attacks, index, changed));
+		} else {
+			setBattle(replaceSide(battle, changed, "defender"));
+		}
+	};
+	/** Puts a saved unit in the place of the one in the panel, with everything that was chosen for it. */
 	const openSavedUnit = (side: Side, saved: SavedFight) => {
 		const opened = stored && rebuildSaved(saved);
 		if (!opened) return false;
-		setBattle(replaceSide(battle, opened, side));
+		change(side, replaceSide(attack, opened, side));
 		changeSections(side, {});
 		return true;
+	};
+	/** Adds an attacker, whose settings are then in the panel, next to what all of them do. */
+	const addAttacker = (added: Battle) => {
+		const changed = addAttack(attacks, added);
+		setBattle(setAttacks(battle, changed.attacks));
+		setShown({ index: changed.index, isAlone: false });
+		changeSections("attacker", {});
 	};
 	const goBackToAside = () => {
 		const swapped = stored && goBack(stored, aside);
@@ -239,8 +286,21 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		setAside(swapped[1]);
 	};
 	const isOpening = sharing === "opening";
-	const { analysis, isFailed } = useAnalysis(battle);
-	const colors = useColors(battle, facts);
+	const { analysis: latest, isFailed } = useAnalysis(attack);
+	const sequence = useSequence(isSeveral ? attacks : null);
+	// What an attacker does on its own is known once all of them are, so that choosing another one shows it at once.
+	const known =
+		latest?.battle !== attack && sequence.analysis?.attacks === attacks
+			? pickAttack(sequence.analysis, index)
+			: null;
+	const analysis = known ? { ...known, repeats: latest?.repeats } : latest;
+	const colors = useColors(listAttacking(attack));
+	const resultColors = useResultColors(colors, analysis?.battle);
+	const keys = getAttackerKeys(attacks);
+	const attackerColors = useColors(keys);
+	const sequenceColors = useResultColors(attackerColors, sequence.analysis);
+	const [noun, setNoun] = useState<Outcome["noun"] | null>(null);
+	const measure = { noun, onChooseNoun: setNoun };
 	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, getFirstFolded);
 	const folded = storedFolded ?? NOT_FOLDED;
 	const isAllFolded = folded.attacker && folded.defender;
@@ -251,55 +311,19 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		setFolded({ ...folded, [side]: isFolded });
 	};
 
-	const change = (changes: Partial<Battle>) =>
-		setBattle({ ...battle, ...changes });
-	/**
-	 * A new unit starts without a stratagem, and with the same sections open as every unit, but one that a character
-	 * joins is still the same unit.
-	 */
-	const changeUnit = (
-		side: Side,
-		unit: BattleUnit,
-		changes: Partial<Battle> = {},
-	) => {
-		const main = battle[side]?.parts[0]?.id;
-		const isNew = !unit.parts.some(({ id }) => id === main);
-		change({
-			[side]: unit,
-			...(isNew && { stratagems: { ...battle.stratagems, [side]: null } }),
-			...changes,
-		});
-		if (isNew) changeSections(side, {});
-	};
-	const changeAttacker = (unit: BattleUnit) => {
-		const isSameUnit = unit.parts[0]?.id === attacker?.parts[0]?.id;
-		changeUnit("attacker", unit, {
-			attackType: isSameUnit ? attackType : getAttackType(unit),
-		});
-	};
-	const changeDefender = (unit: BattleUnit) => changeUnit("defender", unit);
-	const changeStratagem = (side: Side, used: BattleStratagem | null) =>
-		change({ stratagems: { ...battle.stratagems, [side]: used } });
-	/** The army can then only use core stratagems and those of its detachments. */
-	const changeDetachments = (side: Side, chosen: BattleDetachment[]) => {
-		const used = battle.stratagems[side];
-		const isUsable =
-			!used ||
-			isCore(used) ||
-			chosen.length === 0 ||
-			chosen.some(({ id }) => id === used.detachment);
-		change({
-			detachments: { ...battle.detachments, [side]: chosen },
-			...(!isUsable && { stratagems: { ...battle.stratagems, [side]: null } }),
-		});
+	/** A new unit starts with the same sections open as every unit. */
+	const changeUnit = (side: Side, unit: BattleUnit) => {
+		change(side, setUnit(attack, side, unit));
+		if (isNewUnit(unit, attack[side])) changeSections(side, {});
 	};
 	/** The armies go with their units, but the stratagems are for the other side of the fight. */
 	const swapSides = () => {
 		if (!attacker || !defender) return;
-		change({
+		setBattle({
+			...battle,
 			attacker: defender,
 			defender: attacker,
-			attackType: getAttackType(defender, attackType),
+			attackType: getAttackType(defender, battle.attackType),
 			situation: NO_SITUATION,
 			stratagems: NO_STRATAGEMS,
 			detachments: {
@@ -308,6 +332,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			},
 		});
 	};
+	// There can be several attackers, but just one defender.
+	const onSwap = isComplete && !isSeveral ? swapSides : null;
 
 	const backLabel = aside.isShared
 		? "Back to shared fight"
@@ -328,11 +354,48 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		...shownFight,
 		onOpen: openSavedFight,
 	};
-	const getSavedUnitsProps = (side: Side, shown: ShownFight) => ({
-		...getSavedProps(side, getSide(battle, side)),
-		...shown,
+	const getSavedUnitsProps = (side: Side, shownUnit: ShownFight) => ({
+		...getSavedProps(side, getSide(attack, side)),
+		...shownUnit,
 		onOpen: (saved: SavedFight) => openSavedUnit(side, saved),
 	});
+
+	/** What both panels need for their column. */
+	const getPanelProps = (side: Side) => ({
+		side,
+		isFolded: folded[side],
+		isNarrow: isAllFolded,
+		isAnimated: isFoldAnimated,
+		onFold: (isFolded: boolean) => fold(side, isFolded),
+	});
+	/** What both panels need for the settings of their unit. */
+	const getSideProps = (side: Side) => ({
+		situation: attack.situation,
+		stratagem: attack.stratagems[side],
+		detachments: attack.detachments[side],
+		onChange: (unit: BattleUnit) => changeUnit(side, unit),
+		onChangeSituation: (situation: Battle["situation"]) =>
+			change(side, { ...attack, situation }),
+		onChangeStratagem: (used: Battle["stratagems"][Side]) =>
+			change(side, {
+				...attack,
+				stratagems: { ...attack.stratagems, [side]: used },
+			}),
+	});
+	/** It's on a line of its own, below the units that are there. */
+	const addButton = (
+		<div className="pl-1.5">
+			<AddAttacker
+				attacks={attacks}
+				beside={attack}
+				onAdd={addAttacker}
+				onOpenSaved={(saved) => {
+					const opened = rebuildSaved(saved);
+					if (opened) addAttacker(opened);
+				}}
+			/>
+		</div>
+	);
 
 	/** The side that the player chooses a unit for, until both have one. */
 	const choosing = attacker ? "defender" : "attacker";
@@ -368,7 +431,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 										onBack: goBackToAside,
 									}
 								}
-								onSwap={isComplete ? swapSides : null}
+								onSwap={onSwap}
 								share={isComplete ? shareProps : null}
 								savedFights={savedFightsProps}
 							/>
@@ -403,10 +466,12 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 				<div className="col-start-3 row-start-1 flex justify-self-end">
 					{!isOpening && isComplete && (
 						<div className="hidden md:flex">
-							<Button variant="ghost" size="sm" onClick={swapSides}>
-								<ArrowLeftRight />
-								Swap sides
-							</Button>
+							{onSwap && (
+								<Button variant="ghost" size="sm" onClick={onSwap}>
+									<ArrowLeftRight />
+									Swap sides
+								</Button>
+							)}
 							<ShareButton {...shareProps} />
 						</div>
 					)}
@@ -448,155 +513,135 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						data-scrolls
 						className="lg:sticky lg:top-14 lg:flex lg:h-[calc(100dvh-3.5rem)] lg:flex-col lg:overflow-y-auto lg:border-r wide:contents"
 					>
-						<section
-							data-scrolls
-							className={cn(
-								folded.attacker ? FOLDED_PANEL : PANEL,
-								isAllFolded && "lg:flex-1",
-								"wide:border-r",
-							)}
+						<Panel
+							{...getPanelProps("attacker")}
+							title={isSeveral ? "Attackers" : "Attacker"}
+							name={nameAttackers(attacks)}
+							points={getAttackersPoints(attacks)}
+							className="wide:border-r"
 						>
-							{folded.attacker && (
-								<FoldedPanel
+							<PanelSections
+								unit={attacker}
+								sections={sections.attacker}
+								onChange={(changed) => changeSections("attacker", changed)}
+							>
+								{isSeveral && (
+									<AttackerList
+										attacks={attacks}
+										colors={attackerColors}
+										chosen={index}
+										onChoose={(place) => setShown({ ...shown, index: place })}
+										onChange={changeAttacks}
+									>
+										{addButton}
+									</AttackerList>
+								)}
+								<UnitSetup
 									side="attacker"
 									unit={attacker}
-									isNarrow={isAllFolded}
-									onUnfold={() => fold("attacker", false)}
-								/>
-							)}
-							<div className={cn(folded.attacker && "lg:hidden")}>
-								<UnitHeader
-									side="attacker"
+									saved={getSavedUnitsProps("attacker", shownAttacker)}
+									onChange={(unit) => changeUnit("attacker", unit)}
+								>
+									{!isSeveral && addButton}
+								</UnitSetup>
+								<Attacker
+									{...getSideProps("attacker")}
 									unit={attacker}
-									isFolded={folded.attacker}
-									details="attacker-details"
-									onFold={(isFolded) => fold("attacker", isFolded)}
+									target={defender}
+									attackType={attack.attackType}
+									facts={facts}
+									implied={getImplied(
+										attack.stratagems.attacker,
+										attack.attackType,
+									)}
+									taken={getTakenStratagems(attacks, index)}
+									colors={isAlone ? colors : undefined}
+									onChangeType={(attackType) =>
+										change("attacker", { ...attack, attackType })
+									}
+									onChangeDetachments={(chosen) =>
+										changeAttacks({
+											attacks: organiseAttackers(attacks, index, chosen),
+											index,
+										})
+									}
 								/>
-								<Fold
-									id="attacker-details"
-									isFolded={folded.attacker}
-									isAnimated={isFoldAnimated}
-								>
-									<PanelSections
-										unit={attacker}
-										sections={sections.attacker}
-										onChange={(changed) => changeSections("attacker", changed)}
-									>
-										<UnitSetup
-											side="attacker"
-											unit={attacker}
-											saved={getSavedUnitsProps("attacker", shownAttacker)}
-											onChange={changeAttacker}
-										/>
-										<Attacker
-											unit={attacker}
-											target={defender}
-											attackType={attackType}
-											situation={situation}
-											facts={facts}
-											implied={implied}
-											stratagem={battle.stratagems.attacker}
-											detachments={battle.detachments.attacker}
-											colors={colors}
-											onChange={changeAttacker}
-											onChangeType={(type) => change({ attackType: type })}
-											onChangeSituation={(changed) =>
-												change({ situation: changed })
-											}
-											onChangeStratagem={(used) =>
-												changeStratagem("attacker", used)
-											}
-											onChangeDetachments={(chosen) =>
-												changeDetachments("attacker", chosen)
-											}
-										/>
-									</PanelSections>
-								</Fold>
-							</div>
-						</section>
-						<section
-							data-scrolls
-							className={cn(
-								folded.defender ? FOLDED_PANEL : PANEL,
-								isAllFolded && "lg:flex-1",
-								"border-t wide:order-last wide:border-t-0 wide:border-l",
-							)}
+							</PanelSections>
+						</Panel>
+						<Panel
+							{...getPanelProps("defender")}
+							title="Defender"
+							name={getUnitName(defender)}
+							points={getPoints(defender)}
+							className="border-t wide:order-last wide:border-t-0 wide:border-l"
 						>
-							{folded.defender && (
-								<FoldedPanel
+							<PanelSections
+								unit={defender}
+								sections={sections.defender}
+								onChange={(changed) => changeSections("defender", changed)}
+							>
+								<UnitSetup
 									side="defender"
 									unit={defender}
-									isNarrow={isAllFolded}
-									onUnfold={() => fold("defender", false)}
+									saved={getSavedUnitsProps("defender", shownDefender)}
+									onChange={(unit) => changeUnit("defender", unit)}
 								/>
-							)}
-							<div className={cn(folded.defender && "lg:hidden")}>
-								<UnitHeader
-									side="defender"
+								<Defender
+									{...getSideProps("defender")}
 									unit={defender}
-									isFolded={folded.defender}
-									details="defender-details"
-									onFold={(isFolded) => fold("defender", isFolded)}
+									attackType={getSharedType(attacks)}
+									target={getTargetSituation(attacks)}
+									onChangeDetachments={(chosen) =>
+										change("defender", organise(attack, "defender", chosen))
+									}
 								/>
-								<Fold
-									id="defender-details"
-									isFolded={folded.defender}
-									isAnimated={isFoldAnimated}
-								>
-									<PanelSections
-										unit={defender}
-										sections={sections.defender}
-										onChange={(changed) => changeSections("defender", changed)}
-									>
-										<UnitSetup
-											side="defender"
-											unit={defender}
-											saved={getSavedUnitsProps("defender", shownDefender)}
-											onChange={changeDefender}
-										/>
-										<Defender
-											unit={defender}
-											attackType={attackType}
-											situation={situation}
-											facts={facts}
-											implied={implied}
-											stratagem={battle.stratagems.defender}
-											detachments={battle.detachments.defender}
-											onChange={changeDefender}
-											onChangeSituation={(changed) =>
-												change({ situation: changed })
-											}
-											onChangeStratagem={(used) =>
-												changeStratagem("defender", used)
-											}
-											onChangeDetachments={(chosen) =>
-												changeDetachments("defender", chosen)
-											}
-										/>
-									</PanelSections>
-								</Fold>
-							</div>
-						</section>
+							</PanelSections>
+						</Panel>
 					</div>
 					<section className="flex flex-col lg:min-h-[calc(100dvh-3.5rem)]">
 						<h2 className="sr-only">Result</h2>
-						{isFailed ? (
-							<p className="p-5 text-muted-foreground">
+						{isSeveral && (
+							<PartChoice
+								noun="attackers"
+								parts={getAttackerParts(attacks, attackerColors)}
+								chosen={isAlone ? (keys[index] ?? null) : null}
+								onChoose={(key) =>
+									setShown({
+										index: key === null ? index : keys.indexOf(key),
+										isAlone: key !== null,
+									})
+								}
+								className="px-3 pt-3"
+							/>
+						)}
+						{(isAlone ? isFailed : sequence.isFailed) ? (
+							<Message>
 								Something in this fight can't be simulated. Try changing the
 								last thing you changed.
-							</p>
-						) : analysis ? (
+							</Message>
+						) : isAlone && analysis ? (
 							<Results
+								title={isSeveral ? "Result on its own" : "Result"}
 								analysis={analysis}
-								colors={colors}
-								isOutdated={analysis.battle !== battle}
+								colors={resultColors}
+								{...measure}
+								isOutdated={analysis.battle !== attack}
+							/>
+						) : !isAlone && sequence.analysis ? (
+							<SequenceResults
+								analysis={sequence.analysis}
+								colors={sequenceColors}
+								{...measure}
+								isOutdated={sequence.analysis.attacks !== attacks}
 							/>
 						) : (
-							<p className="p-5 text-muted-foreground">
-								{facts.attackerEngaged || facts.targetEngaged
-									? `Nothing can shoot while the ${facts.attackerEngaged ? "attacker" : "target"} is engaged.`
-									: "Add at least one weapon and one model to see the result."}
-							</p>
+							(isAlone || !attacks.some(getFight)) && (
+								<Message>
+									{facts.attackerEngaged || facts.targetEngaged
+										? `Nothing can shoot while the ${facts.attackerEngaged ? "attacker" : "target"} is engaged.`
+										: "Add at least one weapon and one model to see the result."}
+								</Message>
+							)
 						)}
 						{/* The page ends in this column, so the lines of the columns next to it reach the bottom. */}
 						<Footer className="mx-3 mt-auto px-5" />
@@ -634,8 +679,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						key={choosing}
 						side={choosing}
 						onSelect={(unit) => {
-							if (attacker) changeDefender(unit);
-							else changeAttacker(unit);
+							changeUnit(choosing, unit);
 							// The next page starts at its top, wherever the unit was in the list.
 							window.scrollTo({ top: 0 });
 						}}
@@ -690,32 +734,7 @@ function useSharedFight(
 	return [sharing, setSharing] as const;
 }
 
-/** Gives each attacking weapon a colour that it keeps for as long as it's used, and rules like Explosives too. */
-function useColors(
-	{ attacker, attackType, stratagems, detachments }: Battle,
-	facts: Situation,
-): ColorSlots {
-	const [slots, setSlots] = useState<ColorSlots>([]);
-
-	const unit =
-		attacker &&
-		addStratagem(
-			addRules(attacker, detachments.attacker),
-			stratagems.attacker,
-			"attacker",
-			attackType,
-		);
-	const weapons = unit ? getAttackingWeapons(unit, attackType, facts) : [];
-	const isWeapon = ({ mortalWounds }: AttackingWeapon) => !mortalWounds;
-	// The weapons come first, so that they have the same colours without the rules that inflict mortal wounds.
-	const assigned = assignColors(
-		slots,
-		[
-			...weapons.filter(isWeapon),
-			...weapons.filter((weapon) => !isWeapon(weapon)),
-		].map(({ id }) => id),
-	);
-	if (assigned.some((id, index) => id !== slots[index])) setSlots(assigned);
-
-	return assigned;
+/** Says why there's no result. */
+function Message({ children }: { children: ReactNode }) {
+	return <p className="p-5 text-muted-foreground">{children}</p>;
 }

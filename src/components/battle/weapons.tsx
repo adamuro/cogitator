@@ -38,7 +38,8 @@ const CLOSE_QUARTERS: Effect = { type: "keyword", value: "CLOSE-QUARTERS" };
 interface WeaponsProps {
 	unit: BattleUnit;
 	type: AttackType;
-	colors: ColorSlots;
+	/** The colours of the weapons in the charts. Missing while the charts don't tell them apart. */
+	colors?: ColorSlots;
 	/** The profiles that a weapon can be used with, the chosen one first. None if it can't shoot in this situation. */
 	getUsable: (weapon: BattleWeapon) => number[];
 	onChange: (unit: BattleUnit) => void;
@@ -71,10 +72,12 @@ export function Weapons({
 					<ul className="space-y-1">
 						{used.map((weapon) => (
 							<li key={weapon.id} className="flex gap-2">
-								<span
-									className="mt-1 size-2.5 shrink-0 rounded-full"
-									style={{ backgroundColor: getColor(colors, weapon.id) }}
-								/>
+								{colors && (
+									<span
+										className="mt-1 size-2.5 shrink-0 rounded-full"
+										style={{ backgroundColor: getColor(colors, weapon.id) }}
+									/>
+								)}
 								{getWeaponCount(unit, weapon)}× {weapon.name}
 							</li>
 						))}
@@ -159,7 +162,7 @@ function PartWeapons({
 							key={weapon.id}
 							// Who has the weapon is clear from where it is.
 							name={weapon.name}
-							color={getColor(colors, weapon.id)}
+							color={colors && getColor(colors, weapon.id)}
 							weapon={weapon}
 							usable={getUsable(weapon)}
 							count={getWeaponCount(unit, weapon)}
@@ -200,7 +203,7 @@ function PartWeapons({
 
 interface WeaponRowProps {
 	name: string;
-	color: string;
+	color?: string;
 	weapon: BattleWeapon;
 	/** The profiles that it can be used with, by their index. */
 	usable: number[];

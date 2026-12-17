@@ -40,6 +40,14 @@ const MAX_OTHERS = 100;
 /** How many saved units are shown above the armies, until the player searches for others. */
 const MAX_SAVED = 10;
 
+/** A unit that's in the fight already, which can be chosen once more. */
+export interface FightingUnit {
+	name: string;
+	/** What it costs, or null if that isn't known. */
+	points: number | null;
+	onSelect: () => void;
+}
+
 interface UnitBrowserProps {
 	/** The side that the unit is for, whose saved units come first. */
 	side: Side;
@@ -47,6 +55,8 @@ interface UnitBrowserProps {
 	army?: string;
 	/** The id of the datasheet that's chosen already, which the list starts at. */
 	chosen?: string;
+	/** The units that the new one joins, which come first, with the saved ones. */
+	inFight?: FightingUnit[];
 	onSelect: (unit: BattleUnit) => void;
 	/** Called with the unit that the player saved earlier and chose now. */
 	onOpenSaved: (saved: SavedFight) => void;
@@ -60,6 +70,7 @@ export function UnitBrowser({
 	side,
 	army: initialArmy,
 	chosen,
+	inFight,
 	onSelect,
 	onOpenSaved,
 	onClose,
@@ -150,6 +161,7 @@ export function UnitBrowser({
 					query={query.trim()}
 					army={army}
 					chosen={chosen}
+					inFight={inFight}
 					onOpenArmy={openArmy}
 					onOpenSaved={onOpenSaved}
 					onSelect={(unit) =>
@@ -171,6 +183,7 @@ interface ChoicesProps {
 	query: string;
 	army?: string;
 	chosen?: string;
+	inFight?: FightingUnit[];
 	onOpenArmy: (army: string) => void;
 	onOpenSaved: (saved: SavedFight) => void;
 	onSelect: (unit: Unit) => void;
@@ -181,6 +194,7 @@ function Choices({
 	query,
 	army,
 	chosen,
+	inFight,
 	onOpenArmy,
 	onOpenSaved,
 	onSelect,
@@ -213,23 +227,33 @@ function Choices({
 	if (!catalogue) return <Message>Loading units…</Message>;
 
 	const { units } = catalogue;
+	const fighting = (inFight ?? []).filter(
+		({ name }) => !query || matchesName(name, query),
+	);
+	// A unit that takes the place of another one has its own button for the saved ones.
+	const isSavedShown = !army || inFight !== undefined;
 	const saved = fights.filter(
 		(fight) =>
-			(query ? matchesName(fight.name, query) : !army) &&
+			(query ? matchesName(fight.name, query) : isSavedShown) &&
 			canRebuild(fight, datasheets),
 	);
-	const savedUnits = saved.length > 0 && (
-		<SavedUnits
-			title={`Saved ${side}s`}
-			saved={query ? saved : saved.slice(0, MAX_SAVED)}
-			more={query ? 0 : saved.length - MAX_SAVED}
-			onOpen={onOpenSaved}
-		/>
+	const ownUnits = (fighting.length > 0 || saved.length > 0) && (
+		<>
+			{fighting.length > 0 && <FightingUnits units={fighting} />}
+			{saved.length > 0 && (
+				<SavedUnits
+					title={`Saved ${side}s`}
+					saved={query ? saved : saved.slice(0, MAX_SAVED)}
+					more={query ? 0 : saved.length - MAX_SAVED}
+					onOpen={onOpenSaved}
+				/>
+			)}
+		</>
 	);
 	if (!query && !army) {
 		return (
 			<>
-				{savedUnits}
+				{ownUnits}
 				<Columns title="Armies" className="[&_[cmdk-group-items]]:gap-2">
 					{[...getArmies(units)].map(([name, size]) => (
 						<CommandItem
@@ -252,7 +276,7 @@ function Choices({
 	const groups = query
 		? searchUnits(units, query, army)
 		: getArmyUnits(units, army ?? "");
-	if (groups.length === 0 && !savedUnits) {
+	if (groups.length === 0 && !ownUnits) {
 		return <Message>No units found.</Message>;
 	}
 
@@ -284,9 +308,28 @@ function Choices({
 	});
 	return (
 		<>
-			{savedUnits}
+			{ownUnits}
 			{found}
 		</>
+	);
+}
+
+/** Units that are in the fight already, with everything that was chosen for them. */
+function FightingUnits({ units }: { units: FightingUnit[] }) {
+	return (
+		<Columns title="In this fight">
+			{units.map(({ name, points, onSelect }) => (
+				<CommandItem
+					key={name}
+					value={`again ${name}`}
+					onSelect={onSelect}
+					className="break-inside-avoid items-baseline justify-between gap-4"
+				>
+					<span className="min-w-0 wrap-break-word">{name}</span>
+					<span className="text-muted-foreground">{points}</span>
+				</CommandItem>
+			))}
+		</Columns>
 	);
 }
 

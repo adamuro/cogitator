@@ -2,12 +2,11 @@ import { type ColorSlots, getColor } from "@/battle/colors";
 import { armUnit } from "@/battle/simulation";
 import { getWeaponName } from "@/battle/unit";
 import type { BattleAnalysis } from "@/hooks/analysis";
-import type { AttackingWeapon, WeaponResult } from "@/simulation/types";
+import type { AttackingWeapon } from "@/simulation/types";
+import type { PartSummary } from "./parts";
 
 /** The result of a weapon, or of a rule like Explosives, together with everything that the charts show about it. */
-export interface WeaponSummary extends WeaponResult {
-	name: string;
-	color: string;
+export interface WeaponSummary extends PartSummary {
 	/**
 	 * All of the weapon, with the rules of most of it: some of the models can use it with wargear, such as
 	 * a weapon support system.

@@ -10,11 +10,11 @@ import {
 	Tag,
 	X,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { formatKeyword } from "@/battle/describe";
 import { UNIT_KEYWORDS } from "@/battle/modifiers";
-import { getPoints } from "@/battle/points";
 import type { BattlePart, BattleUnit, Side } from "@/battle/types";
-import { attachUnit, detachUnit, getUnitName, joinUnit } from "@/battle/unit";
+import { attachUnit, detachUnit, joinUnit } from "@/battle/unit";
 import { AddButton } from "@/components/ui/add-button";
 import { Button } from "@/components/ui/button";
 import { OptionMenu } from "@/components/ui/option-menu";
@@ -28,7 +28,12 @@ import { UnitPicker } from "./unit-picker";
 
 interface UnitHeaderProps {
 	side: Side;
-	unit: BattleUnit;
+	/** What the panel is for, such as "Attacker". */
+	title: string;
+	/** The name of the unit, or of all of them. */
+	name: string;
+	/** What they cost, or null if that isn't known. */
+	points: number | null;
 	/** Whether the player folded the panel away. Smaller screens then show which unit it is in this line. */
 	isFolded: boolean;
 	/** The id of what folds away under it. */
@@ -42,22 +47,22 @@ interface UnitHeaderProps {
  */
 export function UnitHeader({
 	side,
-	unit,
+	title,
+	name,
+	points,
 	isFolded,
 	details,
 	onFold,
 }: UnitHeaderProps) {
-	const points = getPoints(unit);
-	const label = side === "attacker" ? "Attacker" : "Defender";
-	const action = `${isFolded ? "Show" : "Hide"} the ${side}`;
+	const action = `${isFolded ? "Show" : "Hide"} the ${title.toLowerCase()}`;
 
 	return (
 		<header className="relative flex items-center justify-between gap-2 text-sm text-muted-foreground">
 			<h2 className="flex min-w-0 items-center gap-2 font-medium text-foreground">
 				<SideIcon side={side} className="shrink-0" />
 				<span className="min-w-0 truncate">
-					{isFolded && <span className="sr-only">{label}: </span>}
-					{isFolded ? getUnitName(unit) : label}
+					{isFolded && <span className="sr-only">{title}: </span>}
+					{isFolded ? name : title}
 				</span>
 			</h2>
 			<div className="flex shrink-0 items-center gap-1">
@@ -104,10 +109,18 @@ interface UnitSetupProps {
 	/** The saved units of this side, with everything that was chosen for them. */
 	saved: SavedFightsProps & { kind: Side };
 	onChange: (unit: BattleUnit) => void;
+	/** What comes after the unit, such as a button that adds another one. */
+	children?: ReactNode;
 }
 
 /** Which unit was chosen, with its characters. */
-export function UnitSetup({ side, unit, saved, onChange }: UnitSetupProps) {
+export function UnitSetup({
+	side,
+	unit,
+	saved,
+	onChange,
+	children,
+}: UnitSetupProps) {
 	const [main, ...attached] = unit.parts;
 	if (!main) return null;
 
@@ -168,6 +181,7 @@ export function UnitSetup({ side, unit, saved, onChange }: UnitSetupProps) {
 			) : (
 				<AttachMenu unit={unit} onChange={onChange} />
 			)}
+			{children}
 		</div>
 	);
 }

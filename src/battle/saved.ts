@@ -1,5 +1,6 @@
 import { isEqual, type Json } from "@/lib/patch";
 import { MAX_NAME_LENGTH } from "@/lib/saved-fights";
+import { getAttacks, nameAttackers } from "./attackers";
 import { isSharedFight, type SharedFight } from "./share";
 import type { Battle } from "./types";
 import { getUnitName } from "./unit";
@@ -40,7 +41,9 @@ export function canRebuild(
 	{ fight }: SavedFight,
 	datasheets: ReadonlyMap<string, unknown>,
 ): boolean {
-	return fight.u.every((ids) => !ids || ids.every((id) => datasheets.has(id)));
+	return [fight, ...(fight.a ?? [])]
+		.flatMap(({ u }) => u)
+		.every((ids) => !ids || ids.every((id) => datasheets.has(id)));
 }
 
 /** Saves a fight in a list of them, with a new id, as the newest one. */
@@ -82,9 +85,13 @@ export function renameSavedFight(
 }
 
 /** Returns names such as "Intercessor Squad vs Boyz", or just the unit if there's only one. */
-export function getFightName({ attacker, defender }: Battle): string {
-	return [attacker, defender]
-		.flatMap((unit) => (unit ? getUnitName(unit) : []))
+export function getFightName(battle: Battle): string {
+	const { defender } = battle;
+	return [
+		nameAttackers(getAttacks(battle)),
+		...(defender ? [getUnitName(defender)] : []),
+	]
+		.filter(Boolean)
 		.join(" vs ");
 }
 
@@ -145,7 +152,7 @@ export function findSavedFight(
 
 /**
  * The saved fight that the player has changed since it was last on show, if the one on show is still between the same
- * units.
+ * units. Of several attackers, one is enough, so that others can join it or leave it.
  * @param lastId The id of the saved fight that was last on show.
  */
 export function findChangedFight(
@@ -153,11 +160,17 @@ export function findChangedFight(
 	lastId: string | null,
 	fight: SharedFight | null,
 ): SavedFight | undefined {
-	if (!fight) return undefined;
 	const last = fights?.find(({ id }) => id === lastId);
-	const isSameUnit = (side: 0 | 1) =>
-		last?.fight.u[side]?.[0] === fight.u[side]?.[0];
-	return isSameUnit(0) && isSameUnit(1) ? last : undefined;
+	if (!fight || !last) return undefined;
+
+	const getAttackerIds = ({ u, a = [] }: SharedFight) =>
+		[u, ...a.map((other) => other.u)].map(([attacker]) => attacker?.[0]);
+	const ids = getAttackerIds(fight);
+	const isSameAttacker = getAttackerIds(last.fight).some((id) =>
+		ids.includes(id),
+	);
+	const isSameDefender = last.fight.u[1]?.[0] === fight.u[1]?.[0];
+	return isSameAttacker && isSameDefender ? last : undefined;
 }
 
 /**

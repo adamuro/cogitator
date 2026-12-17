@@ -40,7 +40,8 @@ const ROLLS: Record<Side, { type: SubstituteType; name: string }[]> = {
 interface DiceMenuProps {
 	side: Side;
 	unit: BattleUnit;
-	attackType: AttackType;
+	/** Missing for a defender that's attacked in both ways. */
+	attackType?: AttackType;
 	/** The detachments of the army, which can be another one than the unit's own. */
 	detachments: BattleDetachment[];
 	onChange: (unit: BattleUnit) => void;
@@ -155,8 +156,9 @@ export function DiceMenu({
 }
 
 /** Whether any weapon rolls for its damage, rather than having a fixed number. */
-function hasDamageRoll(unit: BattleUnit, attackType: AttackType): boolean {
-	return getAttackingWeapons(unit, attackType).some(
+function hasDamageRoll(unit: BattleUnit, attackType?: AttackType): boolean {
+	const weapons = attackType ? getAttackingWeapons(unit, attackType) : [];
+	return weapons.some(
 		({ profile }) =>
 			isDice(profile.damage) && parseDice(profile.damage).count > 0,
 	);

@@ -37,9 +37,12 @@ interface AttackerProps {
 	implied: Partial<Situation>;
 	/** The stratagem that the unit is targeted with. */
 	stratagem: BattleStratagem | null;
+	/** Those that other attackers are targeted with in the same phase, with their names, by the ids of the stratagems. */
+	taken: ReadonlyMap<string, string>;
 	/** Those that the army of the unit is organised in. */
 	detachments: BattleDetachment[];
-	colors: ColorSlots;
+	/** The colours of the weapons in the charts. Missing while the charts are about several attackers. */
+	colors?: ColorSlots;
 	onChange: (unit: BattleUnit) => void;
 	onChangeType: (type: AttackType) => void;
 	onChangeSituation: (situation: Situation) => void;
@@ -56,6 +59,7 @@ export function Attacker({
 	facts,
 	implied,
 	stratagem,
+	taken,
 	detachments,
 	colors,
 	onChange,
@@ -90,6 +94,7 @@ export function Attacker({
 				{...shared}
 				side="attacker"
 				stratagem={stratagem}
+				taken={taken}
 				detachments={detachments}
 				onChangeStratagem={onChangeStratagem}
 				onChangeDetachments={onChangeDetachments}

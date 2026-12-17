@@ -8,6 +8,7 @@ import {
 	protects,
 	type Remaining,
 	type Resources,
+	RULES,
 	Survival,
 } from "./survival";
 import type { TargetGroup } from "./types";
@@ -26,6 +27,9 @@ const NOTHING: Record<Limited, number> = {
 	zeroUnsavedDamage: 0,
 	zeroFirstUnsavedDamage: 0,
 };
+
+/** The rolls that the attacker can have a die for. The defender can only have one for its saves. */
+const ATTACKER_ROLLS = ["hit", "wound", "damage"] as const;
 
 /** A difference this small comes from rounding. */
 const TIE = 1e-9;
@@ -47,9 +51,11 @@ const ZERO_DAMAGE = {
  * Drones of a Ghostkeel or a Command Re-roll. Each is used on the weapon that it's worth most against, out of the ones
  * that haven't attacked yet, unless its rule says which attacks it's for. Re-rolls are used once that gains as much as
  * keeping them for later. Once the defender is down to the last model that one of its rules protects, it uses the rule
- * whenever that gives the model a better chance to survive the activation.
+ * whenever that gives the model a better chance to survive the activation. If other units attack it afterwards, what
+ * the defender has is for their weapons too.
  */
 export class Activation {
+	/** Those of the unit that attacks, and then those of the units after it. */
 	private readonly weapons: readonly ResolvedWeapon[];
 	/** The place of each weapon among them, which its version for critical wounds shares. */
 	private readonly places = new Map<ResolvedWeapon, number>();
@@ -70,27 +76,32 @@ export class Activation {
 	private readonly hit = new Set<string>();
 	private readonly awaited: ReadonlySet<string>;
 
-	/** @param groups The models that the weapons attack. */
+	/**
+	 * @param own The weapons of the unit that attacks.
+	 * @param groups The models that the weapons attack.
+	 * @param later The weapons of the units that attack the same models after it.
+	 */
 	constructor(
-		weapons: readonly ResolvedWeapon[],
+		private readonly own: readonly ResolvedWeapon[],
 		private readonly groups: readonly Pick<TargetGroup, "wounds">[],
+		later: readonly ResolvedWeapon[] = [],
 	) {
-		this.weapons = weapons;
+		this.weapons = [...own, ...later];
 		this.awaited = new Set(
-			weapons.flatMap(({ mortalWounds }) => mortalWounds?.hitBy ?? []),
+			own.flatMap(({ mortalWounds }) => mortalWounds?.hitBy ?? []),
 		);
 		const limits = { ...NOTHING };
-		for (const defence of weapons.flatMap(({ defences }) => defences)) {
-			for (const roll of Object.keys(defence.substitutes)) {
-				limits[roll as SubstitutedRoll] = 1;
+		for (const defence of this.weapons.flatMap(({ defences }) => defences)) {
+			for (const rule of RULES) {
+				const count = rule === "save" ? 1 : defence[rule];
+				if (protects(defence, rule)) {
+					limits[rule] = Math.max(limits[rule], count);
+				}
 			}
-			for (const limited of [
-				"rerollSave",
-				"zeroDamage",
-				"zeroUnsavedDamage",
-				"zeroFirstUnsavedDamage",
-			] as const) {
-				limits[limited] = Math.max(limits[limited], defence[limited]);
+		}
+		for (const defence of own.flatMap(({ defences }) => defences)) {
+			for (const roll of ATTACKER_ROLLS) {
+				if (defence.substitutes[roll]) limits[roll] = 1;
 			}
 			// Every weapon has the re-rolls of the unit's rules, which the whole activation shares.
 			for (const { key, count } of defence.rerolls) {
@@ -105,12 +116,15 @@ export class Activation {
 
 		// The weapons are planned from the last one, so that the best of the later ones is known.
 		const best = new Map<string, number>();
-		for (const [place, weapon] of [...weapons.entries()].reverse()) {
+		for (const [place, weapon] of [...this.weapons.entries()].reverse()) {
+			const isOwn = place < own.length;
 			this.places.set(weapon, place);
 			if (weapon.critical) this.places.set(weapon.critical, place);
 			this.plans[place] = weapon.defences.map((defence, group) => {
 				const uses = new Set<string>();
 				for (const [limited, gain] of getGains(defence)) {
+					// The dice of the units that attack later are their own.
+					if (!isOwn && isAttackerRoll(limited)) continue;
 					const key = `${limited} ${group}`;
 					const later = best.get(key) ?? 0;
 					if (gain > 0 && gain >= later) uses.add(limited);
@@ -121,9 +135,17 @@ export class Activation {
 		}
 	}
 
-	/** Starts another activation, with everything available again. */
-	public reset(): void {
+	/**
+	 * Starts another activation, with everything available again.
+	 * @param before That of the unit that attacked just before, if the defender only has what it left of its rules.
+	 */
+	public reset(before?: Activation): void {
 		this.left = { ...this.limits };
+		if (before) {
+			for (const rule of RULES) {
+				this.left[rule] = Math.min(this.left[rule], before.left[rule]);
+			}
+		}
 		this.hit.clear();
 		if (this.rerollLimits.size === 0) return;
 		this.rerollsLeft = new Map(this.rerollLimits);
@@ -346,12 +368,18 @@ export class Activation {
 	): boolean {
 		let plans = this.rerollPlans.get(key);
 		if (!plans) {
+			const isSave = key === "save";
 			plans = this.groups.map(
 				({ wounds }, index) =>
-					new RerollPlan(this.weapons, index, wounds, rolls, (defence) =>
-						key === "save"
-							? canRerollSave(defence)
-							: defence.rerolls.some((other) => other.key === key),
+					new RerollPlan(
+						isSave ? this.weapons : this.own,
+						index,
+						wounds,
+						rolls,
+						(defence) =>
+							isSave
+								? canRerollSave(defence)
+								: defence.rerolls.some((other) => other.key === key),
 					),
 			);
 			this.rerollPlans.set(key, plans);
@@ -386,6 +414,10 @@ export class Activation {
 	): boolean {
 		return this.plans[this.getPlace(weapon)]?.[group]?.has(limited) ?? false;
 	}
+}
+
+function isAttackerRoll(limited: string): boolean {
+	return ATTACKER_ROLLS.some((roll) => roll === limited);
 }
 
 /** How many models are left that the rule protects. */

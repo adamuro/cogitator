@@ -13,6 +13,7 @@ import {
 	getOutcomes,
 	getPercentile,
 	getQuartiles,
+	getRemains,
 } from "../outcome";
 
 const CHANCES = [0.1, 0.2, 0.4, 0.2, 0.1];
@@ -30,6 +31,18 @@ test("percentiles and the most likely result are exact results", () => {
 
 test("chances of at least one result include the better ones", () => {
 	expect(getChanceOfAtLeast(CHANCES, 3)).toBeCloseTo(0.3);
+});
+
+test("what's left of a unit is the other side of its losses", () => {
+	const none = { mean: 0, deviation: 0, chances: [1] };
+	const losses = { mean: 2, deviation: 1, chances: CHANCES };
+	const after = { destroyed: [0, 0.1], slain: [none, losses], damage: [] };
+
+	expect(getRemains(after, { noun: "model", total: 4 })).toEqual([
+		{ mean: 4, low: 4, high: 4 },
+		{ mean: 2, low: 1, high: 3 },
+	]);
+	expect(getRemains(after, { noun: "wound", total: 4 })).toEqual([]);
 });
 
 test("rare results aren't shown as impossible or certain", () => {

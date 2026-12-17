@@ -1,9 +1,9 @@
-import { formatCount, getQuartiles, type Outcome } from "@/battle/outcome";
-import type { Repeats } from "@/simulation/repeats";
+import { formatCount, getRemains, type Outcome } from "@/battle/outcome";
+import type { Progress } from "@/simulation/progress";
 import { LineChart } from "./line-chart";
 
 interface RepeatChartProps {
-	repeats: Repeats;
+	repeats: Progress;
 	isOutdated: boolean;
 }
 
@@ -14,9 +14,7 @@ export function RemainingChart({
 	isOutdated,
 }: RepeatChartProps & { outcome: Outcome }) {
 	const { noun, total } = outcome;
-	const losses = noun === "model" ? repeats.slain : repeats.damage;
-	const left = (lost: number) => Math.max(0, total - lost);
-	const quartiles = losses.map(({ chances }) => getQuartiles(chances));
+	const remains = getRemains(repeats, outcome);
 
 	return (
 		<LineChart
@@ -28,13 +26,11 @@ export function RemainingChart({
 					id: "left",
 					name: "average",
 					color: "var(--primary)",
-					values: [total, ...losses.map(({ mean }) => left(mean))],
+					values: [total, ...remains.map(({ mean }) => mean)],
 					range: {
-						// From Q1 to Q3.
 						name: "half the time",
-						// The most losses leave the fewest models.
-						low: [total, ...quartiles.map(([, , q3]) => left(q3))],
-						high: [total, ...quartiles.map(([q1]) => left(q1))],
+						low: [total, ...remains.map(({ low }) => low)],
+						high: [total, ...remains.map(({ high }) => high)],
 					},
 				},
 			]}
@@ -72,7 +68,7 @@ export function DestroyedChart({ repeats, isOutdated }: RepeatChartProps) {
 }
 
 /** The activations, starting before the first one. */
-function getNumbers({ destroyed }: Repeats): number[] {
+function getNumbers({ destroyed }: Progress): number[] {
 	return Array.from({ length: destroyed.length + 1 }, (_, index) => index);
 }
 

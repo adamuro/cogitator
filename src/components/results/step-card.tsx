@@ -8,13 +8,13 @@ import {
 	formatResult,
 	NEGLIGIBLE_CHANCE,
 } from "@/battle/outcome";
-import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
 import { countModels } from "@/simulation/groups";
 import { type SimulationResult, STEPS, type Step } from "@/simulation/types";
 import { Card } from "./card";
 import { DistributionChart } from "./distribution-chart";
 import { type Figure, Figures, getSpread } from "./figures";
+import { PartChoice } from "./part-choice";
 import { STEP_LABELS } from "./steps";
 import { TableToggle } from "./table-toggle";
 import type { WeaponSummary } from "./weapons";
@@ -73,26 +73,13 @@ export function StepCard({ result, weapons }: StepCardProps) {
 			action={<TableToggle isTable={isTable} onChange={setIsTable} />}
 		>
 			{weapons.length > 1 && (
-				<fieldset className="mb-3 flex flex-wrap gap-1.5">
-					<legend className="sr-only">Weapons</legend>
-					<Toggle pressed={!weapon} onClick={() => setWeaponId(null)}>
-						All weapons
-					</Toggle>
-					{weapons.map(({ id, name, color }) => (
-						<Toggle
-							key={id}
-							pressed={weapon?.id === id}
-							onClick={() => setWeaponId(id)}
-							className="flex items-center gap-2"
-						>
-							<span
-								className="size-2 shrink-0 rounded-full"
-								style={{ backgroundColor: color }}
-							/>
-							{name}
-						</Toggle>
-					))}
-				</fieldset>
+				<PartChoice
+					noun="weapons"
+					parts={weapons}
+					chosen={weapon?.id ?? null}
+					onChoose={setWeaponId}
+					className="mb-3"
+				/>
 			)}
 			{/* Each step is a button with its average, and how it compares with the step before. */}
 			<fieldset className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">

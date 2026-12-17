@@ -188,6 +188,15 @@ const UNKNOWN = /\bto the value of\b|\bhas not already inflicted\b/i;
 const ENGAGED =
 	/\bfriendly (?<un>un)?engaged\b|\bthat is (?<not>not )?within Engagement Range of one or more enemy units\b/i;
 
+/**
+ * What only changes the attacks of the enemy unit that a stratagem is used against: "until that enemy unit has
+ * attacked", "each time a model in that enemy unit makes an attack" or "that unit's attacks have".
+ */
+const AGAINST_ONE =
+	/\buntil (?:that|the attacking)(?: enemy)? unit has (?:attacked|finished making its attacks)\b|\ba model in that(?: enemy)? unit makes an attack\b|\bweapons equipped by models in the attacking unit have\b|\bthat(?: enemy)? unit's (?:melee |ranged )?attacks have\b/i;
+/** "Each time an enemy unit within 9\" of your unit is selected to shoot", which can be any number of them. */
+const AGAINST_EACH = /\beach time an enemy unit\b/i;
+
 /** "Select one CHARACTER model in your unit. Until the end of the phase, that model's melee weapons have …" */
 const CHARACTER = /\bselect one CHARACTER model in your unit\. /i;
 
@@ -465,6 +474,7 @@ export function readStratagem(
 		...readUse(phase, turn, when, effect),
 		...(only?.charge && { charged: true }),
 		...(isShooting && readEngaged(target, versions)),
+		...(isAgainstOne(effect, versions) && { againstOne: true }),
 		...keywords,
 		...(forCharacter && { forCharacter }),
 		versions,
@@ -633,6 +643,17 @@ function readEngaged(
 				parseKeyword(effect.value)?.name === "CLOSE-QUARTERS",
 		);
 	return isForCloseQuarters ? { engaged: true } : {};
+}
+
+/** Whether a stratagem that protects a unit does so against one enemy unit, and not against the next ones. */
+function isAgainstOne(effect: string, versions: StratagemVersion[]): boolean {
+	return (
+		AGAINST_ONE.test(effect) &&
+		!AGAINST_EACH.test(effect) &&
+		versions.some(({ abilities }) =>
+			abilities.some(({ side }) => side === "defence"),
+		)
+	);
 }
 
 function readTurn(turn: string): Stratagem["turn"] {

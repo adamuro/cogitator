@@ -258,6 +258,8 @@ export interface Stratagem {
 	charged?: boolean;
 	/** Whether it's for shooting while the unit is engaged, or only while it isn't. Missing if it doesn't matter. */
 	engaged?: boolean;
+	/** Whether it only works against one enemy unit, as in "until that enemy unit has attacked". */
+	againstOne?: boolean;
 	/** The id of the detachment that it belongs to. Every army can use core stratagems, which have none. */
 	detachment?: string;
 	/**

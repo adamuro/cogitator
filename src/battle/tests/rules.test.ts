@@ -66,15 +66,37 @@ describe("getSideRules", () => {
 		expect(enhancement).toEqual([]);
 		expect(detachments.map(({ index }) => index)).toEqual([0]);
 	});
+
+	test("has those for either type of attack if a unit is attacked in both ways", () => {
+		const rules = createDetachment([
+			createRule({ side: "defence" }),
+			createRule({
+				side: "defence",
+				effects: [{ ...lethal, when: { attack: "ranged" } }],
+			}),
+			createRule({
+				side: "defence",
+				effects: [{ ...lethal, when: { attack: "melee" } }],
+			}),
+			createRule(),
+		]);
+		const { detachments } = getSideRules(squad, [rules], "defence");
+		expect(detachments.map(({ index }) => index)).toEqual([0, 1, 2]);
+	});
 });
 
 describe("describeRule", () => {
+	const rule = createRule({
+		effects: [plusOneToHit, { ...lethal, when: { attack: "melee" } }],
+	});
+
 	test("leaves out what the rule does for the other type of attack", () => {
-		const rule = createRule({
-			effects: [plusOneToHit, { ...lethal, when: { attack: "melee" } }],
-		});
 		expect(describeRule(rule, "ranged")).toBe("+1 to hit");
 		expect(describeRule(rule, "melee")).toBe("+1 to hit, Lethal Hits in melee");
+	});
+
+	test("says everything if the type of attack can be either", () => {
+		expect(describeRule(rule)).toBe("+1 to hit, Lethal Hits in melee");
 	});
 
 	test("names the weapon if the rule is only for one", () => {

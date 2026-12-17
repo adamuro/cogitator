@@ -1,4 +1,3 @@
-import { getBackfires } from "@/battle/mortal-wounds";
 import {
 	formatChance,
 	formatCount,
@@ -7,23 +6,32 @@ import {
 	getPercentile,
 	type Outcome,
 } from "@/battle/outcome";
-import { getPoints, getPointsLost } from "@/battle/points";
-import { getHazardDamage } from "@/battle/simulation";
-import type { BattleAnalysis } from "@/hooks/analysis";
-import { getActivationsNeeded } from "@/simulation/repeats";
+import { getPointsLost } from "@/battle/points";
+import type { BattleUnit } from "@/battle/types";
+import type { SimulationResult } from "@/simulation/types";
 import { Card } from "./card";
 
 interface StatisticsProps {
-	analysis: BattleAnalysis;
+	defender: BattleUnit;
+	result: SimulationResult;
 	outcome: Outcome;
+	/** What all attackers cost, or null if that isn't known. */
+	cost: number | null;
+	/** The wounds that they lose to what they attack with, by its name. */
+	ownLosses: ReadonlyMap<string, number>;
+	/** How many activations like this one it takes to destroy the unit. Missing if several units attack it. */
+	activations?: number;
 }
 
-export function Statistics({ analysis, outcome }: StatisticsProps) {
-	const { battle, fight, result } = analysis;
-	const { attacker, defender } = battle;
+export function Statistics({
+	defender,
+	result,
+	outcome,
+	cost,
+	ownLosses,
+	activations,
+}: StatisticsProps) {
 	const { chances, total } = outcome;
-	if (!attacker || !defender) return null;
-
 	const wasted = result.weapons.reduce(
 		(sum, weapon) => sum + weapon.wasted.mean,
 		0,
@@ -31,14 +39,7 @@ export function Statistics({ analysis, outcome }: StatisticsProps) {
 	const [worst, best] = [0.1, 0.9].map((share) =>
 		getPercentile(chances, share),
 	);
-	const cost = getPoints(attacker);
 	const pointsLost = getPointsLost(defender, result);
-	const activations = getActivationsNeeded(fight, result);
-	const { weapons } = fight.attack;
-	const ownLosses: [name: string, wounds: number][] = [
-		["Hazardous", getHazardDamage(attacker, weapons)],
-		...getBackfires(weapons),
-	];
 
 	const statistics: [label: string, value: string][] = [
 		["Worst 10%", worst ? `≤ ${worst}` : "0"],
@@ -49,16 +50,17 @@ export function Statistics({ analysis, outcome }: StatisticsProps) {
 			formatChance(getChanceOfAtLeast(chances, Math.ceil(total / 2))),
 		],
 		["Wasted damage", formatNumber(wasted)],
-		[
+	];
+	if (activations !== undefined) {
+		statistics.push([
 			"Activations needed",
 			Number.isFinite(activations) ? formatNumber(activations) : "–",
-		],
-	];
+		]);
+	}
 	if (cost && pointsLost !== null) {
 		statistics.push(["Points return", formatChance(pointsLost / cost)]);
 	}
 	for (const [name, wounds] of ownLosses) {
-		if (wounds === 0) continue;
 		statistics.push([
 			`Lost to ${name}`,
 			formatCount(formatNumber(wounds), "wound"),

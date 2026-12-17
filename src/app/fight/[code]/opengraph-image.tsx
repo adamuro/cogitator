@@ -2,7 +2,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { ATTACK_TYPES } from "@/battle/describe";
 import {
 	type Column,
 	formatChance,
@@ -92,8 +91,7 @@ interface FightCardProps {
 
 /** Like the result in the app: the average first, then the figures that matter most, and the chart. */
 function FightCard({ preview, logo }: FightCardProps) {
-	const { attacker, defender, attackType, outcome, destroyed, points } =
-		preview;
+	const { attacker, defender, type, outcome, destroyed, points } = preview;
 	const { noun, verb, mean, total, chances } = outcome;
 	const average = formatNumber(mean);
 	const nameSize = getNameSize(attacker, `vs ${defender}`);
@@ -121,9 +119,7 @@ function FightCard({ preview, logo }: FightCardProps) {
 				}}
 			>
 				<img src={logo} alt="Cogitator" width={140} height={45} />
-				<div style={{ fontSize: 28, color: MUTED }}>
-					{ATTACK_TYPES[attackType]}
-				</div>
+				<div style={{ fontSize: 28, color: MUTED }}>{type}</div>
 			</div>
 			<div
 				style={{

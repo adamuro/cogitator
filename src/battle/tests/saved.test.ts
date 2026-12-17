@@ -222,6 +222,50 @@ test("a changed fight is the saved one until it has other units", () => {
 	expect(findChangedFight(fights, saved.id, null)).toBe(undefined);
 });
 
+describe("a saved fight with several attackers", () => {
+	const both: SharedFight = {
+		...squad,
+		a: [{ ...raiders, u: [["raiders"], null] }],
+	};
+
+	test("has all of their names", () => {
+		const battle = createBattle("Squad", "Enemy");
+		const other = {
+			...createBattle("Raiders", "Enemy"),
+			defender: null,
+		};
+
+		expect(getFightName({ ...battle, others: [other] })).toBe(
+			"Squad, Raiders vs Enemy",
+		);
+	});
+
+	test("is still a fight, not an attacker", () => {
+		expect(getKind(both)).toBe("fight");
+	});
+
+	test("can be opened while the datasheets of all of them are there", () => {
+		const saved = save("Squad, Raiders vs Enemy", both);
+		const ids = ["squad", "enemy", "raiders"];
+		const getDatasheets = (known: string[]) =>
+			new Map(known.map((id) => [id, {}]));
+
+		expect(canRebuild(saved, getDatasheets(ids))).toBe(true);
+		expect(canRebuild(saved, getDatasheets(ids.slice(0, 2)))).toBe(false);
+	});
+
+	test("stays the same one when attackers join it or leave it", () => {
+		const alone = save("Squad vs Enemy", squad);
+		const several = save("Squad, Raiders vs Enemy", both);
+		const left: SharedFight = { ...squad, u: [["raiders"], ["enemy"]] };
+		const others: SharedFight = { ...squad, u: [["lord"], ["enemy"]] };
+
+		expect(findChangedFight([alone], alone.id, both)).toBe(alone);
+		expect(findChangedFight([several], several.id, left)).toBe(several);
+		expect(findChangedFight([several], several.id, others)).toBe(undefined);
+	});
+});
+
 test("a saved fight is found whatever the order of its keys", () => {
 	const reordered = JSON.parse(
 		'{"g":[null,null],"u":[["squad"],["enemy"]],"v":1}',

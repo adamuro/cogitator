@@ -3,6 +3,7 @@ import type { Ability, Stratagem, Unit } from "@/catalogue/types";
 import type { Situation } from "@/simulation/types";
 import { NO_DETACHMENTS } from "../detachments";
 import { fitBattle, refreshUnit } from "../refresh";
+import { EMPTY_BATTLE, getSide } from "../sides";
 import { NO_SITUATION } from "../simulation";
 import type { Battle, BattleUnit } from "../types";
 import {
@@ -275,5 +276,53 @@ describe("saved fights", () => {
 
 		expect(fitted.stratagems.attacker?.id).toBe("fire");
 		expect(fitBattle(fitted, datasheets, stratagems)).toBe(fitted);
+	});
+
+	it("bring each of several attackers up to date", () => {
+		const unit = createUnit(before);
+		const [model] = unit.models;
+		if (!model) throw new Error("The squad has no models.");
+		const other = getSide(
+			createBattle({ attacker: setModelCount(unit, model, 10) }),
+			"attacker",
+		);
+		const battle = createBattle({ others: [other] });
+		const fitted = fitBattle(battle, datasheets, stratagems);
+		const [first] = fitted.others ?? [];
+
+		expect(fitted.others).toHaveLength(1);
+		expect(first?.attacker?.models[0]?.count).toBe(8);
+		expect(first?.attacker?.parts[0]?.points?.[0]?.cost).toBe(90);
+		expect(first?.stratagems.attacker?.id).toBe("fire");
+		expect(fitBattle(fitted, datasheets, stratagems)).toBe(fitted);
+		// The first attacker being up to date already doesn't keep the others from it.
+		expect(
+			fitBattle({ ...fitted, others: [other] }, datasheets, stratagems).others,
+		).toEqual(fitted.others);
+	});
+
+	it("leave out other attackers that aren't there, or too many", () => {
+		const refresh = (others: unknown) =>
+			fitBattle(
+				{ ...createBattle(), others: others as Battle[] },
+				datasheets,
+				stratagems,
+			);
+		const other = getSide(createBattle(), "attacker");
+		const many = Array.from({ length: 9 }, () => other);
+
+		expect(refresh([null, EMPTY_BATTLE, other]).others).toHaveLength(1);
+		expect(refresh(many).others).toHaveLength(7);
+		for (const none of [[], [EMPTY_BATTLE], {}, null]) {
+			expect("others" in refresh(none)).toBe(false);
+		}
+		expect(
+			"others" in
+				fitBattle(
+					createBattle({ attacker: null, others: [other] }),
+					datasheets,
+					stratagems,
+				),
+		).toBe(false);
 	});
 });

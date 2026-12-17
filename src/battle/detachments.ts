@@ -5,6 +5,7 @@ import type {
 	Enhancement,
 	UnitAbility,
 } from "@/catalogue/types";
+import { isForAttack } from "@/simulation/effects";
 import type { AttackType } from "@/simulation/types";
 import type {
 	Battle,
@@ -205,7 +206,7 @@ export function getRuleSwitches(
 	unit: BattleUnit,
 	detachments: BattleDetachment[],
 	side: Ability["side"],
-	type: AttackType,
+	type?: AttackType,
 ): UnitRule[] {
 	return getUnitRules(unit, detachments).filter((rule) =>
 		isSwitchable(rule, side, type),
@@ -229,14 +230,15 @@ export function groupAlternatives<Source extends Switchable>(
 	return groups;
 }
 
+/** Whether a rule changes this side of a fight for this type of attack, or for any without one. */
 export function isSwitchable(
 	{ ability }: Pick<UnitRule, "ability">,
 	side: Ability["side"],
-	type: AttackType,
+	type?: AttackType,
 ): boolean {
 	return (
 		ability.side === side &&
-		ability.effects.some(({ when }) => !when?.attack || when.attack === type)
+		ability.effects.some((effect) => isForAttack(effect, type))
 	);
 }
 

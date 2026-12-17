@@ -1,11 +1,24 @@
 import { describe, expect, test } from "@jest/globals";
 import type { Detachment, Stratagem } from "@/catalogue/types";
 import { describeFight, rebuildFight } from "../share";
-import { EMPTY_BATTLE, getSide, replaceSide } from "../sides";
+import {
+	EMPTY_BATTLE,
+	getSide,
+	isNewUnit,
+	organise,
+	replaceSide,
+	setUnit,
+} from "../sides";
 import { NO_SITUATION } from "../simulation";
 import type { Battle } from "../types";
-import { createUnit, setModelCount, toggleModifier } from "../unit";
-import { createSquad } from "./fixtures";
+import {
+	attachUnit,
+	createUnit,
+	joinUnit,
+	setModelCount,
+	toggleModifier,
+} from "../unit";
+import { createLeader, createSquad, createWeapon } from "./fixtures";
 
 const squad = createSquad();
 const raiders = createSquad({ id: "raiders", name: "Raiders" });
@@ -129,5 +142,110 @@ describe("a saved side", () => {
 			charged: true,
 			targetEngaged: true,
 		});
+	});
+});
+
+test("every attacker goes with the attacking side", () => {
+	const other = getSide(
+		{ ...EMPTY_BATTLE, attacker: createUnit(raiders, raiders.faction) },
+		"attacker",
+	);
+	const several: Battle = { ...battle, others: [other] };
+
+	expect(getSide(several, "attacker").others).toEqual([other]);
+	expect("others" in getSide(several, "defender")).toBe(false);
+	expect(replaceSide(several, EMPTY_BATTLE, "defender").others).toEqual([
+		other,
+	]);
+	expect("others" in replaceSide(several, battle, "attacker")).toBe(false);
+});
+
+describe("another unit", () => {
+	const guns = createUnit(
+		createSquad({ id: "guns", name: "Guns", weapons: [createWeapon()] }),
+	);
+	const leader = createLeader();
+
+	test("starts without a stratagem, and attacks in the way that it's better at", () => {
+		const { attacker, attackType, stratagems, detachments } = setUnit(
+			battle,
+			"attacker",
+			guns,
+		);
+
+		expect(attacker).toBe(guns);
+		expect(attackType).toBe("ranged");
+		expect(stratagems).toEqual({
+			attacker: null,
+			defender: battle.stratagems.defender,
+		});
+		expect(detachments).toBe(battle.detachments);
+	});
+
+	test("leaves the type of attack alone if it defends", () => {
+		const next = setUnit(battle, "defender", guns);
+
+		expect(next.attackType).toBe("melee");
+		expect(next.stratagems).toEqual({
+			attacker: battle.stratagems.attacker,
+			defender: null,
+		});
+	});
+
+	test("is still the same one with a character, or with another size", () => {
+		const { attacker } = battle;
+		if (!attacker) throw new Error("There's no attacker.");
+		const led = attachUnit(attacker, leader);
+
+		expect(isNewUnit(led, attacker)).toBe(false);
+		expect(setUnit(battle, "attacker", led)).toEqual({
+			...battle,
+			attacker: led,
+		});
+		expect(isNewUnit(guns, attacker)).toBe(true);
+		expect(isNewUnit(guns, null)).toBe(true);
+	});
+
+	test("that a character joins keeps the stratagem of the character", () => {
+		const alone: Battle = { ...battle, attacker: createUnit(leader) };
+		const joined = joinUnit(createUnit(leader), squad);
+
+		expect(isNewUnit(joined, alone.attacker)).toBe(false);
+		expect(setUnit(alone, "attacker", joined).stratagems).toEqual(
+			battle.stratagems,
+		);
+	});
+});
+
+describe("another detachment", () => {
+	const own: Battle = {
+		...battle,
+		stratagems: {
+			attacker: { ...fire, version: 0, detachment: "gladius" },
+			defender: { ...smoke, version: 0 },
+		},
+	};
+
+	test("takes away a stratagem of the one before", () => {
+		const { stratagems, detachments } = organise(own, "attacker", [horde]);
+
+		expect(detachments).toEqual({ attacker: [horde], defender: [horde] });
+		expect(stratagems).toEqual({
+			attacker: null,
+			defender: own.stratagems.defender,
+		});
+	});
+
+	test("leaves the stratagem if the army can still use it", () => {
+		expect(
+			organise(own, "attacker", [gladius, horde]).stratagems.attacker,
+		).toBe(own.stratagems.attacker);
+		// Without a detachment, the player can choose stratagems from all of them.
+		expect(organise(own, "attacker", []).stratagems.attacker).toBe(
+			own.stratagems.attacker,
+		);
+		expect(organise(own, "defender", [gladius]).stratagems.defender).toBe(
+			own.stratagems.defender,
+		);
 	});
 });

@@ -1,4 +1,4 @@
-import { isBig, isCloseFight } from "@/battle/engagement";
+import type { TargetSituation } from "@/battle/attackers";
 import type {
 	BattleDetachment,
 	BattleStratagem,
@@ -15,12 +15,12 @@ import { Wargear } from "./wargear";
 
 interface DefenderProps {
 	unit: BattleUnit;
-	attackType: AttackType;
+	/** Missing if units attack it in both ways. */
+	attackType?: AttackType;
+	/** What the player chose. */
 	situation: Situation;
-	/** What's true of the fight because of the situation and the units. */
-	facts: Situation;
-	/** The facts that the attacker's stratagem has settled. */
-	implied: Partial<Situation>;
+	/** What the player can say about the unit, and what's true of it in the attacks. */
+	target: TargetSituation;
 	/** The stratagem that the unit is targeted with. */
 	stratagem: BattleStratagem | null;
 	/** Those that the army of the unit is organised in. */
@@ -36,8 +36,7 @@ export function Defender({
 	unit,
 	attackType,
 	situation,
-	facts,
-	implied,
+	target,
 	stratagem,
 	detachments,
 	onChange,
@@ -46,8 +45,6 @@ export function Defender({
 	onChangeDetachments,
 }: DefenderProps) {
 	const shared = { unit, attackType, onChange };
-	// Others can only be engaged with the attacker, whose panel says so.
-	const canBeEngaged = unit.parts.some(isBig) && !isCloseFight(facts);
 
 	return (
 		<>
@@ -75,14 +72,8 @@ export function Defender({
 				onChange={onChange}
 			/>
 			<SituationToggles
-				options={
-					attackType === "ranged"
-						? ["cover", ...(canBeEngaged ? (["targetEngaged"] as const) : [])]
-						: []
-				}
+				{...target}
 				situation={situation}
-				facts={facts}
-				implied={implied}
 				onChange={onChangeSituation}
 			/>
 		</>

@@ -170,4 +170,9 @@ export function isSubstitute(effect: Effect): effect is SubstituteEffect {
 /** A modifier from an ability, stratagem or anything else that changes an attack. */
 export type Effect = EffectValue & { when?: Condition };
 
+/** Whether an effect can change this type of attack, or any attack at all without a type. */
+export function isForAttack({ when }: Effect, type?: AttackType): boolean {
+	return !when?.attack || !type || when.attack === type;
+}
+
 export type EffectType = Effect["type"];

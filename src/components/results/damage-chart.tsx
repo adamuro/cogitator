@@ -4,20 +4,25 @@ import { formatNumber } from "@/battle/outcome";
 import { useTooltip } from "@/components/ui/tooltip";
 import { Card } from "./card";
 import { Legend } from "./legend";
-import type { WeaponSummary } from "./weapons";
+import type { PartSummary } from "./parts";
 
-/** Compares the damage of the weapons. */
-export function DamageChart({ weapons }: { weapons: WeaponSummary[] }) {
+interface DamageChartProps {
+	title: string;
+	parts: PartSummary[];
+}
+
+/** Compares the damage of the weapons, or of several units. */
+export function DamageChart({ title, parts }: DamageChartProps) {
 	const getTooltip = useTooltip();
 	const longest = Math.max(
-		...weapons.map(({ damage, wasted }) => damage.mean + wasted.mean),
+		...parts.map(({ damage, wasted }) => damage.mean + wasted.mean),
 	);
-	const hasWaste = weapons.some(({ wasted }) => wasted.mean >= 0.05);
+	const hasWaste = parts.some(({ wasted }) => wasted.mean >= 0.05);
 
 	return (
-		<Card title="Damage by weapon">
+		<Card title={title}>
 			<ul className="flex flex-1 flex-col justify-around gap-4">
-				{weapons.map(({ id, name, color, damage, wasted, slain }) => (
+				{parts.map(({ id, name, color, damage, wasted, slain }) => (
 					<li key={id}>
 						<div className="flex justify-between gap-4">
 							{name}

@@ -45,9 +45,12 @@ import type { AttackType } from "@/simulation/types";
 interface StratagemMenuProps {
 	side: Side;
 	unit: BattleUnit;
-	attackType: AttackType;
+	/** Missing for a defender that's attacked in both ways. */
+	attackType?: AttackType;
 	/** The stratagem that the side uses, which may be for the other type of attack. */
 	used: BattleStratagem | null;
+	/** Those that are used for other units in the same phase, with the names of the units, by their ids. */
+	taken?: ReadonlyMap<string, string>;
 	/** The detachments of the army, whose stratagems it can use. Without any, it can use those of every one. */
 	chosen: BattleDetachment[];
 	onChange: (used: BattleStratagem | null) => void;
@@ -63,6 +66,7 @@ export function StratagemMenu({
 	unit,
 	attackType,
 	used,
+	taken,
 	chosen,
 	onChange,
 }: StratagemMenuProps) {
@@ -98,7 +102,8 @@ export function StratagemMenu({
 			attackType,
 		),
 		used: current,
-		none: NONE[side][attackType],
+		taken,
+		none: attackType ? NONE[side][attackType] : "None against attacks",
 		onSelect: (selected) => {
 			onChange(selected);
 			changeOpen(false);
@@ -289,6 +294,8 @@ interface StratagemGroupProps {
 	/** Those that change this side of the fight. */
 	options: StratagemOption[];
 	used: BattleStratagem | null;
+	/** The units that others are used for, which can't be used again in the same phase. */
+	taken?: ReadonlyMap<string, string>;
 	heading?: string;
 	/** Says that there are no options. */
 	none: string;
@@ -301,6 +308,7 @@ function StratagemGroup({
 	unit,
 	options,
 	used,
+	taken,
 	heading,
 	none,
 	onSelect,
@@ -314,6 +322,7 @@ function StratagemGroup({
 				const { stratagem, cp, abilities, model } = option;
 				const value = getValue(option);
 				const isSelected = isOptionUsed(option, used);
+				const user = isSelected ? undefined : taken?.get(stratagem.id);
 				const isAlone = unit.models.every(
 					({ id, count }) => count === (id === model?.id ? 1 : 0),
 				);
@@ -321,6 +330,7 @@ function StratagemGroup({
 					<CommandItem
 						key={value}
 						value={value}
+						disabled={user !== undefined}
 						onSelect={() => onSelect(isSelected ? null : chooseOption(option))}
 						className="items-start"
 					>
@@ -330,8 +340,8 @@ function StratagemGroup({
 								{cp} CP
 							</span>
 							<span className="block text-muted-foreground">
-								{describeAbilities(abilities)}
-								{model && !isAlone && ` for ${model.name}`}
+								{user ? `Used for ${user}` : describeAbilities(abilities)}
+								{!user && model && !isAlone && ` for ${model.name}`}
 							</span>
 						</span>
 						{isSelected && <Check className="mt-0.5" />}

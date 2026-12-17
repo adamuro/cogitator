@@ -1,4 +1,5 @@
 import { countModels, countWounds } from "@/simulation/groups";
+import type { Progress } from "@/simulation/progress";
 import type { Distribution, SimulationResult } from "@/simulation/types";
 
 export interface Outcome extends Distribution {
@@ -30,6 +31,26 @@ export function getOutcomes({
 	if (models.total === 1) return [wounds];
 	if (models.total === wounds.total) return [models];
 	return slain.mean >= 0.5 ? [models, wounds] : [wounds, models];
+}
+
+/** What's left of a unit, on average and in the middle half of all fights. */
+export interface Remains {
+	mean: number;
+	low: number;
+	high: number;
+}
+
+/** What's left of a unit after each of several activations in a row, measured in the same way as its losses. */
+export function getRemains(
+	{ slain, damage }: Progress,
+	{ noun, total }: Pick<Outcome, "noun" | "total">,
+): Remains[] {
+	const left = (lost: number) => Math.max(0, total - lost);
+	return (noun === "model" ? slain : damage).map(({ mean, chances }) => {
+		const [q1, , q3] = getQuartiles(chances);
+		// The most losses leave the fewest models.
+		return { mean: left(mean), low: left(q3), high: left(q1) };
+	});
 }
 
 /** The results that a quarter, half and three quarters of all fights stay at or below. */

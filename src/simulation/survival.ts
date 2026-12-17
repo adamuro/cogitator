@@ -95,7 +95,7 @@ const NOTHING: Resources = {
 };
 
 /** What the defender can use, in the order in which a state counts it. */
-const RULES = Object.keys(NOTHING) as (keyof Resources)[];
+export const RULES = Object.keys(NOTHING) as (keyof Resources)[];
 
 /** Chances this small count as none. */
 const NEGLIGIBLE = 1e-12;

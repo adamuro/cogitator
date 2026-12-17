@@ -139,4 +139,9 @@ export interface Battle {
 	stratagems: Record<Side, BattleStratagem | null>;
 	/** What each side's army is organised in, which can be several detachments. */
 	detachments: Record<Side, BattleDetachment[]>;
+	/**
+	 * The units that attack the same target after the attacker, in their order, each as a fight with just that side.
+	 * Missing if there are none.
+	 */
+	others?: Battle[];
 }

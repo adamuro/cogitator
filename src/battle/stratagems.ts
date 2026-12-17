@@ -6,6 +6,7 @@ import type {
 	StratagemVersion,
 	Unit,
 } from "@/catalogue/types";
+import { isForAttack } from "@/simulation/effects";
 import type { AttackType, Situation } from "@/simulation/types";
 import {
 	getHolders,
@@ -95,27 +96,33 @@ export function isCore({ detachment }: Stratagem): boolean {
 	return detachment === undefined;
 }
 
-/** Whether a side can use a stratagem for this type of attack, in the turn that it happens in. */
+/**
+ * Whether a side can use a stratagem for this type of attack, or for any without one, in the turn that the attack
+ * happens in.
+ */
 export function canUse(
 	{ attacks, turn }: Stratagem,
 	side: Side,
-	type: AttackType,
+	type?: AttackType,
 ): boolean {
-	if (!attacks.includes(type)) return false;
-	// Both players' units fight in every turn, but they only shoot in their own.
-	if (type === "melee" || turn === "either") return true;
-	return turn === (side === "attacker" ? "own" : "opponent");
+	return attacks.some((attack) => {
+		if (type && attack !== type) return false;
+		// Both players' units fight in every turn, but they only shoot in their own.
+		if (attack === "melee" || turn === "either") return true;
+		return turn === (side === "attacker" ? "own" : "opponent");
+	});
 }
 
 /**
  * The versions of these stratagems that are for a unit and change its side of a fight. Those for a character are there
  * once for each of them.
+ * @param type Missing for a defender that's attacked in both ways.
  */
 export function getStratagemOptions(
 	unit: BattleUnit,
 	stratagems: Stratagem[],
 	side: Side,
-	type: AttackType,
+	type?: AttackType,
 ): StratagemOption[] {
 	return stratagems
 		.filter((stratagem) => canUse(stratagem, side, type))
@@ -159,7 +166,7 @@ function getRules(
 function getChange(
 	unit: BattleUnit,
 	{ ability, parts: [part] }: StratagemRule,
-	type: AttackType,
+	type?: AttackType,
 ): StratagemOption["abilities"] {
 	const weapon = ability.weapon
 		?.split("/")
@@ -172,7 +179,7 @@ function getChange(
 	if (weapon === "") return [];
 
 	const effects = ability.effects
-		.filter(({ when }) => !when?.attack || when.attack === type)
+		.filter((effect) => isForAttack(effect, type))
 		.map((effect) => settleDice(unit, effect, part?.id));
 	return [{ effects, ...(weapon && { weapon }) }];
 }
@@ -210,13 +217,13 @@ export function isOptionUsed(
 }
 
 /**
- * Whether the stratagem that a side uses changes this type of attack. It's kept for when the type of attack
- * changes back.
+ * Whether the stratagem that a side uses changes this type of attack, or any without one. It's kept for when the type
+ * of attack changes back.
  */
 export function isUsed(
 	stratagem: BattleStratagem | null,
 	side: Side,
-	type: AttackType,
+	type?: AttackType,
 ): stratagem is BattleStratagem {
 	if (!stratagem || !canUse(stratagem, side, type)) return false;
 	const { abilities = [] } = stratagem.versions[stratagem.version] ?? {};

@@ -1,5 +1,28 @@
 import type { ReactNode } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+
+interface CardsProps {
+	/** Set while a newer result is simulated. */
+	isOutdated: boolean;
+	children: ReactNode;
+}
+
+/** The cards of a result. They fade if a newer one takes long, so that the old one isn't mistaken for it. */
+export function Cards({ isOutdated, children }: CardsProps) {
+	return (
+		<TooltipProvider>
+			<div
+				className={cn(
+					"flex flex-wrap gap-3 p-3 transition-opacity duration-300",
+					isOutdated && "opacity-50 delay-300",
+				)}
+			>
+				{children}
+			</div>
+		</TooltipProvider>
+	);
+}
 
 interface CardProps {
 	title: string;

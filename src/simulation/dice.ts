@@ -110,3 +110,12 @@ export function createRandom(seed: number): Random {
 		return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
 	};
 }
+
+/**
+ * Returns new dice for each run of a fight, whatever the runs before needed. So fights that only differ in what happens
+ * later on start the same way, and two units in a row do the same at first as the first one on its own.
+ */
+export function createRunDice(seed: number): () => Random {
+	const seeds = createRandom(seed);
+	return () => createRandom(Math.floor(seeds() * 2 ** 32));
+}

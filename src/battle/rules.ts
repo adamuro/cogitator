@@ -1,4 +1,5 @@
 import type { Ability, UnitAbility } from "@/catalogue/types";
+import { isForAttack } from "@/simulation/effects";
 import type { AttackType } from "@/simulation/types";
 import { getUnitArmyRules } from "./army-rules";
 import { describeAbility } from "./describe";
@@ -18,12 +19,15 @@ export interface SideRules {
 	detachments: UnitRule[];
 }
 
-/** The rules of the unit's army, enhancement and detachments that the player can switch for this type of attack. */
+/**
+ * The rules of the unit's army, enhancement and detachments that the player can switch for this type of attack, or for
+ * either without one.
+ */
 export function getSideRules(
 	unit: BattleUnit,
 	detachments: BattleDetachment[],
 	side: Ability["side"],
-	type: AttackType,
+	type?: AttackType,
 ): SideRules {
 	const isShown = (rule: { ability: UnitAbility }) =>
 		isSwitchable(rule, side, type);
@@ -35,12 +39,10 @@ export function getSideRules(
 }
 
 /** Describes what a rule does for this type of attack. What it does for the other one would only be in the way. */
-export function describeRule(ability: Ability, type: AttackType): string {
+export function describeRule(ability: Ability, type?: AttackType): string {
 	return describeAbility({
 		...ability,
-		effects: ability.effects.filter(
-			({ when }) => !when?.attack || when.attack === type,
-		),
+		effects: ability.effects.filter((effect) => isForAttack(effect, type)),
 	});
 }
 
@@ -52,7 +54,7 @@ function listRules({ army, enhancement, detachments }: SideRules) {
 /** Names the abilities that are switched on, or says what they do if others have the same name. */
 export function listActive(
 	rules: { ability: Ability; active: boolean }[],
-	type: AttackType,
+	type?: AttackType,
 ): string[] {
 	const names = rules.map(({ ability }) => ability.name);
 	const isShared = (name: string) =>
@@ -66,7 +68,7 @@ export function listActive(
 }
 
 /** Names the rules of a unit that are switched on. */
-export function listActiveRules(rules: SideRules, type: AttackType): string[] {
+export function listActiveRules(rules: SideRules, type?: AttackType): string[] {
 	return listActive(listRules(rules), type);
 }
 

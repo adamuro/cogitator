@@ -24,6 +24,7 @@ import {
 } from "./keywords";
 import type {
 	AttackingWeapon,
+	Fight,
 	MortalWounds,
 	Situation,
 	Target,
@@ -139,6 +140,23 @@ const NEVER = 7;
 /** Rolls that never succeed, or always, without any re-rolls. */
 const FAILURE: Check = { minimum: NEVER, critical: NEVER, rerollUpTo: 0 };
 const CRITICAL: Check = { minimum: 1, critical: 1, rerollUpTo: 0 };
+
+/**
+ * Works out every weapon of an attack against a target that has this many models left. Which of them are gone makes no
+ * difference, because only Blast and Cleave depend on them, and rules with as many dice as there are models.
+ */
+export function resolveAttack(
+	{ attack, target }: Fight,
+	models = countModels(target.groups),
+): ResolvedWeapon[] {
+	const groups = target.groups.map((group, index) => ({
+		...group,
+		models: index === 0 ? models : 0,
+	}));
+	return attack.weapons.map((weapon) =>
+		resolveWeapon(weapon, attack.situation, { ...target, groups }),
+	);
+}
 
 /** Works out everything that can be known about a weapon's attacks before rolling dice. */
 export function resolveWeapon(

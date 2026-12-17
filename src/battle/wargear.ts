@@ -1,3 +1,4 @@
+import { isForAttack } from "@/simulation/effects";
 import type { AttackType } from "@/simulation/types";
 import { getModelId, sumAmounts } from "./amounts";
 import type {
@@ -136,11 +137,12 @@ function replaces({ replaces = [] }: BattleWargear, name: string): boolean {
  * type of attack, and what else the models carry in its place, because it takes room that the wargear could
  * use. Attackers also have what they carry in place of their weapons, such as storm shields instead of storm
  * bolters. The attacker's wargear with weapons, such as gun drones, is among the weapons instead.
+ * @param type Missing for a defender that's attacked in both ways.
  */
 export function getWargearChoices(
 	unit: BattleUnit,
 	side: BattleAbility["side"],
-	type: AttackType,
+	type?: AttackType,
 ): BattleWargear[] {
 	const counts = getWargearCounts(unit);
 	const wargear = unit.wargear ?? [];
@@ -148,9 +150,7 @@ export function getWargearChoices(
 		abilities.some(
 			(ability) =>
 				ability.side === side &&
-				ability.effects.some(
-					({ when }) => !when?.attack || when.attack === type,
-				),
+				ability.effects.some((effect) => isForAttack(effect, type)),
 		);
 	const isWeapon = ({ partId, name }: BattleWargear) =>
 		side === "attack" &&

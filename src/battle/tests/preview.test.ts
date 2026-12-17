@@ -40,7 +40,7 @@ describe("The preview of a fight", () => {
 		expect(previewFight(battle)).toEqual({
 			attacker: "Squad",
 			defender: "Enemy",
-			attackType: "ranged",
+			type: "Shooting",
 			outcome: getOutcomes(result)[0],
 			destroyed: result.destroyed,
 			points: { total: 80, lost: getPointsLost(battle.defender, result) },
@@ -57,6 +57,30 @@ describe("The preview of a fight", () => {
 	it("leaves out the points of a unit that has none", () => {
 		const defender = createCustomUnit("Gun line");
 		expect(previewFight(createBattle({ defender }))?.points).toBeNull();
+	});
+
+	it("shows what several attackers do together", () => {
+		const other = createBattle({
+			attacker: createUnit(createSquad({ id: "raiders", name: "Raiders" })),
+			defender: null,
+			attackType: "melee",
+		});
+		const unarmed = {
+			...other,
+			attacker: createUnit(
+				createSquad({ id: "drones", name: "Drones", weapons: [] }),
+			),
+		};
+		const alone = previewFight(createBattle());
+		const together = previewFight(createBattle({ others: [other, unarmed] }));
+
+		expect(together).toMatchObject({
+			attacker: "Squad, Raiders, Drones",
+			defender: "Enemy",
+			type: "Shooting and fighting",
+		});
+		expect(together?.outcome.mean).toBeGreaterThan(alone?.outcome.mean ?? 0);
+		expect(together?.points?.lost).toBeGreaterThan(alone?.points?.lost ?? 0);
 	});
 
 	it("can't show a fight in which nothing happens", () => {
@@ -95,7 +119,7 @@ describe("The text of a preview", () => {
 	const preview: FightPreview = {
 		attacker: "Intercessor Squad",
 		defender: "Boyz",
-		attackType: "ranged",
+		type: "Shooting",
 		outcome,
 		destroyed: 0.02,
 		points: { total: 85, lost: 13.4 },
@@ -122,7 +146,7 @@ describe("The text of a preview", () => {
 		expect(
 			describeResult({
 				...preview,
-				attackType: "melee",
+				type: "Fighting",
 				outcome: wounds,
 				destroyed: 0.002,
 				points: null,

@@ -321,7 +321,7 @@ function AccountFights({
 
 	async function save(name: string, fight: SharedFight): Promise<SaveResult> {
 		try {
-			await saving.mutateAsync({ name, fight });
+			await saving.mutateAsync({ name: toName(name), fight });
 			return "saved";
 		} catch (error) {
 			const isFull =

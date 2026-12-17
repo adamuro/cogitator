@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { getOwnLosses } from "@/battle/attackers";
 import type { ColorSlots } from "@/battle/colors";
 import { getOutcomes, type Outcome } from "@/battle/outcome";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { getPoints } from "@/battle/points";
 import type { BattleAnalysis } from "@/hooks/analysis";
-import { cn } from "@/lib/utils";
+import { getActivationsNeeded } from "@/simulation/repeats";
 import { AtLeastChart } from "./at-least-chart";
 import { AttackChart } from "./attack-chart";
+import { Cards } from "./card";
 import { DamageChart } from "./damage-chart";
 import { LossChart } from "./loss-chart";
 import { DestroyedChart, RemainingChart } from "./repeat-charts";
@@ -18,60 +19,73 @@ import { WeaponTable } from "./weapon-table";
 import { getWeaponSummaries } from "./weapons";
 
 interface ResultsProps {
+	/** What the first card is called. */
+	title: string;
 	analysis: BattleAnalysis;
 	colors: ColorSlots;
+	/** What the player measures the result in, or null for what's most useful. */
+	noun: Outcome["noun"] | null;
+	onChooseNoun: (noun: Outcome["noun"]) => void;
 	/** Set while a newer battle is simulated. */
 	isOutdated: boolean;
 }
 
-export function Results({ analysis, colors, isOutdated }: ResultsProps) {
+/** What one unit does to its target. */
+export function Results({
+	title,
+	analysis,
+	colors,
+	noun,
+	onChooseNoun,
+	isOutdated,
+}: ResultsProps) {
 	const { battle, fight, result, repeats } = analysis;
-	const [noun, setNoun] = useState<Outcome["noun"] | null>(null);
+	const { attacker, defender } = battle;
 	const outcomes = getOutcomes(result);
 	const outcome = outcomes.find((other) => other.noun === noun) ?? outcomes[0];
 	const weapons = getWeaponSummaries(analysis, colors);
-	if (!battle.defender || !outcome) return null;
+	if (!attacker || !defender || !outcome) return null;
 
 	return (
-		<TooltipProvider>
-			<div
-				className={cn(
-					"flex flex-wrap gap-3 p-3 transition-opacity duration-300",
-					// Fades if a new result takes long, so that the old one isn't mistaken for it.
-					isOutdated && "opacity-50 delay-300",
-				)}
-			>
-				<ResultCard
-					defender={battle.defender}
-					result={result}
-					outcome={outcome}
-					onChoose={setNoun}
-				/>
-				<StepCard result={result} weapons={weapons} />
-				<AttackChart weapons={weapons} />
-				{weapons.length > 1 && <DamageChart weapons={weapons} />}
-				<WeaponTable weapons={weapons} fight={fight} result={result} />
-				<LossChart
-					defender={battle.defender}
-					result={result}
-					outcome={outcome}
-				/>
-				<AtLeastChart outcome={outcome} weapons={weapons} />
-				{repeats?.value && (
-					<>
-						<RemainingChart
-							repeats={repeats.value}
-							outcome={outcome}
-							isOutdated={repeats.battle !== battle}
-						/>
-						<DestroyedChart
-							repeats={repeats.value}
-							isOutdated={repeats.battle !== battle}
-						/>
-					</>
-				)}
-				<Statistics analysis={analysis} outcome={outcome} />
-			</div>
-		</TooltipProvider>
+		<Cards isOutdated={isOutdated}>
+			<ResultCard
+				title={title}
+				defender={defender}
+				result={result}
+				outcome={outcome}
+				onChoose={onChooseNoun}
+			/>
+			<StepCard result={result} weapons={weapons} />
+			<AttackChart parts={weapons} />
+			{weapons.length > 1 && (
+				<DamageChart title="Damage by weapon" parts={weapons} />
+			)}
+			<WeaponTable weapons={weapons} fight={fight} result={result} />
+			<LossChart defender={defender} result={result} outcome={outcome} />
+			<AtLeastChart outcome={outcome} all="all weapons" parts={weapons} />
+			{repeats?.value && (
+				<>
+					<RemainingChart
+						repeats={repeats.value}
+						outcome={outcome}
+						isOutdated={repeats.battle !== battle}
+					/>
+					<DestroyedChart
+						repeats={repeats.value}
+						isOutdated={repeats.battle !== battle}
+					/>
+				</>
+			)}
+			<Statistics
+				defender={defender}
+				result={result}
+				outcome={outcome}
+				cost={getPoints(attacker)}
+				ownLosses={getOwnLosses([
+					{ unit: attacker, weapons: fight.attack.weapons, chance: 1 },
+				])}
+				activations={getActivationsNeeded(fight, result)}
+			/>
+		</Cards>
 	);
 }

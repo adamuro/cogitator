@@ -18,7 +18,8 @@ import { PanelSection } from "./panel-section";
 interface ArmyRulesProps {
 	unit: BattleUnit;
 	side: Ability["side"];
-	attackType: AttackType;
+	/** Missing for a defender that's attacked in both ways. */
+	attackType?: AttackType;
 	detachments: BattleDetachment[];
 	onChange: (unit: BattleUnit) => void;
 	onChangeDetachments: (detachments: BattleDetachment[]) => void;
@@ -102,7 +103,7 @@ interface RulesProps<Source extends Switchable> {
 	unit: BattleUnit;
 	/** Those that change this side of the fight. */
 	rules: UnitRule<Source>[];
-	attackType: AttackType;
+	attackType?: AttackType;
 	/** Gets what a rule comes from, such as the detachment, once the player switches it. */
 	onChange: (source: Source) => void;
 }

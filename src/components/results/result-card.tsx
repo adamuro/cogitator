@@ -19,6 +19,7 @@ import { type Figure, Figures, getSpread } from "./figures";
 import { TableToggle } from "./table-toggle";
 
 interface ResultCardProps {
+	title: string;
 	defender: BattleUnit;
 	result: SimulationResult;
 	outcome: Outcome;
@@ -26,8 +27,9 @@ interface ResultCardProps {
 	onChoose: (noun: Outcome["noun"]) => void;
 }
 
-/** The result of the whole activation, which comes first. */
+/** The result of the whole attack, which comes first. */
 export function ResultCard({
+	title,
 	defender,
 	result,
 	outcome,
@@ -61,7 +63,7 @@ export function ResultCard({
 
 	return (
 		<Card
-			title="Result"
+			title={title}
 			wide
 			action={
 				<div className="flex items-center gap-2">

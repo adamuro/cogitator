@@ -291,6 +291,48 @@ describe("units that are engaged", () => {
 	});
 });
 
+describe("protection against one enemy unit", () => {
+	const isAgainstOne = (effect: string) =>
+		readStratagem(createRow(effect)).againstOne;
+
+	test("ends once that unit has attacked", () => {
+		expect(
+			isAgainstOne(
+				"Until the attacking unit has finished making its attacks, each time an attack targets your unit, worsen the Armour Penetration characteristic of that attack by 1.",
+			),
+		).toBe(true);
+		expect(
+			isAgainstOne(
+				"Until that enemy unit has attacked, your unit has the Feel No Pain 5+ ability.",
+			),
+		).toBe(true);
+	});
+
+	test("can be about the attacks of that unit", () => {
+		expect(
+			isAgainstOne(
+				"Until the end of the phase, each time a model in that enemy unit makes an attack, subtract 1 from the Hit roll.",
+			),
+		).toBe(true);
+	});
+
+	test("isn't what protects a unit for the rest of the phase", () => {
+		expect(
+			isAgainstOne(
+				"Until the end of the phase, each time an attack targets your unit, subtract 1 from the Wound roll.",
+			),
+		).toBeUndefined();
+	});
+
+	test("isn't what helps a unit that attacks", () => {
+		expect(
+			isAgainstOne(
+				"Until that unit has attacked, your unit's attacks have [LETHAL HITS].",
+			),
+		).toBeUndefined();
+	});
+});
+
 test("can change the Damage of an attack whose saving throw failed to 0", () => {
 	expect(
 		readVersions(

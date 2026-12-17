@@ -1,7 +1,14 @@
 import { describe, expect, test } from "@jest/globals";
 import type { Stratagem, Unit } from "@/catalogue/types";
 import { NO_DETACHMENTS } from "../detachments";
-import { describeFight, openFight, rebuildFight, shareFight } from "../share";
+import {
+	describeFight,
+	isSharedFight,
+	openFight,
+	rebuildFight,
+	shareFight,
+} from "../share";
+import { getSide } from "../sides";
 import { NO_SITUATION } from "../simulation";
 import { NO_STRATAGEMS } from "../stratagems";
 import type { Battle } from "../types";
@@ -154,6 +161,66 @@ describe("A shared fight", () => {
 		expect(() =>
 			rebuildFight(share(createBattle()), byId([enemy]), stratagems),
 		).toThrow();
+	});
+});
+
+describe("A shared fight with several attackers", () => {
+	const changed = getSide(createChangedBattle(), "attacker");
+	const battle = createBattle({
+		others: [
+			changed,
+			getSide(createBattle({ attackType: "melee" }), "attacker"),
+		],
+	});
+
+	test("opens as it was, with everything about each of them", async () => {
+		const code = await shareFight(battle, datasheets, stratagems);
+		expect(await openFight(code, datasheets, stratagems)).toEqual(
+			JSON.parse(JSON.stringify(battle)),
+		);
+	});
+
+	test("describes each of them like a fight with just that side", () => {
+		expect(share(battle).a).toEqual([
+			share(changed),
+			{
+				v: 1,
+				u: [["squad"], null],
+				g: [null, null],
+				x: { attackType: "melee" },
+			},
+		]);
+	});
+
+	test("only takes attackers from the list of them, without anything else", () => {
+		const { a, ...shared } = share(battle);
+		const others = { others: [[{ attacker: null }]] };
+
+		expect(
+			rebuildFight({ ...shared, x: others }, datasheets, stratagems),
+		).toEqual(JSON.parse(JSON.stringify(createBattle())));
+		const [other] =
+			rebuildFight(
+				{ ...shared, a: [share(createBattle())] },
+				datasheets,
+				stratagems,
+			).others ?? [];
+		expect(other?.attacker).not.toBeNull();
+		expect(other?.defender).toBeNull();
+	});
+
+	test("has to have an attacker in every place, and no more than there's room for", () => {
+		const shared = share(battle);
+		const [other] = shared.a;
+		const isValid = (a: unknown) => isSharedFight({ ...shared, a });
+
+		expect(isSharedFight(shared)).toBe(true);
+		expect(isValid(Array.from({ length: 7 }, () => other))).toBe(true);
+		expect(isValid(Array.from({ length: 8 }, () => other))).toBe(false);
+		expect(isValid([{ ...other, u: [null, ["squad"]] }])).toBe(false);
+		expect(isValid([{ ...other, a: [other] }])).toBe(false);
+		expect(isValid([{ ...other, g: "fire" }])).toBe(false);
+		expect(isValid({})).toBe(false);
 	});
 });
 

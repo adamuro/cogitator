@@ -9,7 +9,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
-import { UnitBrowser } from "./unit-browser";
+import { type FightingUnit, UnitBrowser } from "./unit-browser";
 
 interface UnitPickerProps {
 	title: string;
@@ -17,6 +17,8 @@ interface UnitPickerProps {
 	army?: string;
 	/** The id of the datasheet that's chosen already. */
 	chosen?: string;
+	/** The units that are in the fight already, if the new one joins them rather than taking the place of one. */
+	inFight?: FightingUnit[];
 	onSelect: (unit: BattleUnit) => void;
 	/** Called with the unit that the player saved earlier and chose now. */
 	onOpenSaved: (saved: SavedFight) => void;
@@ -29,6 +31,7 @@ export function UnitPicker({
 	side,
 	army,
 	chosen,
+	inFight,
 	onSelect,
 	onOpenSaved,
 	children,
@@ -55,6 +58,13 @@ export function UnitPicker({
 					side={side}
 					army={army}
 					chosen={chosen}
+					inFight={inFight?.map((unit) => ({
+						...unit,
+						onSelect: () => {
+							unit.onSelect();
+							setIsOpen(false);
+						},
+					}))}
 					onSelect={(unit) => {
 						onSelect(unit);
 						setIsOpen(false);

@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getAttackers } from "@/battle/attackers";
 import { getFight } from "@/battle/simulation";
 import type { Battle } from "@/battle/types";
-import type { Repeats } from "@/simulation/repeats";
+import type { Progress } from "@/simulation/progress";
+import type { SequenceResult } from "@/simulation/sequence";
 import type { Fight, SimulationResult } from "@/simulation/types";
-import type { AnalysisRequest, AnalysisResponse } from "@/simulation/worker";
+import type {
+	Simulated,
+	SimulationRequest,
+	SimulationResponse,
+} from "@/simulation/worker";
 
 export interface BattleAnalysis {
 	/** What was simulated. The player may have changed something since then. */
@@ -11,7 +17,7 @@ export interface BattleAnalysis {
 	fight: Fight;
 	result: SimulationResult;
 	/** Null if it takes too many activations like this one to destroy the unit. */
-	repeats?: Detail<Repeats | null>;
+	repeats?: Detail<Progress | null>;
 }
 
 /** Something that takes longer to find out. Until it's ready, it belongs to an earlier battle. */
@@ -20,41 +26,25 @@ interface Detail<T> {
 	value: T;
 }
 
-interface AnalysisState {
+interface AnalysisState<Analysis> {
 	/** Null if nothing can happen. It can belong to an earlier battle while the new one is simulated. */
-	analysis: BattleAnalysis | null;
+	analysis: Analysis | null;
 	/** Set if the battle couldn't be simulated. */
 	isFailed: boolean;
 }
 
 /** Simulates a battle in the background every time it changes. */
-export function useAnalysis(battle: Battle): AnalysisState {
-	const worker = useRef<Worker>(null);
-	const lastId = useRef(0);
+export function useAnalysis(battle: Battle): AnalysisState<BattleAnalysis> {
+	const simulate = useSimulator();
 	const [analysis, setAnalysis] = useState<BattleAnalysis | null>(null);
 	const [failed, setFailed] = useState<Battle | null>(null);
 
 	useEffect(() => {
-		worker.current = new Worker(
-			new URL("../simulation/worker.ts", import.meta.url),
-		);
-		return () => worker.current?.terminate();
-	}, []);
-
-	useEffect(() => {
-		const id = ++lastId.current;
 		const fight = getFight(battle);
-		if (!fight || !worker.current) {
-			setAnalysis(null);
-			return;
-		}
-
-		worker.current.onmessage = ({ data }: MessageEvent<AnalysisResponse>) => {
-			if (data.id !== id) return;
-
-			const { result, repeats, isFailed } = data;
+		if (!fight) setAnalysis(null);
+		simulate(fight && { fight }, ({ result, repeats, isFailed }) => {
 			if (isFailed) setFailed(battle);
-			if (result) {
+			if (fight && result) {
 				setAnalysis((previous) => ({ ...previous, battle, fight, result }));
 			}
 			if (repeats !== undefined) {
@@ -63,14 +53,105 @@ export function useAnalysis(battle: Battle): AnalysisState {
 						previous && { ...previous, repeats: { battle, value: repeats } },
 				);
 			}
-		};
-		// Failures of the fights themselves come as messages. This is for the worker itself.
-		worker.current.onerror = (event) => {
-			event.preventDefault();
-			setFailed(battle);
-		};
-		worker.current.postMessage({ id, fight } satisfies AnalysisRequest);
-	}, [battle]);
+		});
+	}, [battle, simulate]);
 
 	return { analysis, isFailed: failed === battle };
+}
+
+/** What happens while several units attack the same target, and what each of them does on its own. */
+export interface SequenceAnalysis {
+	/** The fight of each unit as it was simulated. The player may have changed something since then. */
+	attacks: Battle[];
+	/** Null for a unit that can't attack. */
+	fights: (Fight | null)[];
+	sequence: SequenceResult;
+	alone: (SimulationResult | null)[];
+}
+
+/** What one of several units does on its own. It's null if it can't attack. */
+export function pickAttack(
+	{ attacks, fights, alone }: SequenceAnalysis,
+	index: number,
+): BattleAnalysis | null {
+	const battle = attacks[index];
+	const fight = fights[index];
+	const result = alone[index];
+	return battle && fight && result ? { battle, fight, result } : null;
+}
+
+/**
+ * Simulates the attacks of several units in the background every time they change.
+ * @param attacks Null while there's just one, which is an ordinary battle.
+ */
+export function useSequence(
+	attacks: Battle[] | null,
+): AnalysisState<SequenceAnalysis> {
+	const simulate = useSimulator();
+	const [analysis, setAnalysis] = useState<SequenceAnalysis | null>(null);
+	const [failed, setFailed] = useState<Battle[] | null>(null);
+
+	useEffect(() => {
+		const attackers = getAttackers(attacks ?? []);
+		const canAttack = attackers.some((attacker) => attacker !== null);
+		if (!canAttack) setAnalysis(null);
+		simulate(
+			canAttack ? { attackers } : null,
+			({ sequence, alone, isFailed }) => {
+				if (isFailed) setFailed(attacks);
+				if (attacks && sequence && alone) {
+					const fights = attackers.map((attacker) => attacker?.fight ?? null);
+					setAnalysis({ attacks, fights, sequence, alone });
+				}
+			},
+		);
+	}, [attacks, simulate]);
+
+	return { analysis, isFailed: attacks !== null && failed === attacks };
+}
+
+/**
+ * Returns a function that simulates something in the background, or nothing. Only what was asked for last is answered,
+ * in as many parts as it takes.
+ */
+function useSimulator() {
+	const worker = useRef<Worker>(null);
+	const lastId = useRef(0);
+
+	useEffect(
+		() => () => {
+			worker.current?.terminate();
+			worker.current = null;
+		},
+		[],
+	);
+
+	return useCallback(
+		(
+			simulated: Simulated | null,
+			onResponse: (response: Omit<SimulationResponse, "id">) => void,
+		) => {
+			const id = ++lastId.current;
+			if (!simulated) return;
+
+			worker.current ??= new Worker(
+				new URL("../simulation/worker.ts", import.meta.url),
+			);
+			worker.current.onmessage = ({
+				data,
+			}: MessageEvent<SimulationResponse>) => {
+				if (data.id === lastId.current) onResponse(data);
+			};
+			// Failures of the fights themselves come as messages. This is for the worker itself.
+			worker.current.onerror = (event) => {
+				event.preventDefault();
+				onResponse({ isFailed: true });
+			};
+			worker.current.postMessage({
+				...simulated,
+				id,
+			} satisfies SimulationRequest);
+		},
+		[],
+	);
 }

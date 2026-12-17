@@ -666,6 +666,43 @@ describe("stratagems", () => {
 		).toHaveLength(1);
 	});
 
+	test("can be used for either type of attack if a unit is attacked in both ways", () => {
+		const list = [
+			fire,
+			wall,
+			createStratagem({ id: "late", turn: "opponent" }),
+		];
+		const shield: BattleStratagem = { ...wall, version: 0 };
+		const parry: Effect = { ...minusOneToWound, when: { attack: "melee" } };
+		const counter = createStratagem({
+			id: "counter",
+			attacks: ["melee"],
+			versions: [
+				{
+					cp: 1,
+					abilities: [{ name: "Counter", side: "defence", effects: [parry] }],
+				},
+			],
+		});
+
+		expect(list.map((stratagem) => canUse(stratagem, "defender"))).toEqual([
+			false,
+			true,
+			true,
+		]);
+		expect(
+			getStratagemOptions(createSide(), [...list, counter], "defender").map(
+				({ stratagem, abilities }) => [stratagem.id, abilities[0]?.effects],
+			),
+		).toEqual([
+			["wall", [minusOneToWound]],
+			["counter", [parry]],
+		]);
+		expect(isUsed(shield, "defender")).toBe(true);
+		expect(isUsed({ ...counter, version: 0 }, "defender")).toBe(true);
+		expect(isUsed({ ...fire, version: 0 }, "defender")).toBe(false);
+	});
+
 	test("are only used for the attacks that they change", () => {
 		const used: BattleStratagem = { ...fire, version: 0 };
 

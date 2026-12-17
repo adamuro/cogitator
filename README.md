@@ -1,6 +1,6 @@
 # Cogitator
 
-Shows how a fight between two Warhammer 40,000 units will usually end. You choose an attacker and a defender, and the app plays out the activation 10,000 times with the 11th edition rules.
+Shows how a fight between two Warhammer 40,000 units will usually end. You choose an attacker and a defender, and the app plays out the activation 10,000 times with the 11th edition rules. More units can then attack the same target, one after the other.
 
 ## Getting started
 
@@ -37,13 +37,13 @@ The "Check core rules" workflow does the same every Monday and fails if anything
 
 ## Where things are
 
-| Folder                   | Contents                                                                                       |
-| ------------------------ | ---------------------------------------------------------------------------------------------- |
-| `src/simulation`         | The rules of an activation. This runs in a web worker.                                         |
-| `src/catalogue`          | The units of the game: the search, and the import of the Wahapedia tables.                     |
-| `src/battle`             | The two units as the player has set them up, and what the simulation needs to know about them. |
-| `src/components/battle`  | The page, and the panels of the two units.                                                     |
-| `src/components/results` | The charts and tables.                                                                         |
+| Folder                   | Contents                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| `src/simulation`         | The rules of an activation, and of several in a row. This runs in a web worker.            |
+| `src/catalogue`          | The units of the game: the search, and the import of the Wahapedia tables.                 |
+| `src/battle`             | The units as the player has set them up, and what the simulation needs to know about them. |
+| `src/components/battle`  | The page, and the panels of both sides.                                                    |
+| `src/components/results` | The charts and tables.                                                                     |
 
 ## How the rules are read
 
@@ -60,6 +60,7 @@ The "Check core rules" workflow does the same every Monday and fails if anything
 - **Miracle and Fate dice** replace one roll of the activation with an unmodified roll of their value. The attacker uses one on the weapon that gains most from it, and the defender on the most dangerous attack whose save it passes, even when its weapon attacks last. The defender decides before rolling the save, and such a roll isn't re-rolled.
 - **Limited re-rolls**, like a Command Re-roll, are used once that gains at least as much on average as keeping them for the rolls still to come. Of several dice rolled together, one is re-rolled. Nothing re-rolls the hit rolls of indirect fire and Fire Overwatch.
 - **The last model** that Damage 0, or a die or re-roll for its saves, can protect gets whichever choice gives it the best chance to survive the activation, worked out from everything that the remaining attacks can do. So it doesn't die holding them back for a later weapon, and it keeps a die when the save would likely succeed anyway.
+- **Several attackers**, up to eight, attack one after the other, each of them what the ones before have left. What the defender can only use a few times, such as Damage 0 or a Miracle dice, has to last for all of them. A stratagem that only works against one enemy unit, such as Armour of Contempt, is used once while they shoot and once while they fight, each time against the attacker where it saves the most wounds in the end. Two attackers can't use the same stratagem in the same phase.
 - **Mortal wounds** of rules like Explosives come before the attacks, or after them if the rule says so. Those of a phase go with its attacks, those of a charge need the unit to have charged, and the others can go with any attack. In the charts, the dice are attacks, and each mortal wound is a hit, a wound and unsaved. Rules that need the target to fail a test, to move or to be destroyed aren't included.
 - **Lethal Hits** are used unless the attack is better off with a chance of a critical wound.
 - **Damage re-rolls** are used for results below the average.

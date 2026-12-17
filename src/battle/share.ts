@@ -1,6 +1,8 @@
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { diff, type Json, patch } from "@/lib/patch";
+import { MAX_ATTACKERS } from "./attackers";
 import { getEnhancementOptions, setEnhancement } from "./enhancements";
+import { getSide } from "./sides";
 import { NO_SITUATION } from "./simulation";
 import type {
 	Battle,
@@ -27,6 +29,8 @@ export interface SharedFight {
 	e?: [string | null, string | null];
 	/** What's different from the fight that all of these make on their own. */
 	x?: Json;
+	/** The attackers after the first one, if there are any, each as a fight with just that side. */
+	a?: Omit<SharedFight, "a">[];
 }
 
 /** Turns a fight into the code of a link, which openFight() turns back into it. */
@@ -56,7 +60,7 @@ export async function openFight(
 
 /** Describes a fight by what's needed to make it again: see SharedFight. */
 export function describeFight(
-	battle: Battle,
+	{ others = [], ...battle }: Battle,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
 	detachments: ReadonlyMap<string, Detachment> = new Map(),
@@ -90,7 +94,15 @@ export function describeFight(
 	};
 	const base = createFight(shared, datasheets, stratagems, detachments);
 	const changes = diff(toJson(base), toJson(battle));
-	return changes === undefined ? shared : { ...shared, x: changes };
+	return {
+		...shared,
+		...(changes !== undefined && { x: changes }),
+		...(others.length > 0 && {
+			a: others.map((other) =>
+				describeFight(other, datasheets, stratagems, detachments),
+			),
+		}),
+	};
 }
 
 /** Makes a described fight again, with the current rules. Throws if a datasheet is missing. */
@@ -102,9 +114,16 @@ export function rebuildFight(
 ): Battle {
 	const base = toJson(createFight(shared, datasheets, stratagems, detachments));
 	// The changes have the same shape as the fight, which the app checks again when it shows it.
-	return (shared.x === undefined
+	const { others: _, ...battle } = (shared.x === undefined
 		? base
 		: patch(base, shared.x)) as unknown as Battle;
+	const others = shared.a?.map((other) =>
+		getSide(
+			rebuildFight(other, datasheets, stratagems, detachments),
+			"attacker",
+		),
+	);
+	return others ? { ...battle, others } : battle;
 }
 
 /** A unit without any datasheets, which they're attached to one by one. */
@@ -179,6 +198,17 @@ function toJson(value: unknown): Json {
 
 /** Whether a value describes a fight, as far as the format goes: the datasheets in it may be gone. */
 export function isSharedFight(value: unknown): value is SharedFight {
+	if (!isOneFight(value)) return false;
+	if (!("a" in value)) return true;
+	return (
+		Array.isArray(value.a) &&
+		value.a.length < MAX_ATTACKERS &&
+		value.a.every((other) => isOneFight(other) && !("a" in other) && other.u[0])
+	);
+}
+
+/** Whether a value describes a fight with one attacker, without a look at what it says about others. */
+function isOneFight(value: unknown): value is SharedFight {
 	const isPair = (pair: unknown, isValue: (item: unknown) => boolean) =>
 		Array.isArray(pair) &&
 		pair.length === 2 &&

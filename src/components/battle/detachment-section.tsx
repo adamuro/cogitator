@@ -25,9 +25,12 @@ import { StratagemMenu } from "./stratagems";
 interface DetachmentSectionProps {
 	side: Side;
 	unit: BattleUnit;
-	attackType: AttackType;
+	/** Missing for a defender that's attacked in both ways. */
+	attackType?: AttackType;
 	/** The stratagem that the unit is targeted with. */
 	stratagem: BattleStratagem | null;
+	/** Those that other units are targeted with in the same phase, with the names of the units, by their ids. */
+	taken?: ReadonlyMap<string, string>;
 	/** Those that the army of the unit is organised in. */
 	detachments: BattleDetachment[];
 	onChange: (unit: BattleUnit) => void;
@@ -41,6 +44,7 @@ export function DetachmentSection({
 	unit,
 	attackType,
 	stratagem,
+	taken,
 	detachments,
 	onChange,
 	onChangeStratagem,
@@ -105,6 +109,7 @@ export function DetachmentSection({
 					unit={unit}
 					attackType={attackType}
 					used={stratagem}
+					taken={taken}
 					chosen={detachments}
 					onChange={onChangeStratagem}
 				/>

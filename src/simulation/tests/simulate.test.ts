@@ -946,6 +946,8 @@ describe("Damage 0", () => {
 		const { weapons, slain } = fight(
 			[gun, { ...lascannon, ap: 2 }],
 			createGhostkeel(once, 2),
+			{},
+			100_000,
 		);
 
 		expect(weapons[0]?.slain.mean).toBeCloseTo((5 / 12) * (2 / 3), 2);

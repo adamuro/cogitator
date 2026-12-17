@@ -9,7 +9,8 @@ import { PanelSection } from "./panel-section";
 interface AbilitiesProps {
 	unit: BattleUnit;
 	side: BattleAbility["side"];
-	attackType: AttackType;
+	/** Missing for a defender that's attacked in both ways. */
+	attackType?: AttackType;
 	onChange: (unit: BattleUnit) => void;
 }
 

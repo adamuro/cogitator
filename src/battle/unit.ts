@@ -1,6 +1,7 @@
 import type { Unit } from "@/catalogue/types";
 import {
 	type Effect,
+	isForAttack,
 	isSubstitute,
 	type SubstituteEffect,
 } from "@/simulation/effects";
@@ -223,11 +224,11 @@ export function isForModel(
 		: model.partId === partId;
 }
 
-/** Returns the abilities from the datasheets of a unit that matter for this type of attack. */
+/** Returns the abilities from the datasheets of a unit that matter for this type of attack, or for any without one. */
 export function getDatasheetAbilities(
 	{ parts, models, abilities }: BattleUnit,
 	side: BattleAbility["side"],
-	type: AttackType,
+	type?: AttackType,
 ): BattleAbility[] {
 	return abilities.filter(
 		(ability) =>
@@ -236,7 +237,7 @@ export function getDatasheetAbilities(
 			(!ability.leading || ability.partId !== parts[0]?.id) &&
 			(!ability.characters ||
 				models.some((model) => isForModel(ability, model))) &&
-			ability.effects.some(({ when }) => !when?.attack || when.attack === type),
+			ability.effects.some((effect) => isForAttack(effect, type)),
 	);
 }
 

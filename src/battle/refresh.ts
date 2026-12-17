@@ -1,4 +1,5 @@
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
+import { MAX_ATTACKERS } from "./attackers";
 import { NO_DETACHMENTS, refreshDetachments } from "./detachments";
 import { refreshEnhancement } from "./enhancements";
 import { fitSituation } from "./situation";
@@ -30,7 +31,7 @@ interface Item {
  * Saved fights have their own copies of the datasheets, stratagems and detachments, which get the latest rules
  * once the catalogue has loaded. Their models are then brought within the limits, which can be lower than
  * before, and a stratagem, detachment or enhancement that its unit can no longer use is left out. Facts about the fight
- * that they don't know of yet aren't true.
+ * that they don't know of yet aren't true. Each attacker after the first one is treated the same.
  */
 export function fitBattle(
 	battle: Battle,
@@ -87,9 +88,16 @@ export function fitBattle(
 	}
 
 	const situation = fitSituation(battle.situation, attacker, defender);
+	const { others: savedOthers, ...rest } = battle;
+	const others = attacker
+		? fitOthers(savedOthers, (other) =>
+				fitBattle(other, datasheets, stratagems, detachments),
+			)
+		: undefined;
 
 	return attacker === battle.attacker &&
 		defender === battle.defender &&
+		others === savedOthers &&
 		situation === battle.situation &&
 		used.attacker === saved?.attacker &&
 		used.defender === saved?.defender &&
@@ -97,13 +105,27 @@ export function fitBattle(
 		fitted.defender === organised?.defender
 		? battle
 		: {
-				...battle,
+				...rest,
 				attacker,
 				defender,
 				situation,
 				stratagems: used,
 				detachments: fitted,
+				...(others && { others }),
 			};
+}
+
+/** Brings the attackers after the first one up to date, as many as there can be. It's nothing if there are none. */
+function fitOthers(
+	saved: Battle[] | undefined,
+	fit: (other: Battle) => Battle,
+): Battle[] | undefined {
+	if (!Array.isArray(saved)) return undefined;
+	const others = saved
+		.filter((other) => other?.attacker)
+		.slice(0, MAX_ATTACKERS - 1)
+		.map(fit);
+	return others.length > 0 ? keepIfSame(others, saved) : undefined;
 }
 
 /** Whether a saved value is a stratagem, rather than nothing or a list of them. */

@@ -1,12 +1,14 @@
 import { PanelLeftOpen, PanelRightOpen } from "lucide-react";
-import type { BattleUnit, Side } from "@/battle/types";
-import { getUnitName } from "@/battle/unit";
+import type { Side } from "@/battle/types";
 import { cn } from "@/lib/utils";
 import { SideIcon } from "./unit-header";
 
 interface FoldedPanelProps {
 	side: Side;
-	unit: BattleUnit;
+	/** What the panel is for, such as "Attacker". */
+	title: string;
+	/** The name of the unit, or of all of them. */
+	name: string;
 	/** Whether the whole column is folded, so that it's narrow on smaller screens too. */
 	isNarrow: boolean;
 	onUnfold: () => void;
@@ -18,18 +20,20 @@ interface FoldedPanelProps {
  */
 export function FoldedPanel({
 	side,
-	unit,
+	title,
+	name,
 	isNarrow,
 	onUnfold,
 }: FoldedPanelProps) {
 	const isAttacker = side === "attacker";
+	const action = `Show the ${title.toLowerCase()}`;
 
 	return (
 		<button
 			type="button"
 			onClick={onUnfold}
-			aria-label={`Show the ${side}`}
-			title={`Show the ${side}`}
+			aria-label={action}
+			title={action}
 			className={cn(
 				"hidden size-full items-center gap-3 px-5 py-4 text-left text-muted-foreground transition-colors outline-none hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:flex",
 				"wide:flex-col wide:px-0 wide:py-5",
@@ -52,7 +56,7 @@ export function FoldedPanel({
 					isNarrow && "lg:[writing-mode:vertical-rl]",
 				)}
 			>
-				{getUnitName(unit)}
+				{name}
 			</span>
 		</button>
 	);

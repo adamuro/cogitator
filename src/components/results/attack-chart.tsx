@@ -1,12 +1,12 @@
 "use client";
 
 import { formatChance, formatNumber } from "@/battle/outcome";
-import { useTooltip } from "@/components/ui/tooltip";
+import { useTitledTooltip } from "@/components/ui/tooltip";
 import type { Step } from "@/simulation/types";
 import { Card } from "./card";
 import { Legend } from "./legend";
+import type { PartSummary } from "./parts";
 import { STEP_LABELS } from "./steps";
-import type { WeaponSummary } from "./weapons";
 
 /** The steps before damage, when attacks are still counted. */
 const STAGES = [
@@ -16,13 +16,13 @@ const STAGES = [
 	"unsaved",
 ] as const satisfies Step[];
 
-/** Shows how many attacks are left after each roll, and which weapons they're from. */
-export function AttackChart({ weapons }: { weapons: WeaponSummary[] }) {
-	const getTooltip = useTooltip();
+/** Shows how many attacks are left after each roll, and which weapons or units they're from. */
+export function AttackChart({ parts }: { parts: PartSummary[] }) {
+	const getTooltip = useTitledTooltip();
 	const stages = STAGES.map((key) => ({
 		key,
 		label: STEP_LABELS[key],
-		total: weapons.reduce((sum, weapon) => sum + weapon[key].mean, 0),
+		total: parts.reduce((sum, part) => sum + part[key].mean, 0),
 	}));
 	const longest = Math.max(...stages.map(({ total }) => total));
 
@@ -40,17 +40,19 @@ export function AttackChart({ weapons }: { weapons: WeaponSummary[] }) {
 								</span>
 							</div>
 							<div className="flex h-6 items-center gap-0.5">
-								{weapons.map((weapon) => (
+								{parts.map((part) => (
 									<div
-										key={weapon.id}
-										{...getTooltip([
-											formatNumber(weapon[key].mean),
-											`${label.toLowerCase()} with ${weapon.name}`,
-										])}
+										key={part.id}
+										{...getTooltip({
+											title: part.name,
+											rows: [
+												[formatNumber(part[key].mean), label.toLowerCase()],
+											],
+										})}
 										className="h-full transition-[width] duration-300 last-of-type:rounded-r-[4px] hover:brightness-125"
 										style={{
-											width: `${(weapon[key].mean / longest) * 85}%`,
-											backgroundColor: weapon.color,
+											width: `${(part[key].mean / longest) * 85}%`,
+											backgroundColor: part.color,
 										}}
 									/>
 								))}
@@ -60,7 +62,7 @@ export function AttackChart({ weapons }: { weapons: WeaponSummary[] }) {
 					);
 				})}
 			</ol>
-			{weapons.length > 1 && <Legend items={weapons} />}
+			{parts.length > 1 && <Legend items={parts} />}
 		</Card>
 	);
 }

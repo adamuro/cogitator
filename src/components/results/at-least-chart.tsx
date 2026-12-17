@@ -6,18 +6,20 @@ import {
 	type Outcome,
 } from "@/battle/outcome";
 import { type Line, LineChart } from "./line-chart";
-import type { WeaponSummary } from "./weapons";
+import type { PartSummary } from "./parts";
 
 /** Huge results only show every second number, or fewer. */
 const MAX_POINTS = 100;
 
 interface AtLeastChartProps {
 	outcome: Outcome;
-	weapons: WeaponSummary[];
+	/** The name of all parts together, such as "all weapons". */
+	all: string;
+	parts: Pick<PartSummary, "id" | "name" | "color" | "slain" | "damage">[];
 }
 
-/** Shows how likely it is to reach each result, with all weapons together and with each one. */
-export function AtLeastChart({ outcome, weapons }: AtLeastChartProps) {
+/** Shows how likely it is to reach each result, with all weapons or units together and with each one. */
+export function AtLeastChart({ outcome, all, parts }: AtLeastChartProps) {
 	const { chances, noun, verb } = outcome;
 	const possible = Array.from(chances.keys())
 		.slice(1)
@@ -33,19 +35,19 @@ export function AtLeastChart({ outcome, weapons }: AtLeastChartProps) {
 
 	const getValues = (results: number[]) =>
 		numbers.map((number) => getChanceOfAtLeast(results, number));
-	const isSplit = weapons.length > 1;
+	const isSplit = parts.length > 1;
 	const lines: Line[] = [
 		{
 			id: "all",
-			name: "all weapons",
-			// Later weapons can have a colour close to the one of the results.
+			name: all,
+			// Later parts can have a colour close to the one of the results.
 			color: isSplit ? "var(--foreground)" : "var(--primary)",
 			values: getValues(chances),
 			isFilled: true,
 		},
 	];
 	if (isSplit) {
-		for (const { id, name, color, slain, damage } of weapons) {
+		for (const { id, name, color, slain, damage } of parts) {
 			const results = noun === "model" ? slain : damage;
 			lines.push({ id, name, color, values: getValues(results.chances) });
 		}

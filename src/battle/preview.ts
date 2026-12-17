@@ -1,6 +1,11 @@
-import { getRuns, MIN_RUNS, simulate } from "@/simulation/simulate";
-import type { AttackType } from "@/simulation/types";
-import { ATTACK_TYPES } from "./describe";
+import { simulateSequence } from "@/simulation/sequence";
+import { getRuns, MIN_RUNS } from "@/simulation/simulate";
+import {
+	describeTypes,
+	getAttackers,
+	getAttacks,
+	nameAttackers,
+} from "./attackers";
 import {
 	formatChance,
 	formatNumber,
@@ -9,15 +14,16 @@ import {
 	type Outcome,
 } from "./outcome";
 import { getPoints, getPointsLost } from "./points";
-import { getFight } from "./simulation";
 import type { Battle } from "./types";
 import { getUnitName } from "./unit";
 
 /** What a link to a fight shows before it's opened: who fights whom, and how the fight usually ends. */
 export interface FightPreview {
+	/** The unit that attacks, or all of them. */
 	attacker: string;
 	defender: string;
-	attackType: AttackType;
+	/** How they attack, such as "Shooting". */
+	type: string;
 	/** The result, measured the way that the app shows it first. */
 	outcome: Outcome;
 	/** The chance that the defending unit is destroyed. */
@@ -32,22 +38,24 @@ export interface FightPreview {
  * fewest times is left out too.
  */
 export function previewFight(battle: Battle): FightPreview | null {
-	const { attacker, defender, attackType } = battle;
-	const fight = getFight(battle);
-	if (!attacker || !defender || !fight || getRuns(fight) <= MIN_RUNS) {
-		return null;
-	}
+	const { defender } = battle;
+	const attacks = getAttacks(battle);
+	const attackers = getAttackers(attacks);
+	const fights = attackers.flatMap((attacker) => attacker?.fight ?? []);
+	if (!defender || fights.length === 0) return null;
+	// The more units attack, the longer it takes to see where the defender needs what only works against one of them.
+	if (getRuns(fights, undefined, fights.length) <= MIN_RUNS) return null;
 
-	const result = simulate(fight);
+	const { total: result } = simulateSequence(attackers);
 	const [outcome] = getOutcomes(result);
 	if (!outcome) return null;
 
 	const total = getPoints(defender);
 	const lost = getPointsLost(defender, result);
 	return {
-		attacker: getUnitName(attacker),
+		attacker: nameAttackers(attacks),
 		defender: getUnitName(defender),
-		attackType,
+		type: describeTypes(attacks),
 		outcome,
 		destroyed: result.destroyed,
 		points: total !== null && lost !== null ? { total, lost } : null,
@@ -64,12 +72,12 @@ export function getMatchup({ attacker, defender }: FightPreview): string {
  * loses 13 of its 85 points, and is destroyed 2% of the time."
  */
 export function describeResult({
-	attackType,
+	type,
 	outcome: { noun, verb, mean, total },
 	destroyed,
 	points,
 }: FightPreview): string {
-	const average = `${ATTACK_TYPES[attackType]}: ${formatNumber(mean)} of ${formatResult(total, noun, verb)} on average.`;
+	const average = `${type}: ${formatNumber(mean)} of ${formatResult(total, noun, verb)} on average.`;
 	const destruction = `destroyed ${formatChance(destroyed)} of the time`;
 	return points
 		? `${average} The defender loses ${points.lost.toFixed(0)} of its ${points.total} points, and is ${destruction}.`
