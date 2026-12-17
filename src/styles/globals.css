@@ -2,17 +2,17 @@
 @import "tw-animate-css";
 
 /*
- * The option of a list that Enter chooses. On touch screens, it would look like one that's already chosen, so it's only
- * marked while the player types.
+ * The option of a list that the mouse is over or, while the player uses the keys, the one that Enter chooses. Otherwise
+ * the mark would stay where the mouse left, and on touch screens it would look like an option that's already chosen.
  */
 @custom-variant marked {
-	&[data-selected="true"] {
-		@media not (pointer: coarse) {
+	[cmdk-root]:not([data-keyboard]) &:hover {
+		@media (hover: hover) {
 			@slot;
 		}
-		[cmdk-root]:has(input:focus) & {
-			@slot;
-		}
+	}
+	[cmdk-root][data-keyboard]:focus-within &[data-selected="true"] {
+		@slot;
 	}
 }
 

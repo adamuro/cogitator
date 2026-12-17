@@ -3,6 +3,7 @@
 import { Command as CommandPrimitive } from "cmdk";
 import { SearchIcon } from "lucide-react";
 import type * as React from "react";
+import { useState } from "react";
 
 import {
 	Dialog,
@@ -13,20 +14,59 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
+/**
+ * A list that marks the option under the mouse or, while the player uses the keys, the one that Enter chooses (see the
+ * "marked" variant).
+ */
 function Command({
 	className,
+	onKeyDown,
+	onInput,
+	onPointerMove,
 	...props
 }: React.ComponentProps<typeof CommandPrimitive>) {
+	const [usesKeys, setUsesKeys] = useState(false);
+
 	return (
 		<CommandPrimitive
 			data-slot="command"
+			data-keyboard={usesKeys || undefined}
 			className={cn(
 				"flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground",
 				className,
 			)}
+			onKeyDown={(event) => {
+				onKeyDown?.(event);
+				const move = getMove(event);
+				if (!move) return;
+				// The first step shows the option that Enter chooses, rather than leaving it unseen.
+				if (move === "step" && !usesKeys) event.preventDefault();
+				setUsesKeys(true);
+			}}
+			// Typing changes the option that Enter chooses.
+			onInput={(event) => {
+				onInput?.(event);
+				setUsesKeys(true);
+			}}
+			onPointerMove={(event) => {
+				onPointerMove?.(event);
+				// Scrolling a list on a touch screen isn't pointing at an option.
+				if (event.pointerType !== "touch") setUsesKeys(false);
+			}}
 			{...props}
 		/>
 	);
+}
+
+/** How a key moves through a list: a step, like the arrows and cmdk's Ctrl+N/J/P/K, or a jump, like Home and End. */
+function getMove({
+	key,
+	ctrlKey,
+}: React.KeyboardEvent): "step" | "jump" | undefined {
+	if (key === "ArrowDown" || key === "ArrowUp") return "step";
+	if (ctrlKey && ["n", "j", "p", "k"].includes(key)) return "step";
+	if (key === "Home" || key === "End") return "jump";
+	return undefined;
 }
 
 function CommandDialog({
@@ -146,8 +186,9 @@ function CommandItem({
 	return (
 		<CommandPrimitive.Item
 			data-slot="command-item"
+			// A choice is pressed like a button, so it shows the same pointer.
 			className={cn(
-				"relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 marked:bg-accent marked:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
+				"relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 marked:bg-accent marked:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
 				className,
 			)}
 			{...props}
