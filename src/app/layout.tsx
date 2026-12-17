@@ -3,7 +3,13 @@ import "@/styles/globals.css";
 import type { Metadata, Viewport } from "next";
 import { Mona_Sans } from "next/font/google";
 
-import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
+import { OfflineSupport } from "@/components/offline-support";
+import {
+	SITE_BACKGROUND,
+	SITE_DESCRIPTION,
+	SITE_TITLE,
+	SITE_URL,
+} from "@/lib/site";
 import { BATTLE_KEY } from "@/lib/storage";
 import { TRPCReactProvider } from "@/trpc/react";
 
@@ -16,11 +22,13 @@ export const metadata: Metadata = {
 	alternates: { canonical: "./" },
 	openGraph: { type: "website", siteName: "Cogitator", url: "./" },
 	twitter: { card: "summary_large_image" },
+	// An app that's installed on an iPhone has a black bar at the top, like the page.
+	appleWebApp: { title: "Cogitator", statusBarStyle: "black" },
 };
 
 /** Phones colour their address bars like the page, which is always dark. */
 export const viewport: Viewport = {
-	themeColor: "#0b0c0e",
+	themeColor: SITE_BACKGROUND,
 	colorScheme: "dark",
 };
 
@@ -47,6 +55,7 @@ export default function RootLayout({
 			</head>
 			<body className="min-h-screen">
 				<TRPCReactProvider>{children}</TRPCReactProvider>
+				<OfflineSupport />
 			</body>
 		</html>
 	);

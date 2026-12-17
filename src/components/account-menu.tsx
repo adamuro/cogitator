@@ -20,6 +20,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { TEXT_LINK } from "@/components/ui/text-link";
+import { useSession } from "@/hooks/session";
 import { authClient } from "@/lib/auth-client";
 import type { Provider } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
@@ -49,7 +50,8 @@ export function AccountMenu({ providers }: AccountMenuProps) {
 }
 
 function Account({ providers }: AccountMenuProps) {
-	const { data: session, isPending } = authClient.useSession();
+	// Without a connection, the player who was signed in last, who can only sign out or delete their account with one.
+	const { session, isPending, isRemembered } = useSession();
 	const [isOpen, setOpen] = useState(false);
 	const [problem, setProblem] = useState<string | null>(null);
 	const [isDeleteOpen, setDeleteOpen] = useState(false);
@@ -111,6 +113,7 @@ function Account({ providers }: AccountMenuProps) {
 						<Button
 							variant="outline"
 							size="sm"
+							disabled={isRemembered}
 							className="w-full"
 							onClick={signOut}
 						>
@@ -121,11 +124,15 @@ function Account({ providers }: AccountMenuProps) {
 							<LegalLinks isNewTab />
 							<button
 								type="button"
+								disabled={isRemembered}
 								onClick={() => {
 									setOpen(false);
 									setDeleteOpen(true);
 								}}
-								className={cn(TEXT_LINK, "cursor-pointer")}
+								className={cn(
+									TEXT_LINK,
+									"cursor-pointer disabled:pointer-events-none disabled:opacity-50",
+								)}
 							>
 								Delete account
 							</button>

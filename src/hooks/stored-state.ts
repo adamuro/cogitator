@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { SAVED_KEY, STORAGE_PREFIX } from "@/lib/storage";
+import {
+	ACCOUNT_FIGHTS_KEY,
+	ACCOUNT_KEY,
+	SAVED_KEY,
+	STORAGE_PREFIX,
+} from "@/lib/storage";
 
 /**
  * Works like useState, but remembers the value after the page is closed. It's null until the remembered
@@ -26,13 +31,17 @@ export function useStoredState<T>(key: string, initial: T | (() => T)) {
 	return [state, setStoredState] as const;
 }
 
+/** What's kept when the app forgets everything else. */
+const KEPT_KEYS = new Set([SAVED_KEY, ACCOUNT_KEY, ACCOUNT_FIGHTS_KEY]);
+
 /**
  * Forgets everything, for example after an old remembered fight crashed the app. The fights that the player saved are
- * kept: they're only opened when the player chooses one, and the app checks them when it reads them.
+ * kept, in the browser or as their account had them, since they're only opened when the player chooses one, and the
+ * app checks them when it reads them. So is the player who was signed in, who goes with the account's fights.
  */
 export function clearStoredState() {
 	for (const key of Object.keys(localStorage)) {
-		if (key.startsWith(STORAGE_PREFIX) && key !== SAVED_KEY) {
+		if (key.startsWith(STORAGE_PREFIX) && !KEPT_KEYS.has(key)) {
 			localStorage.removeItem(key);
 		}
 	}

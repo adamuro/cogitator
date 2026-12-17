@@ -3,8 +3,10 @@ import type { Stratagem, Unit } from "@/catalogue/types";
 import { NO_DETACHMENTS } from "../detachments";
 import {
 	describeFight,
+	getFightPath,
 	isSharedFight,
 	openFight,
+	readFightPath,
 	rebuildFight,
 	shareFight,
 } from "../share";
@@ -248,5 +250,21 @@ describe("A link to a fight", () => {
 
 	test("can't be opened if it's broken", async () => {
 		await expect(openFight("broken", datasheets, stratagems)).rejects.toThrow();
+	});
+
+	test("has the code of the fight in its address", async () => {
+		const code = await shareFight(
+			createChangedBattle(),
+			datasheets,
+			stratagems,
+		);
+		expect(readFightPath(getFightPath(code))).toBe(code);
+	});
+
+	test("is only an address with a code after /fight/", () => {
+		expect(readFightPath("/")).toBeUndefined();
+		expect(readFightPath("/fight/")).toBeUndefined();
+		expect(readFightPath("/fight/abc/opengraph-image")).toBeUndefined();
+		expect(readFightPath("/privacy")).toBeUndefined();
 	});
 });

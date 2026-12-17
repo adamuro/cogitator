@@ -35,6 +35,12 @@ The core rules, such as the attack sequence, cover and the weapon abilities, are
 
 The "Check core rules" workflow does the same every Monday and fails if anything is different, so that GitHub sends an email. The page of the run shows what has changed.
 
+## Without a connection
+
+Built apps register `public/sw.js`, a service worker that keeps the app working once it has been opened. It saves the pages, the unit data and every file that they need, and updates them whenever the network answers within 3 seconds. Phones can install the app from the browser's menu, with the manifest in `src/app/manifest.ts`. Offline, links to fights still open, and signed-in players see the fights that their account had when it was last reached, but can't change them.
+
+`npm run dev` removes the service worker. On localhost it waits for the server however long it takes, so the development server always takes over from `npm run preview`. `npm run typecheck` also checks the service worker, with `tsconfig.sw.json`.
+
 ## Where things are
 
 | Folder                   | Contents                                                                                   |

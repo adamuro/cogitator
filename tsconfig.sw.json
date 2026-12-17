@@ -1,0 +1,14 @@
+{
+	// The service worker runs in a worker of its own, with other browser features than the pages.
+	"compilerOptions": {
+		"target": "es2022",
+		"lib": ["ES2022", "WebWorker"],
+		"allowJs": true,
+		"checkJs": true,
+		"noEmit": true,
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+		"skipLibCheck": true
+	},
+	"files": ["public/sw.js"]
+}

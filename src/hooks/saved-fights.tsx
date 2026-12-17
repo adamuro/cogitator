@@ -26,10 +26,16 @@ import {
 	toName,
 } from "@/battle/saved";
 import type { SharedFight } from "@/battle/share";
-import { authClient } from "@/lib/auth-client";
 import { MAX_BROWSER_FIGHTS, MAX_SAVED_FIGHTS } from "@/lib/saved-fights";
-import { LAST_SAVED_KEYS, SAVED_KEY, SAVING_KEY } from "@/lib/storage";
+import {
+	ACCOUNT_FIGHTS_KEY,
+	LAST_SAVED_KEYS,
+	SAVED_KEY,
+	SAVING_KEY,
+} from "@/lib/storage";
 import { useTRPC } from "@/trpc/react";
+import { useOnline } from "./online";
+import { useSession } from "./session";
 import { useStoredState } from "./stored-state";
 
 /** How saving a fight went: "full" when there's no room for another one. */
@@ -44,6 +50,11 @@ interface SavedFights {
 	fights: SavedFight[] | undefined;
 	/** Whether the fights couldn't be loaded. */
 	isFailed: boolean;
+	/**
+	 * Whether the fights can only be opened, since the account can't be reached. They're then the ones that it had when
+	 * it last could be.
+	 */
+	isReadOnly: boolean;
 	save: (name: string, fight: SharedFight) => Promise<SaveResult>;
 	/** Saves a fight in the place of another one. */
 	replace: (
@@ -61,6 +72,7 @@ const LOADING: SavedFights = {
 	max: MAX_BROWSER_FIGHTS,
 	fights: undefined,
 	isFailed: false,
+	isReadOnly: false,
 	save: async () => "failed",
 	replace: async () => "failed",
 	rename: () => {},
@@ -226,6 +238,7 @@ function useBrowserFights(): BrowserFights {
 			max: MAX_BROWSER_FIGHTS,
 			fights,
 			isFailed: false,
+			isReadOnly: false,
 			save,
 			replace,
 			rename,
@@ -235,7 +248,10 @@ function useBrowserFights(): BrowserFights {
 	};
 }
 
-/** The player's account keeps their fights once they've signed in, and takes over the ones in the browser. */
+/**
+ * The player's account keeps their fights once they've signed in, and takes over the ones in the browser. While it
+ * can't be reached, such as without a connection, the fights that it had when it last could be are on show.
+ */
 function AccountFights({
 	browser,
 	children,
@@ -243,14 +259,22 @@ function AccountFights({
 	browser: BrowserFights;
 	children: ReactNode;
 }) {
-	const { data: session, isPending } = authClient.useSession();
+	const { session, isPending, isRemembered } = useSession();
 	const isSignedIn = Boolean(session);
+	const isOnline = useOnline();
 	const trpc = useTRPC();
 	const queryClient = useQueryClient();
 	const listKey = trpc.fights.list.queryKey();
 	const list = useQuery(
-		trpc.fights.list.queryOptions(undefined, { enabled: isSignedIn }),
+		trpc.fights.list.queryOptions(undefined, {
+			enabled: isSignedIn && !isRemembered,
+		}),
 	);
+	const kept = useKeptFights(list.data, !isPending && !session);
+	const isKept =
+		isRemembered || (!list.data && (list.isError || list.isPaused));
+	const fights = list.data ?? (isKept ? (kept ?? undefined) : undefined);
+	const isReadOnly = isKept || !isOnline;
 
 	const saving = useMutation(
 		trpc.fights.save.mutationOptions({
@@ -320,6 +344,8 @@ function AccountFights({
 	}, [isPending, session]);
 
 	async function save(name: string, fight: SharedFight): Promise<SaveResult> {
+		// Without a connection, saving would wait for one.
+		if (isReadOnly) return "failed";
 		try {
 			await saving.mutateAsync({ name: toName(name), fight });
 			return "saved";
@@ -340,19 +366,24 @@ function AccountFights({
 			? {
 					place: "account",
 					max: MAX_SAVED_FIGHTS,
-					fights: list.data,
-					isFailed: list.isError,
+					fights,
+					isFailed: isKept ? kept === null : list.isError,
+					isReadOnly,
 					save,
-					replace: (id, name, fight) =>
-						replacing.mutateAsync({ id, name: toName(name), fight }).then(
-							() => "saved",
-							() => "failed",
-						),
+					replace: async (id, name, fight) =>
+						isReadOnly
+							? "failed"
+							: replacing.mutateAsync({ id, name: toName(name), fight }).then(
+									() => "saved",
+									() => "failed",
+								),
 					rename: (id, name) => {
 						const renamed = toName(name);
-						if (renamed) renaming.mutate({ id, name: renamed });
+						if (renamed && !isReadOnly) renaming.mutate({ id, name: renamed });
 					},
-					remove: (id) => removing.mutate({ id }),
+					remove: (id) => {
+						if (!isReadOnly) removing.mutate({ id });
+					},
 				}
 			: browser.saved;
 	return (
@@ -360,6 +391,42 @@ function AccountFights({
 			{children}
 		</SavedFightsContext.Provider>
 	);
+}
+
+/**
+ * The fights that the account had when it was last reached, which the browser keeps while the player is signed in.
+ * Undefined until they've been read, and null if there are none.
+ * @param live The fights that the account has, once they've loaded.
+ */
+function useKeptFights(
+	live: SavedFight[] | undefined,
+	isSignedOut: boolean,
+): SavedFight[] | null | undefined {
+	const [kept, setKept] = useState<SavedFight[] | null>();
+
+	useEffect(() => {
+		setKept(readKept());
+	}, []);
+
+	useEffect(() => {
+		try {
+			if (live) localStorage.setItem(ACCOUNT_FIGHTS_KEY, JSON.stringify(live));
+			else if (isSignedOut) localStorage.removeItem(ACCOUNT_FIGHTS_KEY);
+		} catch {
+			// Storage can be full or blocked. The fights are then out of sight without a connection.
+		}
+	}, [live, isSignedOut]);
+
+	return kept;
+}
+
+function readKept(): SavedFight[] | null {
+	try {
+		const text = localStorage.getItem(ACCOUNT_FIGHTS_KEY);
+		return text === null ? null : readSavedFights(text);
+	} catch {
+		return null;
+	}
 }
 
 /**

@@ -45,6 +45,17 @@ export async function shareFight(
 	);
 }
 
+/** The address of a link to a fight, from the code of the fight. */
+export function getFightPath(code: string): string {
+	return `/fight/${code}`;
+}
+
+/** The code of the fight in the address of a link to it, or undefined for any other address. */
+export function readFightPath(pathname: string): string | undefined {
+	const [, code] = /^\/fight\/([^/]+)$/.exec(pathname) ?? [];
+	return code;
+}
+
 /** Opens the fight of a link with the current rules. Throws if the link is broken. */
 export async function openFight(
 	code: string,

@@ -41,7 +41,12 @@ import {
 	type SavedKind,
 } from "@/battle/saved";
 import { FIRST_SECTIONS, type Sections } from "@/battle/sections";
-import { describeFight, openFight, rebuildFight } from "@/battle/share";
+import {
+	describeFight,
+	openFight,
+	readFightPath,
+	rebuildFight,
+} from "@/battle/share";
 import {
 	EMPTY_BATTLE,
 	getSide,
@@ -703,15 +708,27 @@ type Sharing = "opening" | "opened" | "failed";
  * the app's own again, so that reloading the page keeps what the player has changed since.
  */
 function useSharedFight(
-	code: string | undefined,
+	shared: string | undefined,
 	open: ((battle: Battle) => void) | null,
 	datasheets: ReadonlyMap<string, Unit>,
 	stratagems: ReadonlyMap<string, Stratagem>,
 	detachments: ReadonlyMap<string, Detachment>,
 ) {
 	const { isError } = useCatalogue();
-	const [sharing, setSharing] = useState<Sharing>(code ? "opening" : "opened");
+	const [code, setCode] = useState(shared);
+	const [sharing, setSharing] = useState<Sharing>(
+		shared ? "opening" : "opened",
+	);
 	const isStarted = useRef(false);
+
+	// Without a connection, a link shows the app's first page, which finds the fight in the address.
+	useEffect(() => {
+		if (shared) return;
+		const found = readFightPath(window.location.pathname);
+		if (!found) return;
+		setCode(found);
+		setSharing("opening");
+	}, [shared]);
 
 	useEffect(() => {
 		if (!code || !open || isStarted.current) return;

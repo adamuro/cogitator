@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 /** What the app keeps about players, in the plain words of the app. It has to change when what the app keeps does. */
 export default function Privacy() {
 	return (
-		<LegalPage title="Privacy" updated="2026-12-16">
+		<LegalPage title="Privacy" updated="2026-12-17">
 			<p className="mt-6">
 				Cogitator is a free damage calculator for Warhammer 40,000, run by{" "}
 				{SITE_OWNER}, who is responsible for what it keeps about you. This page
@@ -63,6 +63,12 @@ export default function Privacy() {
 					sign-ins also to keep it safe. The tokens only reach your name, email
 					address and picture, and it doesn't use them. It never sees your
 					password, and your picture is shown straight from Google or Discord.
+				</p>
+				<p>
+					While you're signed in, your browser also keeps your name, email
+					address and picture, and a copy of what you saved in your account, so
+					that Cogitator can show them without a connection. Signing out deletes
+					them from it.
 				</p>
 			</LegalSection>
 

@@ -22,7 +22,9 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { RowButton } from "@/components/ui/row-button";
+import { useOnline } from "@/hooks/online";
 import {
+	type SaveResult,
 	type ShownFight,
 	saveAfterSignIn,
 	useSavedFights,
@@ -36,7 +38,7 @@ import type { Provider } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 
 /** Why the fight wasn't saved or opened. */
-type Notice = "full" | "failed" | "broken";
+type Notice = "full" | "failed" | "offline" | "broken";
 
 /** What a saved fight only goes through once the player presses the same button again. */
 type Confirmed = "overwrite" | "delete";
@@ -135,9 +137,19 @@ export function SavedFights({
 	onOpened,
 	className,
 }: SavedFightsProps) {
-	const { place, max, fights, isFailed, save, replace, rename, remove } =
-		useSavedFights(kind);
+	const {
+		place,
+		max,
+		fights,
+		isFailed,
+		isReadOnly,
+		save,
+		replace,
+		rename,
+		remove,
+	} = useSavedFights(kind);
 	const [notice, setNotice] = useState<Notice | null>(null);
+	const isOnline = useOnline();
 	const [isSaving, setSaving] = useState(false);
 	/** The fight with a button that asks to be pressed again. */
 	const [confirming, setConfirming] = useState<{
@@ -157,6 +169,18 @@ export function SavedFights({
 		renameButtons.current.get(focusing)?.focus();
 		setFocusing(undefined);
 	}, [focusing]);
+
+	// Once there's a connection again, the player can save.
+	useEffect(() => {
+		if (isOnline) setNotice((shown) => (shown === "offline" ? null : shown));
+	}, [isOnline]);
+
+	function showResult(result: SaveResult) {
+		if (result === "saved") return;
+		// Only the account needs a connection.
+		const isOffline = place === "account" && !navigator.onLine;
+		setNotice(result === "failed" && isOffline ? "offline" : result);
+	}
 
 	function startRenaming({ id, name }: SavedFight) {
 		isRenaming.current = true;
@@ -192,7 +216,7 @@ export function SavedFights({
 		setSaving(true);
 		const result = await save(name, fight);
 		setSaving(false);
-		if (result !== "saved") setNotice(result);
+		showResult(result);
 	}
 
 	/** Saves the fight on show in the place of another one. */
@@ -202,7 +226,7 @@ export function SavedFights({
 		setSaving(true);
 		const result = await replace(saved.id, getNewName(saved), fight);
 		setSaving(false);
-		if (result !== "saved") setNotice(result);
+		showResult(result);
 	}
 
 	function open(saved: SavedFight) {
@@ -390,7 +414,7 @@ export function SavedFights({
 												{saved.id === changed?.id && " · Changed"}
 											</span>
 										</button>
-										{canSave && asked !== "delete" && (
+										{canSave && !isReadOnly && asked !== "delete" && (
 											<ConfirmedButton
 												label="Overwrite"
 												name={saved.name}
@@ -401,7 +425,7 @@ export function SavedFights({
 												<Save />
 											</ConfirmedButton>
 										)}
-										{!asked && (
+										{!asked && !isReadOnly && (
 											<Button
 												ref={(button) => {
 													if (button)
@@ -418,7 +442,7 @@ export function SavedFights({
 												<Pencil />
 											</Button>
 										)}
-										{asked !== "overwrite" && (
+										{asked !== "overwrite" && !isReadOnly && (
 											<ConfirmedButton
 												label="Delete"
 												name={saved.name}
@@ -533,6 +557,8 @@ function getNotice(
 				: `Your browser keeps up to ${MAX_BROWSER_FIGHTS} ${kind}s. Overwrite or delete one.`;
 		case "failed":
 			return "Saving didn't work. Try again.";
+		case "offline":
+			return "You're offline. Save again once you're online.";
 		case "broken":
 			return `That ${kind} can't be opened anymore.`;
 	}

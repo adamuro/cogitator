@@ -3,7 +3,7 @@
 import { Check, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getFightName } from "@/battle/saved";
-import { shareFight } from "@/battle/share";
+import { getFightPath, shareFight } from "@/battle/share";
 import type { Battle } from "@/battle/types";
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,7 @@ export function ShareButton({
 
 	async function share() {
 		const code = await shareFight(battle, datasheets, stratagems, detachments);
-		const url = `${window.location.origin}/fight/${code}`;
+		const url = window.location.origin + getFightPath(code);
 		if (navigator.share && isTouchScreen()) {
 			// Closing the share sheet without sharing counts as an error.
 			await navigator

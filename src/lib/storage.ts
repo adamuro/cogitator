@@ -19,3 +19,9 @@ export const LAST_SAVED_KEYS = {
 
 /** The fight that the player wanted to save when they went to sign in, which their account saves once they're back. */
 export const SAVING_KEY = `${STORAGE_PREFIX}saving`;
+
+/** The player who was signed in last, who's shown while the account can't be reached. */
+export const ACCOUNT_KEY = `${STORAGE_PREFIX}account`;
+
+/** The fights that the account had when it was last reached, which are shown while it can't be. */
+export const ACCOUNT_FIGHTS_KEY = `${STORAGE_PREFIX}account-fights`;
