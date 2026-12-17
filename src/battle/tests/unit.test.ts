@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
+import type { WeaponLimit } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
 import type { BattleUnit } from "../types";
 import {
@@ -239,6 +240,7 @@ describe("weapons that wargear options limit", () => {
 			expect(getMax(commander, "Ion blaster")).toBe(1);
 			expect(counts(set(commander, "Ion blaster", 3))).toEqual([1, 0, 1]);
 		});
+
 	});
 
 	it("depend on how many models can take them", () => {
@@ -662,6 +664,255 @@ describe("weapons that options swap as a set", () => {
 			});
 			expect(counts(set(armed, "Big choppa", 0))).toEqual(counts(swapped));
 		});
+	});
+});
+
+describe("weapons that options offer to choose between", () => {
+	const set = (unit: BattleUnit, name: string, value: number, type?: string) =>
+		setWeaponCount(unit, getWeapon(unit, name, type), value);
+	const getMax = (unit: BattleUnit, name: string, type?: string) =>
+		getMaxWeaponCount(unit, getWeapon(unit, name, type));
+	const counts = (unit: BattleUnit) =>
+		Object.fromEntries(
+			unit.weapons.map((weapon) => [weapon.name, getWeaponCount(unit, weapon)]),
+		);
+	const one = { count: 1 };
+	/** What lists such as "1 model's rifle can be replaced with one of the following" allow of each weapon on them. */
+	const onLists = (...options: number[]): WeaponLimit => ({
+		offered: options.map(() => one),
+		shared: options.map((option) => ({ option, amount: one, room: one })),
+	});
+
+	describe("that only one model can take", () => {
+		// The Exarch can swap its reaper launcher for one of three other weapons.
+		const exarch = { count: 1, model: 0 };
+		const listed: WeaponLimit = {
+			offered: [exarch],
+			shared: [{ option: 0, amount: exarch, room: exarch }],
+		};
+		const choices = ["Missile launcher", "Tempest launcher", "Shuriken cannon"];
+		const createReapers = (limit: WeaponLimit) =>
+			createUnit(
+				createSquad({
+					models: [
+						{
+							name: "Exarch",
+							count: 1,
+							maxCount: 1,
+							toughness: 3,
+							wounds: 2,
+							save: 3,
+						},
+						{
+							name: "Reaper",
+							count: 4,
+							maxCount: 9,
+							toughness: 3,
+							wounds: 1,
+							save: 3,
+						},
+					],
+					weapons: [
+						createWeapon({ name: "Reaper launcher", used: [1, 1] }),
+						...choices.map((name) =>
+							createWeapon({
+								name,
+								used: [0, 0],
+								replaces: ["Reaper launcher"],
+								limit,
+							}),
+						),
+					],
+				}),
+			);
+		const reapers = createReapers(listed);
+
+		it("can't be taken together", () => {
+			const armed = set(reapers, "Missile launcher", 1);
+
+			expect(choices.map((name) => getMax(armed, name))).toEqual([1, 0, 0]);
+			expect(counts(set(armed, "Tempest launcher", 1))).toEqual(counts(armed));
+			expect(
+				choices.map((name) => getMax(set(armed, "Missile launcher", 0), name)),
+			).toEqual([1, 1, 1]);
+		});
+
+		it("are left out in the order of the list if more were saved before", () => {
+			// Before lists were understood, the Exarch could take every weapon, at the cost of other models' launchers.
+			const old = choices.reduce(
+				(unit, name) => set(unit, name, 1),
+				createReapers({ offered: [exarch] }),
+			);
+			expect(counts(old)).toEqual({
+				"Reaper launcher": 2,
+				"Missile launcher": 1,
+				"Tempest launcher": 1,
+				"Shuriken cannon": 1,
+			});
+
+			const weapons = old.weapons.map((weapon) =>
+				choices.includes(weapon.name) ? { ...weapon, limit: listed } : weapon,
+			);
+			const refreshed = { ...old, weapons };
+			expect(counts(refreshed)).toEqual({
+				"Reaper launcher": 4,
+				"Missile launcher": 1,
+				"Tempest launcher": 0,
+				"Shuriken cannon": 0,
+			});
+			// Like other weapons that are left out, they come back once there's room for them.
+			expect(counts(set(refreshed, "Missile launcher", 0))).toEqual({
+				"Reaper launcher": 4,
+				"Missile launcher": 0,
+				"Tempest launcher": 1,
+				"Shuriken cannon": 0,
+			});
+		});
+	});
+
+	it("move to another list that offers them to make room", () => {
+		// 1 model can take a flamer or a heavy bolter, and another one a flamer or a meltagun.
+		const swap = { used: [0], replaces: ["Rifle"] };
+		const squad = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon(),
+					createWeapon({ name: "Flamer", ...swap, limit: onLists(0, 1) }),
+					createWeapon({ name: "Heavy bolter", ...swap, limit: onLists(0) }),
+					createWeapon({ name: "Meltagun", ...swap, limit: onLists(1) }),
+				],
+			}),
+		);
+
+		const flamer = set(squad, "Flamer", 1);
+		expect(getMax(flamer, "Heavy bolter")).toBe(1);
+		expect(getMax(flamer, "Meltagun")).toBe(1);
+
+		const full = set(flamer, "Heavy bolter", 1);
+		expect(counts(full)).toEqual({
+			Rifle: 3,
+			Flamer: 1,
+			"Heavy bolter": 1,
+			Meltagun: 0,
+		});
+		expect(getMax(full, "Flamer")).toBe(1);
+		expect(getMax(full, "Meltagun")).toBe(0);
+		expect(getMax(set(squad, "Flamer", 2), "Heavy bolter")).toBe(0);
+	});
+
+	it("leave the room of their list to weapons that other options give", () => {
+		// 1 model can swap its rifle for a flamer, and another one for a flamer or a meltagun.
+		const swap = { used: [0], replaces: ["Rifle"] };
+		const squad = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon(),
+					createWeapon({
+						name: "Flamer",
+						...swap,
+						limit: {
+							offered: [one, one],
+							shared: [{ option: 1, amount: one, room: one }],
+						},
+					}),
+					createWeapon({ name: "Meltagun", ...swap, limit: onLists(1) }),
+				],
+			}),
+		);
+
+		expect(getMax(set(squad, "Flamer", 1), "Meltagun")).toBe(1);
+		expect(getMax(set(squad, "Flamer", 2), "Meltagun")).toBe(0);
+		expect(getMax(set(squad, "Meltagun", 1), "Flamer")).toBe(1);
+	});
+
+	describe("that a model can take more of", () => {
+		// Like a battlesuit commander, who can swap its burst cannon for one of two weapons, and take three more.
+		const added = [{ option: 1, amount: { count: 3 } }];
+		const swap = { used: [0], replaces: ["Burst cannon"], added };
+		const first = { option: 0, amount: one, room: one };
+		const second = { option: 1, amount: { count: 3 }, room: { count: 3 } };
+		const commander = createUnit(
+			createSquad({
+				models: [
+					{
+						name: "Commander",
+						count: 1,
+						maxCount: 1,
+						toughness: 5,
+						wounds: 6,
+						save: 3,
+					},
+				],
+				weapons: [
+					createWeapon({
+						name: "Burst cannon",
+						limit: { offered: [{ count: 3 }], shared: [second] },
+						added,
+					}),
+					createWeapon({
+						name: "Missile pod",
+						...swap,
+						limit: { offered: [one, { count: 3 }], shared: [first, second] },
+					}),
+					createWeapon({
+						name: "Ion blaster",
+						...swap,
+						limit: {
+							offered: [one, one],
+							unique: true,
+							shared: [first, { ...second, amount: one }],
+						},
+					}),
+				],
+			}),
+		);
+		const counts = (unit: BattleUnit) =>
+			["Burst cannon", "Missile pod", "Ion blaster"].map((name) =>
+				count(unit, name),
+			);
+
+		it("are taken as before", () => {
+			expect(getMax(commander, "Missile pod")).toBe(4);
+			expect(counts(set(commander, "Missile pod", 4))).toEqual([0, 4, 0]);
+			expect(getMax(commander, "Ion blaster")).toBe(1);
+
+			const full = set(set(commander, "Missile pod", 2), "Ion blaster", 1);
+			expect(counts(full)).toEqual([1, 2, 1]);
+			expect(counts(set(full, "Missile pod", 9))).toEqual([0, 3, 1]);
+		});
+
+		it("can take the place of others from the same list", () => {
+			const cannons = set(commander, "Burst cannon", 4);
+			expect(counts(cannons)).toEqual([4, 0, 0]);
+
+			expect(getMax(cannons, "Missile pod")).toBe(4);
+			expect(counts(set(cannons, "Missile pod", 2))).toEqual([2, 2, 0]);
+			expect(counts(set(cannons, "Missile pod", 4))).toEqual([0, 4, 0]);
+			expect(counts(set(cannons, "Ion blaster", 1))).toEqual([3, 0, 1]);
+		});
+	});
+
+	it("count once if they can shoot as well as fight", () => {
+		// 1 model can swap its axe for a spear, which shoots and fights, or for a glaive.
+		const swap = { used: [0], replaces: ["Axe"], limit: onLists(0) };
+		const guard = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon({ name: "Axe" }),
+					createWeapon({ name: "Spear", ...swap }),
+					createWeapon({ name: "Axe", type: "melee" }),
+					createWeapon({ name: "Spear", type: "melee", ...swap }),
+					createWeapon({ name: "Glaive", type: "melee", ...swap }),
+				],
+			}),
+		);
+
+		const spear = set(guard, "Spear", 1);
+		expect(count(spear, "Spear")).toBe(1);
+		expect(count(spear, "Spear", "melee")).toBe(1);
+		expect(getMax(spear, "Spear", "melee")).toBe(1);
+		expect(getMax(spear, "Glaive")).toBe(0);
+		expect(getMax(set(spear, "Spear", 0), "Glaive")).toBe(1);
 	});
 });
 

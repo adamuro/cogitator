@@ -63,6 +63,11 @@ export interface WargearOption {
 	takers: Amount | null;
 	/** How many choices each of those models makes, such as 3 in "up to three of the following". */
 	picks: number;
+	/**
+	 * How many of the choices of a list each of the models can make in all, if the text says, such as 1 in "one of the
+	 * following" or 3 in "1 deff rolla and three of the following".
+	 */
+	chooses?: number;
 	/** Whether a model can make the same choice more than once. */
 	repeats: boolean;
 	/** Whether the unit can make each choice only once, as in "(duplicates are not allowed)". */
@@ -139,6 +144,9 @@ function parseOption(html: string, models: ModelProfile[]): WargearOption[] {
 	const picks = offer.match(
 		new RegExp(`up to ${NUMBER} of the following`, "i"),
 	);
+	const chooses = offer.match(
+		new RegExp(`\\b(?:up to )?${NUMBER} of the following`, "i"),
+	);
 	const isList = /of the following/i.test(offer);
 	const entries = list
 		? list
@@ -167,6 +175,7 @@ function parseOption(html: string, models: ModelProfile[]): WargearOption[] {
 				.map((entry) => (lead ? `${lead} and ${entry}` : entry)),
 			takers: swap || addition ? parseTakers(subject, models) : null,
 			picks: picks ? readNumber(picks[1]) : 1,
+			...(chooses && { chooses: readNumber(chooses[1]) }),
 			repeats: !/cannot take duplicates/i.test(offer),
 			oncePerUnit: /duplicates are not allowed/i.test(offer),
 			stars: offer.match(/(\*+):?(?: |$)/)?.[1]?.length ?? 0,
@@ -296,23 +305,26 @@ export function readNumber(text = "1"): number {
 }
 
 type WeaponName = Pick<Weapon, "name" | "type">;
+/** A weapon of the datasheet, with how many each model uses by default if that's known. */
+type OptionWeapon = WeaponName & Partial<Pick<Weapon, "used">>;
 
 /**
  * Returns how many more of a weapon the options allow, or nothing if that isn't clear: when an option
- * that offers it can't be read, or when nothing offers it and nobody has it.
+ * that offers it can't be read, or when nothing offers it and nobody has it. Options that offer it among other
+ * weapons to choose between, such as "one of the following", also say how many of those they allow together.
  */
 export function getLimit(
 	weapon: WeaponName,
-	weapons: WeaponName[],
+	weapons: OptionWeapon[],
 	{ options, footnotes }: ReturnType<typeof parseOptions>,
 	isCarried: boolean,
 ): WeaponLimit | undefined {
-	const offers = options.flatMap((option) => {
+	const offers = options.flatMap((option, index) => {
 		const choices = option.choices.map((choice) =>
 			choice.filter((item) => isItem(item, weapon, weapons)),
 		);
 		const most = Math.max(0, ...choices.map(countItems));
-		return most > 0 ? { option, most, items: choices.flat() } : [];
+		return most > 0 ? { option, index, most, items: choices.flat() } : [];
 	});
 	if (offers.length === 0 && !isCarried) return undefined;
 	if (offers.some(({ option }) => option.kind === "other" || !option.takers)) {
@@ -326,14 +338,87 @@ export function getLimit(
 		notes.some((note) => note.unique) ||
 		offers.some(({ items }) => items.some((item) => item.unique));
 	const max = notes.find((note) => note.max)?.max;
-	const offered = offers.flatMap(({ option, most, items }) => {
-		if (!option.takers) return [];
+	const getAmount = ({ option, most, items }: (typeof offers)[number]) => {
+		if (!option.takers) return null;
 		// Each choice can only be made once, whoever makes it.
 		if (option.oncePerUnit) return { count: countItems(items) };
 		const picks = option.repeats && !unique ? option.picks : 1;
 		return scale(option.takers, most * picks);
+	};
+	const offered = offers.flatMap((offer) => getAmount(offer) ?? []);
+	const shared = offers.flatMap((offer) => {
+		const { option, index } = offer;
+		const amount = getAmount(offer);
+		if (!amount || !option.takers || option.chooses === undefined) return [];
+		const rivals = getRivals(option, weapons);
+		if (!rivals.some(({ name }) => name === weapon.name)) return [];
+		// A choice such as "2 heavy bolters" gives two of them.
+		const most = Math.max(...rivals.map(({ most }) => most));
+		const room = scale(option.takers, option.chooses * most);
+		return { option: index, amount, room };
 	});
-	return { offered, ...(max && { max }), ...(unique && { unique: true }) };
+	return {
+		offered,
+		...(max && { max }),
+		...(unique && { unique: true }),
+		...(shared.length > 0 && { shared }),
+	};
+}
+
+/**
+ * Returns the weapons that the models choose between with an option, such as those of "one of the following", with
+ * the most of each that a choice gives. No choice gives two of them, so a model that takes one of them uses up a
+ * choice for it. Weapons that every choice gives, such as the shuriken pistol of "1 shuriken pistol and one of the
+ * following", don't tell the choices apart. Of those that a choice gives together, such as a storm bolter and a
+ * cyclone missile launcher, the one that the models don't have yet counts, or else the one that fewer choices give.
+ * None count if there aren't several.
+ */
+function getRivals(
+	option: WargearOption,
+	weapons: OptionWeapon[],
+): { name: string; most: number }[] {
+	const names = [...new Set(weapons.map(({ name }) => name))];
+	const choices = option.choices
+		.map((choice) => {
+			const counts = new Map<string, number>();
+			for (const item of choice) {
+				for (const name of findNames(item.name, names)) {
+					counts.set(name, (counts.get(name) ?? 0) + item.count);
+				}
+			}
+			return counts;
+		})
+		.filter((counts) => counts.size > 0);
+	const countChoices = (name: string) =>
+		choices.filter((counts) => counts.has(name)).length;
+	const isHeld = (name: string) =>
+		weapons.some(
+			({ name: other, used = [] }) => other === name && used.some(Boolean),
+		);
+	const isTogether = (name: string, other: string) =>
+		choices.some((counts) => counts.has(name) && counts.has(other));
+
+	const rivals: string[] = [];
+	for (const counts of choices) {
+		const rival = [...counts.keys()]
+			.filter((name) => countChoices(name) < choices.length)
+			.sort(
+				(a, b) =>
+					Number(isHeld(a)) - Number(isHeld(b)) ||
+					countChoices(a) - countChoices(b),
+			)
+			.find(
+				(name) =>
+					!rivals.includes(name) &&
+					rivals.every((other) => !isTogether(name, other)),
+			);
+		if (rival) rivals.push(rival);
+	}
+	if (rivals.length < 2) return [];
+	return rivals.map((name) => ({
+		name,
+		most: Math.max(...choices.map((counts) => counts.get(name) ?? 0)),
+	}));
 }
 
 /**

@@ -471,10 +471,41 @@ export function getMaxWeaponCount(
 	const sum = (weapons: BattleWeapon[]) =>
 		weapons.reduce((total, { id }) => total + (counts.get(id) ?? 0), 0);
 	const replaced = group.filter(({ name }) => weapon.replaces.includes(name));
-	return Math.min(
+	const most = Math.min(
 		getWeaponCap(unit, weapon),
 		getRoomFor(unit, weapon, group) + sum([weapon, ...replaced]),
 	);
+	return fitSharedRoom(unit, weapon, most);
+}
+
+/**
+ * Lowers the most of a weapon to what options which offer it among other weapons to choose between have room for, such
+ * as "one of the following". Taking more of it can give up weapons that use the same room, such as burst cannons for
+ * fusion blasters, so each count is tried as it would turn out. Too many leave something without room.
+ */
+function fitSharedRoom(
+	unit: BattleUnit,
+	weapon: BattleWeapon,
+	most: number,
+): number {
+	if (!weapon.limit?.shared?.length) return most;
+	let fit = Math.min(most, getSharedCap(unit, weapon));
+	// Only giving up a weapon that's offered among others can make more room.
+	const canMakeRoom = unit.weapons.some(
+		(other) =>
+			other.partId === weapon.partId &&
+			weapon.replaces.includes(other.name) &&
+			Boolean(other.limit?.shared?.length),
+	);
+	if (!canMakeRoom) return fit;
+
+	const excess = getPartExcess(unit, weapon.partId);
+	while (fit < most) {
+		const changed = putWeaponCount(unit, weapon, fit + 1, false);
+		if (getPartExcess(changed, weapon.partId) > excess) break;
+		fit++;
+	}
+	return Math.min(most, fit);
 }
 
 /**
@@ -494,6 +525,193 @@ function getWeaponCap(unit: BattleUnit, weapon: BattleWeapon): number {
 		getDefaultCount(unit, weapon),
 		limit.unique ? Math.min(cap, getPartSize(unit, partId)) : cap,
 	);
+}
+
+/**
+ * Returns the most of a weapon that options which offer it among others to choose between allow while the other
+ * weapons stay as they are: what the other options allow of it, and what fits in the room of those options.
+ */
+function getSharedCap(unit: BattleUnit, weapon: BattleWeapon): number {
+	const { choices, fits } = getSharedRoom(unit, weapon.partId);
+	const others = [...fits].filter(([name]) => name !== weapon.name);
+	const fit = shareRoom(choices, [
+		...others,
+		[weapon.name, Number.POSITIVE_INFINITY],
+	]).get(weapon.name);
+	return Math.max(
+		getWeaponCount(unit, weapon),
+		getCarriedCount(unit, weapon) + getFreeAllowance(unit, weapon) + (fit ?? 0),
+	);
+}
+
+/**
+ * Returns how many of a weapon the players chose that options which offer it among others to choose between have no
+ * room for, next to the weapons before it in the list. Those come first.
+ */
+function getSharedExcess(unit: BattleUnit, weapon: BattleWeapon): number {
+	if (!weapon.limit?.shared?.length) return 0;
+	const { demands, fits } = getSharedRoom(unit, weapon.partId);
+	const fit = fits.get(weapon.name) ?? 0;
+	return Math.max(0, (demands.get(weapon.id) ?? 0) - fit);
+}
+
+/** How many weapons of a part that the players chose the options which offer them to choose between have no room for. */
+function getPartExcess(unit: BattleUnit, partId: string): number {
+	const { wanted, fits } = getSharedRoom(unit, partId);
+	return wanted.reduce(
+		(sum, [name, count]) => sum + Math.max(0, count - (fits.get(name) ?? 0)),
+		0,
+	);
+}
+
+/**
+ * The options of a part that offer weapons to choose between, how many of each weapon the models want from them, by
+ * name, and how many of those fit in their room.
+ */
+interface SharedRoom {
+	choices: Choices;
+	demands: Map<string, number>;
+	wanted: [string, number][];
+	fits: Map<string, number>;
+}
+
+/** What was worked out about the room of options, for each unit and part, since the same is asked for often. */
+const sharedRooms = new WeakMap<BattleUnit, Map<string, SharedRoom>>();
+
+/** Returns how many weapons of a part fit in the room of the options that offer them, in the order of the list. */
+function getSharedRoom(unit: BattleUnit, partId: string): SharedRoom {
+	const parts = sharedRooms.get(unit) ?? new Map<string, SharedRoom>();
+	sharedRooms.set(unit, parts);
+	const known = parts.get(partId);
+	if (known) return known;
+
+	const choices = getChoices(unit, partId);
+	const room = {
+		choices,
+		demands: choices.demands,
+		wanted: choices.wanted,
+		fits: shareRoom(choices, choices.wanted),
+	};
+	parts.set(partId, room);
+	return room;
+}
+
+/** Weapons of a part that options offer to choose between, and the room of those options. */
+interface Choices {
+	/** How many of each weapon the models want from these options, by its id. */
+	demands: Map<string, number>;
+	/** How many of each weapon each option allows, by the name of the weapon and the option. */
+	offers: Map<string, Map<number, number>>;
+	/** How many of their weapons each option allows in all. */
+	rooms: Map<number, number>;
+	/** How many of each weapon the models want from these options, by its name, in the order of the list. */
+	wanted: [string, number][];
+}
+
+/**
+ * Returns the weapons of a part that options offer to choose between, by their names, so that weapons such as spears,
+ * which can shoot as well as fight, count once.
+ */
+function getChoices(unit: BattleUnit, partId: string): Choices {
+	const offers = new Map<string, Map<number, number>>();
+	const rooms = new Map<number, number>();
+	const demands = new Map<string, number>();
+	const wanted = new Map<string, number>();
+	for (const weapon of unit.weapons) {
+		const shared = weapon.limit?.shared ?? [];
+		if (weapon.partId !== partId || weapon.custom || shared.length === 0) {
+			continue;
+		}
+		if (weapon.wargear !== undefined) continue;
+
+		const own = offers.get(weapon.name) ?? new Map<number, number>();
+		for (const { option, amount, room } of shared) {
+			const allowed = sumAmounts(unit, partId, [amount]);
+			own.set(option, Math.max(own.get(option) ?? 0, allowed));
+			const total = sumAmounts(unit, partId, [room]);
+			rooms.set(option, Math.max(rooms.get(option) ?? 0, total));
+		}
+		offers.set(weapon.name, own);
+		const demand = getSharedDemand(unit, weapon);
+		demands.set(weapon.id, demand);
+		wanted.set(weapon.name, Math.max(wanted.get(weapon.name) ?? 0, demand));
+	}
+	return { demands, offers, rooms, wanted: [...wanted] };
+}
+
+/**
+ * Returns how many of a weapon the options that offer it among others to choose between have to make room for: those
+ * that the players chose beyond what the models carry and what other options allow, as far as its own limit allows.
+ */
+function getSharedDemand(unit: BattleUnit, weapon: BattleWeapon): number {
+	const chosen = Math.min(
+		getChosenCount(unit, weapon),
+		getWeaponCap(unit, weapon),
+	);
+	return Math.max(
+		0,
+		chosen - getCarriedCount(unit, weapon) - getFreeAllowance(unit, weapon),
+	);
+}
+
+/** How many of a weapon the options that don't offer it among others to choose between allow. */
+function getFreeAllowance(unit: BattleUnit, weapon: BattleWeapon): number {
+	const { limit, partId } = weapon;
+	if (!limit) return 0;
+	const shared = (limit.shared ?? []).map(({ amount }) => amount);
+	return Math.max(
+		0,
+		sumAmounts(unit, partId, limit.offered) - sumAmounts(unit, partId, shared),
+	);
+}
+
+/**
+ * Shares out the room of options among the weapons that they offer, one weapon at a time in the order given, and
+ * returns how many of each fit. To make room, a weapon that another option offers too moves there.
+ */
+function shareRoom(
+	{ offers, rooms }: Choices,
+	wanted: [string, number][],
+): Map<string, number> {
+	const placed = new Map<string, Map<number, number>>();
+	const used = new Map<number, number>();
+	const getPlaced = (name: string, option: number) =>
+		placed.get(name)?.get(option) ?? 0;
+	const move = (name: string, option: number, count: number) => {
+		const own = placed.get(name) ?? new Map<number, number>();
+		own.set(option, getPlaced(name, option) + count);
+		placed.set(name, own);
+		used.set(option, (used.get(option) ?? 0) + count);
+	};
+	// Each option is tried once for each weapon that's placed, so that this ends.
+	const place = (name: string, tried: Set<number>): boolean => {
+		for (const [option, most] of offers.get(name) ?? []) {
+			if (tried.has(option) || getPlaced(name, option) >= most) continue;
+			tried.add(option);
+			const hasRoom =
+				(used.get(option) ?? 0) < (rooms.get(option) ?? 0) ||
+				[...placed.keys()].some((other) => {
+					if (getPlaced(other, option) <= 0 || !place(other, tried)) {
+						return false;
+					}
+					move(other, option, -1);
+					return true;
+				});
+			if (hasRoom) {
+				move(name, option, 1);
+				return true;
+			}
+		}
+		return false;
+	};
+
+	const fits = new Map<string, number>();
+	for (const [name, count] of wanted) {
+		let fit = 0;
+		while (fit < count && place(name, new Set())) fit++;
+		fits.set(name, (fits.get(name) ?? 0) + fit);
+	}
+	return fits;
 }
 
 /** How many of a weapon the player has chosen, which can be more than the models can hold. */
@@ -600,7 +818,8 @@ function getLeftOutCount(
 	inPlace = false,
 ): number {
 	const getExcess = (other: BattleWeapon) =>
-		Math.max(0, getChosenCount(unit, other) - getWeaponCap(unit, other));
+		Math.max(0, getChosenCount(unit, other) - getWeaponCap(unit, other)) +
+		getSharedExcess(unit, other);
 	const partners = unit.weapons.reduce((sum, other) => {
 		const companions = (inPlace ? other.comesInPlace : other.comesWith) ?? [];
 		return other.partId === weapon.partId && companions.includes(weapon.name)
@@ -958,6 +1177,16 @@ export function changeWeaponCount(
 	inPlace = false,
 ): BattleUnit {
 	const count = Math.max(0, Math.min(wanted, getMaxWeaponCount(unit, weapon)));
+	return putWeaponCount(unit, weapon, count, inPlace);
+}
+
+/** Changes how many of a weapon are used, as changeWeaponCount() does, to a count that the models can have. */
+function putWeaponCount(
+	unit: BattleUnit,
+	weapon: BattleWeapon,
+	count: number,
+	inPlace: boolean,
+): BattleUnit {
 	if (weapon.custom && count === 0) {
 		return {
 			...unit,

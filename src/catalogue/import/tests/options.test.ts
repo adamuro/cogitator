@@ -53,17 +53,24 @@ describe("wargear options", () => {
 			[createModel("Commander", 1)],
 		);
 		const added = [{ option: 1, amount: { count: 3 } }];
+		// Each list of choices has its own room, which all of its weapons share.
+		const first = { option: 0, amount: { count: 1 }, room: { count: 1 } };
+		const second = { option: 1, amount: { count: 3 }, room: { count: 3 } };
 
 		expect(weapons.get("Burst cannon")).toEqual({
-			limit: { offered: [{ count: 3 }] },
+			limit: { offered: [{ count: 3 }], shared: [second] },
 			added,
 		});
 		expect(weapons.get("Missile pod")).toEqual({
-			limit: { offered: [{ count: 1 }, { count: 3 }] },
+			limit: { offered: [{ count: 1 }, { count: 3 }], shared: [first, second] },
 			added,
 		});
 		expect(weapons.get("Cyclic ion blaster")).toEqual({
-			limit: { offered: [{ count: 1 }, { count: 1 }], unique: true },
+			limit: {
+				offered: [{ count: 1 }, { count: 1 }],
+				unique: true,
+				shared: [first, { ...second, amount: { count: 1 } }],
+			},
 			added,
 		});
 	});
@@ -104,7 +111,11 @@ describe("wargear options", () => {
 			],
 		);
 
-		expect(weapons.get("Flamer")?.limit).toEqual({ offered: [{ count: 1 }] });
+		expect(weapons.get("Flamer")?.limit).toEqual({
+			offered: [{ count: 1 }],
+			// Each of the 3 can choose one of them.
+			shared: [{ option: 0, amount: { count: 1 }, room: { count: 3 } }],
+		});
 	});
 
 	test("follow footnotes about the whole unit", () => {
@@ -202,6 +213,115 @@ describe("wargear options", () => {
 		expect(weapons.get("Missile pod")?.added).toEqual([
 			{ option: 0, amount: { count: 2, per: 1 } },
 		]);
+	});
+});
+
+describe("lists of weapons to choose between", () => {
+	test("share their room, even if several lists offer a weapon", () => {
+		const weapons = importLimits(
+			[
+				"Pistol",
+				"Rifle",
+				"Plasma pistol",
+				"Hand flamer",
+				"Flamer",
+				"Meltagun",
+				"Heavy bolter",
+				"Plasma gun",
+			].map(ranged),
+			"Every model is equipped with: pistol; rifle.",
+			[
+				"The Sergeant’s pistol can be replaced with one of the following:<ul><li>1 plasma pistol</li><li>1 hand flamer</li></ul>",
+				"1 Trooper’s rifle can be replaced with one of the following:<ul><li>1 flamer</li><li>1 meltagun</li></ul>",
+				"1 Trooper’s rifle can be replaced with one of the following:<ul><li>1 flamer</li><li>1 meltagun</li><li>1 heavy bolter</li></ul>",
+				"For every 5 models in this unit, 1 Trooper’s rifle can be replaced with 1 plasma gun.",
+			],
+			[createModel("Sergeant", 1), createModel("Trooper", 4, 9)],
+		);
+		const getShared = (name: string) => weapons.get(name)?.limit?.shared;
+		const sergeant = { count: 1, model: 0 };
+		const one = { count: 1 };
+
+		expect(getShared("Plasma pistol")).toEqual([
+			{ option: 0, amount: sergeant, room: sergeant },
+		]);
+		expect(getShared("Meltagun")).toEqual([
+			{ option: 1, amount: one, room: one },
+			{ option: 2, amount: one, room: one },
+		]);
+		expect(getShared("Heavy bolter")).toEqual([
+			{ option: 2, amount: one, room: one },
+		]);
+		// A weapon that nothing else is offered with has nothing to share.
+		expect(getShared("Plasma gun")).toBeUndefined();
+		expect(getShared("Rifle")).toBeUndefined();
+	});
+
+	test("leave out weapons that every choice gives, and count one of a set", () => {
+		const weapons = importLimits(
+			[
+				ranged("Shuriken catapult"),
+				ranged("Shuriken pistol"),
+				ranged("Storm bolter"),
+				melee("Diresword"),
+				melee("Power glaive"),
+				melee("Chainfist"),
+				melee("Thunder hammer"),
+			],
+			"Every model is equipped with: shuriken catapult; storm bolter.",
+			[
+				"The Exarch’s shuriken catapult can be replaced with 1 shuriken pistol and one of the following:<ul><li>1 diresword</li><li>1 power glaive</li></ul>",
+				"The Exarch’s storm bolter can be replaced with one of the following:<ul><li>1 storm bolter and 1 chainfist</li><li>1 thunder hammer</li></ul>",
+			],
+			[createModel("Exarch", 1), createModel("Dire Avenger", 4, 9)],
+		);
+		const getOptions = (name: string) =>
+			weapons.get(name)?.limit?.shared?.map(({ option }) => option);
+
+		expect(getOptions("Shuriken pistol")).toBeUndefined();
+		expect(getOptions("Diresword")).toEqual([0]);
+		expect(getOptions("Power glaive")).toEqual([0]);
+		// The models have storm bolters already, so the chainfist tells the choice apart.
+		expect(getOptions("Storm bolter")).toBeUndefined();
+		expect(getOptions("Chainfist")).toEqual([1]);
+		expect(getOptions("Thunder hammer")).toEqual([1]);
+	});
+
+	test("allow as many choices as they say, of as many weapons as a choice gives", () => {
+		const weapons = importLimits(
+			[
+				"Kannon",
+				"Big shoota",
+				"Rokkit launcha",
+				"Skorcha",
+				"Heavy bolter",
+				"Heavy flamer",
+			].map(ranged),
+			"This model is equipped with: kannon.",
+			[
+				"This model can be equipped with up to two of the following:<ul><li>1 big shoota</li><li>1 rokkit launcha</li></ul>",
+				"This model’s kannon can be replaced with 1 deff rolla and three of the following:<ul><li>1 big shoota</li><li>1 skorcha</li></ul>",
+				"This model can be equipped with one of the following:<ul><li>2 heavy bolters</li><li>2 heavy flamers</li></ul>",
+			],
+			[createModel("Tank", 1)],
+		);
+		const getRooms = (name: string) =>
+			weapons.get(name)?.limit?.shared?.map(({ room }) => room);
+
+		expect(getRooms("Rokkit launcha")).toEqual([{ count: 2 }]);
+		expect(getRooms("Big shoota")).toEqual([{ count: 2 }, { count: 3 }]);
+		expect(getRooms("Heavy flamer")).toEqual([{ count: 2 }]);
+	});
+
+	test("aren't shared if they don't say how many to choose", () => {
+		const weapons = importLimits(
+			["Rifle", "Plasma gun", "Meltagun"].map(ranged),
+			"Every model is equipped with: rifle.",
+			["1 Trooper’s rifle can be replaced with 1 plasma gun or 1 meltagun."],
+		);
+
+		expect(weapons.get("Plasma gun")?.limit?.shared).toBeUndefined();
+		expect(weapons.get("Meltagun")?.limit?.shared).toBeUndefined();
 	});
 });
 

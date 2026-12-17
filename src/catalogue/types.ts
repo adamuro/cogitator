@@ -74,6 +74,24 @@ export interface WeaponLimit {
 	max?: Amount[];
 	/** Set if a model can't have two of it. */
 	unique?: boolean;
+	/**
+	 * The options that offer it among other weapons that the models choose between, such as "one of the following".
+	 * Missing if none do.
+	 */
+	shared?: SharedOffer[];
+}
+
+/**
+ * What an option that offers several weapons to choose between allows, such as "one of the following": the room that
+ * they share, since a model that takes one of them doesn't take another one with the same choice.
+ */
+export interface SharedOffer {
+	/** Tells the options of a unit apart. */
+	option: number;
+	/** How many of this weapon the option allows, which is one of those that are offered. */
+	amount: Amount;
+	/** How many of the weapons that the option offers to choose between the models can have together. */
+	room: Amount;
 }
 
 /** Extra weapons from an option, which all the weapons that it offers share. */
