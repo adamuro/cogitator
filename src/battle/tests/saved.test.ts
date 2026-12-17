@@ -13,6 +13,7 @@ import {
 	readSavedFights,
 	renameSavedFight,
 	replaceSavedFight,
+	restoreSavedFight,
 	type SavedFight,
 } from "../saved";
 import type { SharedFight } from "../share";
@@ -163,6 +164,45 @@ describe("renaming a saved fight", () => {
 		const [renamed] = renameSavedFight(fights, first.id, "x".repeat(300));
 
 		expect(renamed?.name).toHaveLength(MAX_NAME_LENGTH);
+	});
+});
+
+describe("undoing a change to the saved fights", () => {
+	const oldest = save("Oldest", squad, new Date(2026, 0, 1));
+	const middle = save("Middle", raiders, new Date(2026, 0, 2));
+	const newest = save("Newest", attacker, new Date(2026, 0, 3));
+
+	test("puts a deleted fight back in its place", () => {
+		expect(restoreSavedFight([newest, oldest], middle)).toEqual([
+			newest,
+			middle,
+			oldest,
+		]);
+		expect(restoreSavedFight([middle, oldest], newest)).toEqual([
+			newest,
+			middle,
+			oldest,
+		]);
+		expect(restoreSavedFight([newest, middle], oldest)).toEqual([
+			newest,
+			middle,
+			oldest,
+		]);
+	});
+
+	test("puts an overwritten fight back the way that it was", () => {
+		const overwritten = replaceSavedFight(
+			[newest, middle, oldest],
+			oldest.id,
+			"Changed",
+			raiders,
+		);
+
+		expect(restoreSavedFight(overwritten, oldest)).toEqual([
+			newest,
+			middle,
+			oldest,
+		]);
 	});
 });
 

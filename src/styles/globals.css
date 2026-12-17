@@ -47,6 +47,14 @@
 	--color-selected: var(--selected);
 	--color-selected-hover: var(--selected-hover);
 	--color-selected-foreground: var(--selected-foreground);
+
+	/* A line that shrinks away while the time for something runs out, as long as its element sets the duration. */
+	--animate-countdown: countdown linear forwards;
+	@keyframes countdown {
+		to {
+			transform: scaleX(0);
+		}
+	}
 }
 
 :root {

@@ -71,6 +71,23 @@ export function replaceSavedFight(
 	];
 }
 
+/**
+ * Puts back a saved fight the way that it was, such as one that was deleted or overwritten, among the others by the
+ * time that it was saved, newest first.
+ */
+export function restoreSavedFight(
+	fights: SavedFight[],
+	restored: SavedFight,
+): SavedFight[] {
+	const others = fights.filter((other) => other.id !== restored.id);
+	const place = others.findIndex(
+		(other) => other.createdAt.getTime() < restored.createdAt.getTime(),
+	);
+	return place === -1
+		? [...others, restored]
+		: [...others.slice(0, place), restored, ...others.slice(place)];
+}
+
 /** Gives a saved fight another name. A name with nothing in it leaves the fight as it was. */
 export function renameSavedFight(
 	fights: SavedFight[],

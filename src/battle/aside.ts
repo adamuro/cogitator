@@ -41,6 +41,7 @@ export function goBack(shown: Battle, aside: Aside): [Battle, Aside] | null {
 	];
 }
 
-function isEmpty({ attacker, defender }: Battle): boolean {
+/** Whether the fight has neither an attacker nor a defender yet. */
+export function isEmpty({ attacker, defender }: Battle): boolean {
 	return !attacker && !defender;
 }

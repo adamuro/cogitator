@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Bookmark, Undo2, X } from "lucide-react";
 import {
 	type CSSProperties,
 	type ReactNode,
@@ -12,6 +12,7 @@ import {
 import {
 	type Aside,
 	goBack,
+	isEmpty,
 	NOTHING_ASIDE,
 	openLink,
 	openSaved,
@@ -73,6 +74,7 @@ import { getAttackerParts } from "@/components/results/attackers";
 import { PartChoice } from "@/components/results/part-choice";
 import { SequenceResults } from "@/components/results/sequence-results";
 import { Button } from "@/components/ui/button";
+import { type Toast, ToastProvider, useToast } from "@/components/ui/toast";
 import { pickAttack, useAnalysis, useSequence } from "@/hooks/analysis";
 import {
 	useCatalogue,
@@ -160,9 +162,11 @@ interface BattleSimulatorProps {
  */
 export function BattleSimulator(props: BattleSimulatorProps) {
 	return (
-		<SavedFightsProvider canSignIn={props.providers.length > 0}>
-			<Simulator {...props} />
-		</SavedFightsProvider>
+		<ToastProvider>
+			<SavedFightsProvider canSignIn={props.providers.length > 0}>
+				<Simulator {...props} />
+			</SavedFightsProvider>
+		</ToastProvider>
 	);
 }
 
@@ -199,15 +203,15 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			defender: describe(getSide(battle, "defender")),
 		};
 	}, [isComplete, battle, attack, datasheets, stratagems, detachments]);
-	const [shownFight, forgetFight] = useShownFight(
+	const [shownFight, lastFight] = useShownFight(
 		"fight",
 		described?.fight ?? null,
 	);
-	const [shownAttacker, forgetAttacker] = useShownFight(
+	const [shownAttacker, lastAttacker] = useShownFight(
 		"attacker",
 		described?.attacker ?? null,
 	);
-	const [shownDefender, forgetDefender] = useShownFight(
+	const [shownDefender, lastDefender] = useShownFight(
 		"defender",
 		described?.defender ?? null,
 	);
@@ -224,6 +228,39 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		setSections(FIRST_SECTIONS);
 		setShown(FIRST_SHOWN);
 	};
+	const toast = useToast();
+	/**
+	 * Changes the fight in a way that the player can take back from a toast. The fight then comes back the way that it
+	 * was on show: with the same attacker in the panel, the same sections open, the same way back to a fight that a link
+	 * put aside, and the same saved fights that the player can save their changes to.
+	 * @param said What the toast says about the change.
+	 */
+	const changeUndoably = (
+		said: Omit<Toast, "onUndo">,
+		changeFight: () => void,
+	) => {
+		if (!stored) return changeFight();
+		const before = {
+			battle: stored,
+			sections,
+			shown,
+			aside,
+			last: [lastFight.id, lastAttacker.id, lastDefender.id] as const,
+		};
+		changeFight();
+		toast({
+			...said,
+			onUndo: () => {
+				setBattle(before.battle);
+				setSections(before.sections);
+				setShown(before.shown);
+				setAside(before.aside);
+				lastFight.set(before.last[0]);
+				lastAttacker.set(before.last[1]);
+				lastDefender.set(before.last[2]);
+			},
+		});
+	};
 	// Once the fight that the player left the app with has been read, so that it doesn't replace the shared one.
 	const [sharing, setSharing] = useSharedFight(
 		shared,
@@ -231,9 +268,9 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			((opened: Battle) => {
 				setAside(openLink(stored, opened));
 				// The player didn't make the changes to a fight that someone else shared.
-				forgetFight();
-				forgetAttacker();
-				forgetDefender();
+				lastFight.set(null);
+				lastAttacker.set(null);
+				lastDefender.set(null);
 				showFight(opened);
 			}),
 		datasheets,
@@ -250,11 +287,21 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			return null;
 		}
 	};
+	/** Shows a saved fight in place of the one on show, which the player can get back from a toast. */
 	const openSavedFight = (saved: SavedFight) => {
 		const opened = stored && rebuildSaved(saved);
 		if (!opened) return false;
-		setAside(openSaved(stored, aside));
-		showFight(opened);
+		const open = () => {
+			setAside(openSaved(stored, aside));
+			showFight(opened);
+		};
+		// Without units, there's nothing to get back.
+		if (isEmpty(stored)) open();
+		else
+			changeUndoably(
+				{ icon: Bookmark, message: "Opened", name: saved.name },
+				open,
+			);
 		return true;
 	};
 	/** Changes the attackers, of which the one at the index is in the panel from now on. */
@@ -269,12 +316,23 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			setBattle(replaceSide(battle, changed, "defender"));
 		}
 	};
-	/** Puts a saved unit in the place of the one in the panel, with everything that was chosen for it. */
+	/**
+	 * Puts a saved unit in the place of the one in the panel, with everything that was chosen for it. The player can get
+	 * the one before back from a toast.
+	 */
 	const openSavedUnit = (side: Side, saved: SavedFight) => {
 		const opened = stored && rebuildSaved(saved);
 		if (!opened) return false;
-		change(side, replaceSide(attack, opened, side));
-		changeSections(side, {});
+		const open = () => {
+			change(side, replaceSide(attack, opened, side));
+			changeSections(side, {});
+		};
+		if (attack[side]) {
+			changeUndoably(
+				{ icon: Bookmark, message: "Opened", name: saved.name },
+				open,
+			);
+		} else open();
 		return true;
 	};
 	/** Adds an attacker, whose settings are then in the panel, next to what all of them do. */
@@ -321,21 +379,26 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		change(side, setUnit(attack, side, unit));
 		if (isNewUnit(unit, attack[side])) changeSections(side, {});
 	};
-	/** The armies go with their units, but the stratagems are for the other side of the fight. */
+	/**
+	 * The armies go with their units, but the stratagems are for the other side of the fight. Since they're gone, and so
+	 * is the situation, the player can take it back from a toast.
+	 */
 	const swapSides = () => {
 		if (!attacker || !defender) return;
-		setBattle({
-			...battle,
-			attacker: defender,
-			defender: attacker,
-			attackType: getAttackType(defender, battle.attackType),
-			situation: NO_SITUATION,
-			stratagems: NO_STRATAGEMS,
-			detachments: {
-				attacker: battle.detachments.defender,
-				defender: battle.detachments.attacker,
-			},
-		});
+		changeUndoably({ icon: ArrowLeftRight, message: "Swapped sides" }, () =>
+			setBattle({
+				...battle,
+				attacker: defender,
+				defender: attacker,
+				attackType: getAttackType(defender, battle.attackType),
+				situation: NO_SITUATION,
+				stratagems: NO_STRATAGEMS,
+				detachments: {
+					attacker: battle.detachments.defender,
+					defender: battle.detachments.attacker,
+				},
+			}),
+		);
 	};
 	// There can be several attackers, but just one defender.
 	const onSwap = isComplete && !isSeveral ? swapSides : null;
@@ -537,6 +600,12 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 										chosen={index}
 										onChoose={(place) => setShown({ ...shown, index: place })}
 										onChange={changeAttacks}
+										onRemove={(changed, name) =>
+											changeUndoably(
+												{ icon: X, message: "Removed", name },
+												() => changeAttacks(changed),
+											)
+										}
 									>
 										{addButton}
 									</AttackerList>
@@ -546,6 +615,11 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									unit={attacker}
 									saved={getSavedUnitsProps("attacker", shownAttacker)}
 									onChange={(unit) => changeUnit("attacker", unit)}
+									onRemove={(unit, name) =>
+										changeUndoably({ icon: X, message: "Removed", name }, () =>
+											changeUnit("attacker", unit),
+										)
+									}
 								>
 									{!isSeveral && addButton}
 								</UnitSetup>
@@ -590,6 +664,11 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									unit={defender}
 									saved={getSavedUnitsProps("defender", shownDefender)}
 									onChange={(unit) => changeUnit("defender", unit)}
+									onRemove={(unit, name) =>
+										changeUndoably({ icon: X, message: "Removed", name }, () =>
+											changeUnit("defender", unit),
+										)
+									}
 								/>
 								<Defender
 									{...getSideProps("defender")}

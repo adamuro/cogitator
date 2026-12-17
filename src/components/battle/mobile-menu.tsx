@@ -10,6 +10,7 @@ import {
 	SheetTitle,
 	SheetTrigger,
 } from "@/components/ui/sheet";
+import { keepOpenForToasts } from "@/components/ui/toast";
 import { keepOpenWhileRenaming, SavedFights } from "./saved-fights";
 import { ShareButton } from "./share-button";
 
@@ -23,7 +24,7 @@ interface MobileMenuProps {
 	onSwap: (() => void) | null;
 	/** What a link to the fight needs, once there's a fight to share. */
 	share: ComponentProps<typeof ShareButton> | null;
-	savedFights: Omit<ComponentProps<typeof SavedFights>, "onOpened">;
+	savedFights: Omit<ComponentProps<typeof SavedFights>, "onDone">;
 }
 
 /**
@@ -49,6 +50,7 @@ export function MobileMenu({
 			<SheetContent
 				aria-describedby={undefined}
 				onEscapeKeyDown={keepOpenWhileRenaming}
+				onInteractOutside={keepOpenForToasts}
 				className="overflow-y-auto"
 			>
 				{/* The menu closes where it opened, which stays in reach as the menu scrolls. */}
@@ -90,7 +92,7 @@ export function MobileMenu({
 				<h2 className="px-3 pt-4 text-sm font-medium">Saved fights</h2>
 				<SavedFights
 					{...savedFights}
-					onOpened={() => setOpen(false)}
+					onDone={() => setOpen(false)}
 					className="flex-none"
 				/>
 			</SheetContent>

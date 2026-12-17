@@ -22,8 +22,10 @@ interface AttackerListProps {
 	/** The place of the one whose settings are on show. */
 	chosen: number;
 	onChoose: (index: number) => void;
-	/** Gets the units that are left, or their new order, with the place of the one that's on show then. */
+	/** Gets the units in their new order, with the place of the one that's on show then. */
 	onChange: (changed: ChangedAttacks) => void;
+	/** Gets the units that are left once one is removed, with the place of the one that's on show then. */
+	onRemove: (changed: ChangedAttacks, name: string) => void;
 	/** What comes after the units, such as a button that adds another one. */
 	children?: ReactNode;
 }
@@ -35,6 +37,7 @@ export function AttackerList({
 	chosen,
 	onChoose,
 	onChange,
+	onRemove,
 	children,
 }: AttackerListProps) {
 	const keys = getAttackerKeys(attacks);
@@ -66,10 +69,13 @@ export function AttackerList({
 	function remove(index: number) {
 		const left = attacks.filter((_, other) => other !== index);
 		const last = left.length - 1;
-		onChange({
-			attacks: left,
-			index: Math.min(index < chosen ? chosen - 1 : chosen, last),
-		});
+		onRemove(
+			{
+				attacks: left,
+				index: Math.min(index < chosen ? chosen - 1 : chosen, last),
+			},
+			names[index] ?? "",
+		);
 		setFocusing(Math.min(index, last));
 	}
 

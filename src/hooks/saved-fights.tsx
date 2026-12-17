@@ -21,6 +21,7 @@ import {
 	readSavedFights,
 	renameSavedFight,
 	replaceSavedFight,
+	restoreSavedFight,
 	type SavedFight,
 	type SavedKind,
 	toName,
@@ -41,6 +42,14 @@ import { useStoredState } from "./stored-state";
 /** How saving a fight went: "full" when there's no room for another one. */
 export type SaveResult = "saved" | "full" | "failed";
 
+/** How saving a fight went, with the fight once it's saved. */
+export type SaveOutcome =
+	| { result: "saved"; saved: SavedFight }
+	| { result: Exclude<SaveResult, "saved"> };
+
+/** The changes to the fights in an account go to it one after the other, so that undoing one comes after it. */
+const IN_TURN = { id: "saved-fights" };
+
 interface SavedFights {
 	/** Where the fights are kept, or null until it's known whether the player is signed in. */
 	place: "browser" | "account" | null;
@@ -55,7 +64,7 @@ interface SavedFights {
 	 * it last could be.
 	 */
 	isReadOnly: boolean;
-	save: (name: string, fight: SharedFight) => Promise<SaveResult>;
+	save: (name: string, fight: SharedFight) => Promise<SaveOutcome>;
 	/** Saves a fight in the place of another one. */
 	replace: (
 		id: string,
@@ -65,6 +74,8 @@ interface SavedFights {
 	/** Gives a fight another name. A name with nothing in it changes nothing. */
 	rename: (id: string, name: string) => void;
 	remove: (id: string) => void;
+	/** Puts back a fight that was deleted or overwritten, the way that it was. */
+	restore: (fight: SavedFight) => void;
 }
 
 const LOADING: SavedFights = {
@@ -73,10 +84,11 @@ const LOADING: SavedFights = {
 	fights: undefined,
 	isFailed: false,
 	isReadOnly: false,
-	save: async () => "failed",
+	save: async () => ({ result: "failed" }),
 	replace: async () => "failed",
 	rename: () => {},
 	remove: () => {},
+	restore: () => {},
 };
 
 const SavedFightsContext = createContext<SavedFights>(LOADING);
@@ -101,15 +113,23 @@ export interface ShownFight {
 	changed: SavedFight | undefined;
 }
 
+/** The saved fight of a kind that was last on show, which the player can save their changes to. */
+export interface LastShown {
+	/** Its id, or null if there's none. */
+	id: string | null;
+	/** Remembers another one, or none, such as the one before something that the player undid. */
+	set: (id: string | null) => void;
+}
+
 /**
  * Finds the fight on show among the saved ones of its kind. The last one is remembered once the player changes it, so
- * that they can save the changes to it, until the returned function forgets it.
+ * that they can save the changes to it, until it's forgotten.
  * @param fight The fight on show, the way that it's saved, or one side of it.
  */
 export function useShownFight(
 	kind: SavedKind,
 	fight: SharedFight | null,
-): [ShownFight, forget: () => void] {
+): [ShownFight, LastShown] {
 	const { fights } = useSavedFights(kind);
 	const [lastId, setLastId] = useStoredState<string | null>(
 		LAST_SAVED_KEYS[kind],
@@ -120,7 +140,10 @@ export function useShownFight(
 		if (shown && shown.id !== lastId) setLastId(shown.id);
 	});
 	const changed = shown ? undefined : findChangedFight(fights, lastId, fight);
-	return [{ shown, changed }, () => setLastId(null)];
+	return [
+		{ shown, changed },
+		{ id: lastId, set: setLastId },
+	];
 }
 
 /**
@@ -195,14 +218,21 @@ function useBrowserFights(): BrowserFights {
 	);
 
 	const save = useCallback(
-		async (name: string, fight: SharedFight): Promise<SaveResult> => {
+		async (name: string, fight: SharedFight): Promise<SaveOutcome> => {
 			let isFull = false;
+			let saved: SavedFight | undefined;
 			const isWritten = change((stored) => {
 				const ofKind = getOfKind(stored, getKind(fight));
 				isFull = ofKind.length >= MAX_BROWSER_FIGHTS;
-				return isFull ? null : addSavedFight(stored, name, fight);
+				if (isFull) return null;
+				const next = addSavedFight(stored, name, fight);
+				saved = next[0];
+				return next;
 			});
-			return isFull ? "full" : isWritten ? "saved" : "failed";
+			if (isFull) return { result: "full" };
+			return isWritten && saved
+				? { result: "saved", saved }
+				: { result: "failed" };
 		},
 		[change],
 	);
@@ -221,6 +251,10 @@ function useBrowserFights(): BrowserFights {
 	const remove = useCallback(
 		(id: string) =>
 			change((stored) => stored.filter((fight) => fight.id !== id)),
+		[change],
+	);
+	const restore = useCallback(
+		(fight: SavedFight) => change((stored) => restoreSavedFight(stored, fight)),
 		[change],
 	);
 	const forget = useCallback(
@@ -243,6 +277,7 @@ function useBrowserFights(): BrowserFights {
 			replace,
 			rename,
 			remove,
+			restore,
 		},
 		forget,
 	};
@@ -278,6 +313,7 @@ function AccountFights({
 
 	const saving = useMutation(
 		trpc.fights.save.mutationOptions({
+			scope: IN_TURN,
 			onSuccess: (created) => {
 				const old = queryClient.getQueryData(listKey);
 				if (old) queryClient.setQueryData(listKey, [created, ...old]);
@@ -285,15 +321,21 @@ function AccountFights({
 			},
 		}),
 	);
-	// A fight is in the place of the old one at once, which comes back if that didn't work.
+	// A fight is in the place of the old one at once, which comes back if that didn't work. An old one that comes back
+	// when the player undoes the overwrite gets its place back too.
 	const replacing = useMutation(
 		trpc.fights.replace.mutationOptions({
-			onMutate: async ({ id, name, fight }) => {
+			scope: IN_TURN,
+			onMutate: async ({ id, name, fight, createdAt }) => {
 				await queryClient.cancelQueries({ queryKey: listKey });
 				const old = queryClient.getQueryData(listKey);
 				queryClient.setQueryData(
 					listKey,
-					(fights) => fights && replaceSavedFight(fights, id, name, fight),
+					(fights) =>
+						fights &&
+						(createdAt
+							? restoreSavedFight(fights, { id, name, fight, createdAt })
+							: replaceSavedFight(fights, id, name, fight)),
 				);
 				return { old };
 			},
@@ -307,6 +349,7 @@ function AccountFights({
 	// A fight has its new name in the list at once, and gets the old one back if that didn't work.
 	const renaming = useMutation(
 		trpc.fights.rename.mutationOptions({
+			scope: IN_TURN,
 			onMutate: async ({ id, name }) => {
 				await queryClient.cancelQueries({ queryKey: listKey });
 				const old = queryClient.getQueryData(listKey);
@@ -323,6 +366,7 @@ function AccountFights({
 	// A fight is gone from the list as soon as the player deletes it, and comes back if that didn't work.
 	const removing = useMutation(
 		trpc.fights.remove.mutationOptions({
+			scope: IN_TURN,
 			onMutate: async ({ id }) => {
 				await queryClient.cancelQueries({ queryKey: listKey });
 				const old = queryClient.getQueryData(listKey);
@@ -335,6 +379,25 @@ function AccountFights({
 				queryClient.setQueryData(listKey, context?.old),
 		}),
 	);
+	// A deleted fight is back in its place at once, with the id and the time that it had, and gone again if that didn't
+	// work.
+	const restoring = useMutation(
+		trpc.fights.saveMany.mutationOptions({
+			scope: IN_TURN,
+			onMutate: async ({ fights: [restored] }) => {
+				await queryClient.cancelQueries({ queryKey: listKey });
+				const old = queryClient.getQueryData(listKey);
+				queryClient.setQueryData(
+					listKey,
+					(fights) => fights && restored && restoreSavedFight(fights, restored),
+				);
+				return { old };
+			},
+			onError: (_error, _input, context) =>
+				queryClient.setQueryData(listKey, context?.old),
+			onSettled: () => queryClient.invalidateQueries({ queryKey: listKey }),
+		}),
+	);
 
 	useMoveToAccount(isSignedIn ? list.data : undefined, browser);
 
@@ -343,12 +406,12 @@ function AccountFights({
 		if (!isPending && !session) clearSaveAfterSignIn();
 	}, [isPending, session]);
 
-	async function save(name: string, fight: SharedFight): Promise<SaveResult> {
+	async function save(name: string, fight: SharedFight): Promise<SaveOutcome> {
 		// Without a connection, saving would wait for one.
-		if (isReadOnly) return "failed";
+		if (isReadOnly) return { result: "failed" };
 		try {
-			await saving.mutateAsync({ name: toName(name), fight });
-			return "saved";
+			const saved = await saving.mutateAsync({ name: toName(name), fight });
+			return { result: "saved", saved };
 		} catch (error) {
 			const isFull =
 				error instanceof Error &&
@@ -356,8 +419,18 @@ function AccountFights({
 				(error.data as { code?: string } | undefined)?.code === "FORBIDDEN";
 			// The player may have saved fights on another device since the list loaded.
 			if (isFull) void queryClient.invalidateQueries({ queryKey: listKey });
-			return isFull ? "full" : "failed";
+			return { result: isFull ? "full" : "failed" };
 		}
+	}
+
+	/** An overwritten fight is still in the account, and a deleted one isn't. */
+	function restore(fight: SavedFight) {
+		if (isReadOnly) return;
+		const isThere = queryClient
+			.getQueryData(listKey)
+			?.some((other) => other.id === fight.id);
+		if (isThere) replacing.mutate(fight);
+		else restoring.mutate({ fights: [fight] });
 	}
 
 	const saved: SavedFights = isPending
@@ -384,6 +457,7 @@ function AccountFights({
 					remove: (id) => {
 						if (!isReadOnly) removing.mutate({ id });
 					},
+					restore,
 				}
 			: browser.saved;
 	return (

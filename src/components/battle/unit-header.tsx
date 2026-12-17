@@ -109,6 +109,8 @@ interface UnitSetupProps {
 	/** The saved units of this side, with everything that was chosen for them. */
 	saved: SavedFightsProps & { kind: Side };
 	onChange: (unit: BattleUnit) => void;
+	/** Gets the unit without a character that the player removed. */
+	onRemove: (unit: BattleUnit, name: string) => void;
 	/** What comes after the unit, such as a button that adds another one. */
 	children?: ReactNode;
 }
@@ -119,6 +121,7 @@ export function UnitSetup({
 	unit,
 	saved,
 	onChange,
+	onRemove,
 	children,
 }: UnitSetupProps) {
 	const [main, ...attached] = unit.parts;
@@ -167,7 +170,7 @@ export function UnitSetup({
 					<RowButton
 						aria-label={`Remove ${part.name}`}
 						title={`Remove ${part.name}`}
-						onClick={() => onChange(detachUnit(unit, part.id))}
+						onClick={() => onRemove(detachUnit(unit, part.id), part.name)}
 					>
 						<X />
 					</RowButton>

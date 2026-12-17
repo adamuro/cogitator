@@ -11,17 +11,19 @@ import {
 	Trash2,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { SavedFight, SavedKind } from "@/battle/saved";
+import { type SavedFight, type SavedKind, toName } from "@/battle/saved";
 import type { SharedFight } from "@/battle/share";
 import type { Side } from "@/battle/types";
 import { SignInButtons } from "@/components/sign-in-buttons";
 import { Button } from "@/components/ui/button";
+import { NameField } from "@/components/ui/name-field";
 import {
 	Popover,
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { RowButton } from "@/components/ui/row-button";
+import { keepOpenForToasts, useToast } from "@/components/ui/toast";
 import { useOnline } from "@/hooks/online";
 import {
 	type SaveResult,
@@ -40,9 +42,6 @@ import { cn } from "@/lib/utils";
 /** Why the fight wasn't saved or opened. */
 type Notice = "full" | "failed" | "offline" | "broken";
 
-/** What a saved fight only goes through once the player presses the same button again. */
-type Confirmed = "overwrite" | "delete";
-
 export interface SavedFightsProps extends ShownFight {
 	/** Whether the list is about whole fights, or about attackers or defenders, which are fights with only one side. */
 	kind: SavedKind;
@@ -57,8 +56,8 @@ export interface SavedFightsProps extends ShownFight {
 	onOpen: (fight: SavedFight) => boolean;
 	/** The name that a saved fight gets once the one on show takes its place. */
 	getNewName: (fight: SavedFight) => string;
-	/** Called once a saved fight is on show, to close what the list is in. */
-	onOpened?: () => void;
+	/** Called once a saved fight is on show, or the fight on show is saved, to close what the list is in. */
+	onDone?: () => void;
 	className?: string;
 }
 
@@ -86,7 +85,7 @@ export function SavedUnitsMenu(props: SavedFightsProps & { kind: Side }) {
 	);
 }
 
-/** A menu with saved fights, which closes once one of them is on show. */
+/** A menu with saved fights, which closes once one of them is on show or the fight on show is saved. */
 function SavedMenu({
 	align,
 	children,
@@ -107,9 +106,10 @@ function SavedMenu({
 				align={align}
 				collisionPadding={8}
 				onEscapeKeyDown={keepOpenWhileRenaming}
+				onInteractOutside={keepOpenForToasts}
 				className="flex max-h-[min(36rem,var(--radix-popover-content-available-height))] w-96 max-w-[calc(100vw-1rem)] flex-col overflow-y-auto p-0"
 			>
-				<SavedFights {...props} onOpened={() => setOpen(false)} />
+				<SavedFights {...props} onDone={() => setOpen(false)} />
 			</PopoverContent>
 		</Popover>
 	);
@@ -123,7 +123,10 @@ export function keepOpenWhileRenaming(event: KeyboardEvent) {
 	}
 }
 
-/** Saves the fight on show, and lists the saved ones to open, overwrite, rename or delete. */
+/**
+ * Saves the fight on show, and lists the saved ones to open, overwrite, rename or delete. A toast then says what was
+ * saved or deleted, where the player can take it back, and give what they saved another name.
+ */
 export function SavedFights({
 	kind,
 	name,
@@ -134,7 +137,7 @@ export function SavedFights({
 	providers,
 	onOpen,
 	getNewName,
-	onOpened,
+	onDone,
 	className,
 }: SavedFightsProps) {
 	const {
@@ -147,15 +150,12 @@ export function SavedFights({
 		replace,
 		rename,
 		remove,
+		restore,
 	} = useSavedFights(kind);
+	const toast = useToast();
 	const [notice, setNotice] = useState<Notice | null>(null);
 	const isOnline = useOnline();
 	const [isSaving, setSaving] = useState(false);
-	/** The fight with a button that asks to be pressed again. */
-	const [confirming, setConfirming] = useState<{
-		id: string;
-		action: Confirmed;
-	} | null>(null);
 	/** The fight that the player is renaming, with the name that they're typing. */
 	const [renaming, setRenaming] = useState<{ id: string; name: string }>();
 	/** Whether renaming hasn't ended yet, so that the name losing the focus as it ends doesn't end it again. */
@@ -175,16 +175,29 @@ export function SavedFights({
 		if (isOnline) setNotice((shown) => (shown === "offline" ? null : shown));
 	}, [isOnline]);
 
-	function showResult(result: SaveResult) {
-		if (result === "saved") return;
+	function showProblem(result: Exclude<SaveResult, "saved">) {
 		// Only the account needs a connection.
 		const isOffline = place === "account" && !navigator.onLine;
 		setNotice(result === "failed" && isOffline ? "offline" : result);
 	}
 
+	/** Closes the list, and says what was saved, which the player can name or take back from there. */
+	function showSaved(id: string, savedName: string, onUndo: () => void) {
+		onDone?.();
+		toast({
+			icon: BookmarkCheck,
+			message: "Saved",
+			name: savedName,
+			onUndo,
+			rename: {
+				maxLength: MAX_NAME_LENGTH,
+				onRename: (renamed) => rename(id, renamed),
+			},
+		});
+	}
+
 	function startRenaming({ id, name }: SavedFight) {
 		isRenaming.current = true;
-		setConfirming(null);
 		setRenaming({ id, name });
 	}
 
@@ -214,46 +227,42 @@ export function SavedFights({
 			return;
 		}
 		setSaving(true);
-		const result = await save(name, fight);
+		const outcome = await save(name, fight);
 		setSaving(false);
-		showResult(result);
+		if (outcome.result !== "saved") return showProblem(outcome.result);
+		const { saved } = outcome;
+		showSaved(saved.id, saved.name, () => remove(saved.id));
 	}
 
-	/** Saves the fight on show in the place of another one. */
+	/** Saves the fight on show in the place of another one, which comes back if the player undoes it. */
 	async function overwrite(saved: SavedFight) {
 		if (!fight) return;
 		setNotice(null);
 		setSaving(true);
-		const result = await replace(saved.id, getNewName(saved), fight);
+		const newName = toName(getNewName(saved));
+		const result = await replace(saved.id, newName, fight);
 		setSaving(false);
-		showResult(result);
+		if (result !== "saved") return showProblem(result);
+		showSaved(saved.id, newName, () => restore(saved));
 	}
 
 	function open(saved: SavedFight) {
-		if (onOpen(saved)) onOpened?.();
+		if (onOpen(saved)) onDone?.();
 		else setNotice("broken");
 	}
 
-	function deleteFight({ id }: SavedFight) {
+	/** Deletes a fight at once, which the player can take back from the toast. */
+	function deleteFight(saved: SavedFight) {
 		setNotice(null);
-		remove(id);
-	}
-
-	/** Does what a button of a saved fight is for, once the player has pressed it twice. */
-	function confirm(action: Confirmed, saved: SavedFight) {
-		if (confirming?.id !== saved.id) {
-			setConfirming({ id: saved.id, action });
-			return;
-		}
-		setConfirming(null);
-		if (action === "overwrite") {
-			setFocusing(saved.id);
-			void overwrite(saved);
-		} else {
-			const index = fights?.indexOf(saved) ?? 0;
-			setFocusing((fights?.[index + 1] ?? fights?.[index - 1])?.id);
-			deleteFight(saved);
-		}
+		const index = fights?.indexOf(saved) ?? 0;
+		setFocusing((fights?.[index + 1] ?? fights?.[index - 1])?.id);
+		remove(saved.id);
+		toast({
+			icon: Trash2,
+			message: "Deleted",
+			name: saved.name,
+			onUndo: () => restore(saved),
+		});
 	}
 
 	const canSave = Boolean(fight && place && !isSaving && !shown);
@@ -353,8 +362,6 @@ export function SavedFights({
 					{fights.map((saved) => {
 						const isCurrent = saved.id === current?.id;
 						const isRenamed = saved.id === renaming?.id;
-						const asked =
-							confirming?.id === saved.id ? confirming.action : null;
 						return (
 							<li
 								key={saved.id}
@@ -376,6 +383,7 @@ export function SavedFights({
 									>
 										<NameField
 											value={renaming.name}
+											maxLength={MAX_NAME_LENGTH}
 											onChange={(name) => setRenaming({ id: saved.id, name })}
 											onBlur={() =>
 												stopRenaming({ isKept: true, isKeyboard: false })
@@ -414,18 +422,19 @@ export function SavedFights({
 												{saved.id === changed?.id && " · Changed"}
 											</span>
 										</button>
-										{canSave && !isReadOnly && asked !== "delete" && (
-											<ConfirmedButton
-												label="Overwrite"
-												name={saved.name}
-												isAsking={asked === "overwrite"}
-												onClick={() => confirm("overwrite", saved)}
-												onBlur={() => setConfirming(null)}
+										{canSave && !isReadOnly && (
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												title="Overwrite"
+												aria-label={`Overwrite ${saved.name}`}
+												onClick={() => void overwrite(saved)}
+												className={ROW_BUTTON}
 											>
 												<Save />
-											</ConfirmedButton>
+											</Button>
 										)}
-										{!asked && !isReadOnly && (
+										{!isReadOnly && (
 											<Button
 												ref={(button) => {
 													if (button)
@@ -442,16 +451,17 @@ export function SavedFights({
 												<Pencil />
 											</Button>
 										)}
-										{asked !== "overwrite" && !isReadOnly && (
-											<ConfirmedButton
-												label="Delete"
-												name={saved.name}
-												isAsking={asked === "delete"}
-												onClick={() => confirm("delete", saved)}
-												onBlur={() => setConfirming(null)}
+										{!isReadOnly && (
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												title="Delete"
+												aria-label={`Delete ${saved.name}`}
+												onClick={() => deleteFight(saved)}
+												className={ROW_BUTTON}
 											>
 												<Trash2 />
-											</ConfirmedButton>
+											</Button>
 										)}
 									</>
 								)}
@@ -467,83 +477,6 @@ export function SavedFights({
 /** The buttons of a saved fight stand out from its line, which is highlighted at the same time. */
 const ROW_BUTTON =
 	"relative z-10 text-muted-foreground hover:bg-foreground/10 focus-visible:bg-foreground/10";
-
-interface ConfirmedButtonProps {
-	/** What the button does. */
-	label: string;
-	/** The name of the saved fight. */
-	name: string;
-	/** Whether the player has pressed it once, so that it says what pressing it again does. */
-	isAsking: boolean;
-	onClick: () => void;
-	onBlur: () => void;
-	/** The icon. */
-	children: ReactNode;
-}
-
-/** A button of a saved fight that does nothing until the player has pressed it twice. */
-function ConfirmedButton({
-	label,
-	name,
-	isAsking,
-	onClick,
-	onBlur,
-	children,
-}: ConfirmedButtonProps) {
-	return (
-		<Button
-			variant="ghost"
-			size={isAsking ? "sm" : "icon-sm"}
-			title={isAsking ? undefined : label}
-			aria-label={isAsking ? undefined : `${label} ${name}`}
-			onClick={onClick}
-			onBlur={onBlur}
-			className={cn(
-				ROW_BUTTON,
-				isAsking && "bg-foreground/10 text-foreground hover:bg-foreground/20",
-			)}
-		>
-			{children}
-			{isAsking && label}
-		</Button>
-	);
-}
-
-interface NameFieldProps {
-	value: string;
-	onChange: (name: string) => void;
-	onBlur: () => void;
-	/** Called when the player presses Escape, to keep the old name. */
-	onCancel: () => void;
-}
-
-/** The name of a saved fight while the player types a new one, over the old one. */
-function NameField({ value, onChange, onBlur, onCancel }: NameFieldProps) {
-	const input = useRef<HTMLInputElement>(null);
-
-	useEffect(() => {
-		input.current?.focus();
-	}, []);
-
-	return (
-		<input
-			ref={input}
-			aria-label="Name"
-			autoComplete="off"
-			enterKeyHint="done"
-			maxLength={MAX_NAME_LENGTH}
-			value={value}
-			onChange={(event) => onChange(event.target.value)}
-			onFocus={(event) => event.target.select()}
-			onBlur={onBlur}
-			onKeyDown={(event) => {
-				if (event.key === "Escape") onCancel();
-			}}
-			// Phones zoom in on text smaller than this when it gets the focus.
-			className="h-8 min-w-0 flex-1 rounded-md bg-accent px-2 text-base outline-none focus:ring-2 focus:ring-ring md:text-sm"
-		/>
-	);
-}
 
 function getNotice(
 	notice: Notice,

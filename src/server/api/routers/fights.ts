@@ -144,14 +144,27 @@ export const fightRouter = createTRPCRouter({
 
 	/**
 	 * Saves a fight in the place of another one of the same kind, which is then the newest. With one of another kind,
-	 * players could go past the limit of each.
+	 * players could go past the limit of each. When an overwrite is undone, the old fight gets back the time that it was
+	 * saved at.
 	 */
 	replace: protectedProcedure
-		.input(z.object({ id: z.uuid(), name, fight: sharedFight }))
-		.mutation(async ({ ctx, input: { id, ...changes } }) => {
+		.input(
+			z.object({
+				id: z.uuid(),
+				name,
+				fight: sharedFight,
+				createdAt: z.date().optional(),
+			}),
+		)
+		.mutation(async ({ ctx, input: { id, createdAt, ...changes } }) => {
+			const now = new Date();
 			const [replaced] = await ctx.db
 				.update(fights)
-				.set({ ...changes, createdAt: new Date() })
+				.set({
+					...changes,
+					// A browser with its clock ahead mustn't put the fight above the newer ones.
+					createdAt: createdAt && createdAt < now ? createdAt : now,
+				})
 				.where(
 					and(
 						eq(fights.id, id),
