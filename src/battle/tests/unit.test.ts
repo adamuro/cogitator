@@ -97,9 +97,13 @@ describe("weapons", () => {
 
 		it("are given up for each other when every hand is full", () => {
 			const missiles = set(suits, "Missile pod", 10);
+			const mixed = set(suits, "Missile pod", 8);
 
 			expect(counts(missiles)).toEqual([10, 0]);
-			expect(counts(set(missiles, "Missile pod", 6))).toEqual([6, 4]);
+			expect(counts(mixed)).toEqual([8, 2]);
+			// Those that some models still have come back, but not those that every model gave up.
+			expect(counts(set(mixed, "Missile pod", 6))).toEqual([6, 4]);
+			expect(counts(set(missiles, "Missile pod", 6))).toEqual([6, 0]);
 		});
 
 		it("don't come back if they weren't given up", () => {
@@ -115,7 +119,7 @@ describe("weapons", () => {
 
 			expect(getMaxWeaponCount(suits, plasma)).toBe(10);
 			expect(counts(tooMany)).toEqual([0, 10]);
-			expect(counts(set(tooMany, "Plasma rifle", 9))).toEqual([1, 9]);
+			expect(counts(set(tooMany, "Plasma rifle", 9))).toEqual([0, 9]);
 		});
 
 		it("are left out if they were added and some models are gone", () => {
@@ -138,7 +142,7 @@ describe("weapons", () => {
 			const saved = { ...suits, weapons };
 
 			expect(counts(saved)).toEqual([0, 10]);
-			expect(counts(set(saved, "Plasma rifle", 9))).toEqual([1, 9]);
+			expect(counts(set(saved, "Plasma rifle", 9))).toEqual([0, 9]);
 		});
 	});
 
@@ -241,6 +245,14 @@ describe("weapons that wargear options limit", () => {
 			expect(counts(set(commander, "Ion blaster", 3))).toEqual([1, 0, 1]);
 		});
 
+		it("leave a free slot when one is removed, rather than bring back what the model gave up", () => {
+			const full = set(set(commander, "Ion blaster", 1), "Missile pod", 3);
+			const fewer = set(full, "Missile pod", 2);
+
+			expect(counts(full)).toEqual([0, 3, 1]);
+			expect(counts(fewer)).toEqual([0, 2, 1]);
+			expect(getMax(fewer, "Burst cannon")).toBe(1);
+		});
 	});
 
 	it("depend on how many models can take them", () => {
@@ -650,6 +662,42 @@ describe("weapons that options swap as a set", () => {
 				"Kombi-rokkit": 0,
 				Krumpa: 4,
 				"Big choppa": 1,
+			});
+		});
+
+		it("don't come back once the models gave all of them up", () => {
+			// A Nob on its own, which can swap both its weapons for a big choppa.
+			const choppa = createUnit(
+				createSquad({
+					models: [
+						{
+							name: "Nob",
+							count: 1,
+							maxCount: 1,
+							toughness: 5,
+							wounds: 2,
+							save: 4,
+						},
+					],
+					weapons: [
+						createWeapon({ name: "Shoota" }),
+						createWeapon({ name: "Krumpa", type: "melee" }),
+						createWeapon({
+							name: "Big choppa",
+							type: "melee",
+							used: [0],
+							replaces: ["Krumpa", "Shoota"],
+						}),
+					],
+				}),
+			);
+			const armed = set(choppa, "Big choppa", 1);
+
+			expect(counts(armed)).toEqual({ Shoota: 0, Krumpa: 0, "Big choppa": 1 });
+			expect(counts(set(armed, "Big choppa", 0))).toEqual({
+				Shoota: 0,
+				Krumpa: 0,
+				"Big choppa": 0,
 			});
 		});
 

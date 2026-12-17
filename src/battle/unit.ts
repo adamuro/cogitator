@@ -1126,7 +1126,7 @@ function giveUp(unit: BattleUnit, swaps: Map<string, number>): BattleUnit {
  * their ids, such as the kustom shoota of paired krumpas or of a big choppa. Models with a free hand don't
  * need to give anything up. Returns how many they take back, as negative numbers, when they give some of it
  * up: what it replaced comes back where there is room for it once it's gone, which there isn't if the
- * models had something else instead, such as a kombi-rokkit.
+ * models had something else instead, such as a kombi-rokkit, unless they gave all of it up.
  */
 function getSwapsInPlace(
 	unit: BattleUnit,
@@ -1155,6 +1155,8 @@ function getSwapsInPlace(
 			if (given > 0) swaps.set(weapon.id, given);
 			continue;
 		}
+		// One that the models gave up entirely doesn't come back without the player asking for it.
+		if (getWeaponCount(unit, weapon) <= 0) continue;
 		const current =
 			changed.weapons.find(({ id }) => id === weapon.id) ?? weapon;
 		const free = getFreeHands(changed, getInterchangeable(changed, current));
@@ -1257,11 +1259,12 @@ function getSwaps(
 		}
 	} else if (change < 0 && (inPlace || free <= 0)) {
 		// Models only take back the weapons that they gave up for this one, which it took the place of if it came
-		// in place of them.
+		// in place of them. One that they gave up entirely doesn't come back without the player asking for it, which
+		// would be unexpected, such as a commander's burst cannon when one of its extra weapons is removed.
 		let returned = Math.min(-change, weapon.extra);
 		for (const other of replaced) {
 			const taken = Math.min(returned, -other.extra);
-			if (taken <= 0) continue;
+			if (taken <= 0 || getWeaponCount(unit, other) <= 0) continue;
 			swaps.set(other.name, -taken);
 			returned -= taken;
 		}
