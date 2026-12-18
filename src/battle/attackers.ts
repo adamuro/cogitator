@@ -5,7 +5,7 @@ import type {
 	Fight,
 	Situation,
 } from "@/simulation/types";
-import { getArmyRules } from "./army-rules";
+import { copySwitched } from "./army-rules";
 import { ATTACK_TYPES } from "./describe";
 import { isBig, isCloseFight } from "./engagement";
 import { getBackfires } from "./mortal-wounds";
@@ -60,16 +60,9 @@ export function setAttacks(battle: Battle, attacks: Battle[]): Battle {
  */
 export function createAttack(unit: BattleUnit, beside: Battle): Battle {
 	const { situation, stratagems, detachments } = beside;
-	const known = getArmyRules(unit, detachments.attacker).map(({ id }) => id);
-	const switched = Object.entries(beside.attacker?.switched ?? {}).filter(
-		([id]) => known.includes(id),
-	);
 	return {
 		...beside,
-		attacker: {
-			...unit,
-			...(switched.length > 0 && { switched: Object.fromEntries(switched) }),
-		},
+		attacker: copySwitched(unit, beside.attacker, detachments.attacker),
 		attackType: getAttackType(unit),
 		situation: {
 			...NO_SITUATION,

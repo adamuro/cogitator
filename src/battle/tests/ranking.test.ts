@@ -1,16 +1,25 @@
 import { describe, expect, test } from "@jest/globals";
-import type { Unit, Weapon } from "@/catalogue/types";
+import type { ArmyRule, Unit, Weapon } from "@/catalogue/types";
 import { simulate } from "@/simulation/simulate";
 import type { AttackType } from "@/simulation/types";
 import {
 	findLoadout,
+	getAttackingArmy,
+	getRankedArmies,
+	getRankedBattle,
 	getRankedUnits,
 	type Ranking,
 	rankUnit,
+	sortRankings,
 } from "../ranking";
 import { EMPTY_BATTLE } from "../sides";
 import { getFight } from "../simulation";
-import type { Battle, BattleStratagem, BattleUnit } from "../types";
+import type {
+	Battle,
+	BattleDetachment,
+	BattleStratagem,
+	BattleUnit,
+} from "../types";
 import { createUnit, getWeaponCount } from "../unit";
 import { createSquad, createWeapon, getWeapon } from "./fixtures";
 
@@ -124,6 +133,122 @@ describe("the units of an army that are ranked", () => {
 
 		expect(getIds("Black Templars")).toEqual(["marine", "templar"]);
 		expect(getIds("Space Marines")).toEqual(["marine", "librarian"]);
+	});
+});
+
+describe("the army that is ranked", () => {
+	const marine = createSquad({
+		id: "marine",
+		faction: "Space Marines",
+		armies: ["Space Marines", "Black Templars"],
+	});
+	const templar = createSquad({
+		id: "templar",
+		faction: "Black Templars",
+		armies: ["Space Marines", "Black Templars"],
+	});
+	const knight = createSquad({
+		id: "knight",
+		faction: "Knights",
+		armies: ["Knights"],
+	});
+	const leader = createSquad({
+		id: "leader",
+		faction: "Leaders",
+		armies: ["Leaders"],
+		leads: ["marine"],
+	});
+	const units = [marine, templar, knight, leader];
+	const createDetachment = (army: string): BattleDetachment => ({
+		id: army,
+		name: `${army} detachment`,
+		army,
+		abilities: [],
+		enhancements: [],
+	});
+	const createAttack = (attacker: BattleUnit, army: string): Battle => ({
+		...createBattle(),
+		attacker,
+		detachments: { attacker: [createDetachment(army)], defender: [] },
+	});
+	const getDetachments = (battle: Battle, army: string) =>
+		getRankedBattle(battle, units, army, "ranged").detachments.attacker.map(
+			(detachment) => detachment.army,
+		);
+
+	test("is one that has units to rank", () => {
+		expect(getRankedArmies(units)).toEqual([
+			"Black Templars",
+			"Knights",
+			"Space Marines",
+		]);
+	});
+
+	test("is the attacker's at first, also if that's a chapter or takes it as an ally", () => {
+		const getArmy = (unit: Unit, army: string, organised: string) =>
+			getAttackingArmy(createAttack(createUnit(unit, army), organised), units);
+
+		expect(getArmy(marine, "Black Templars", "Space Marines")).toBe(
+			"Black Templars",
+		);
+		expect(getArmy(knight, "Knights", "Space Marines")).toBe("Space Marines");
+	});
+
+	test("keeps the detachments of the attacker if it can have them", () => {
+		const attack = createAttack(createUnit(marine), "Space Marines");
+
+		expect(getDetachments(attack, "Space Marines")).toEqual(["Space Marines"]);
+		expect(getDetachments(attack, "Black Templars")).toEqual(["Space Marines"]);
+		expect(getDetachments(attack, "Knights")).toEqual([]);
+	});
+
+	test("attacks in the chosen way, without the others", () => {
+		const other = { ...EMPTY_BATTLE, attacker: createUnit(marine) };
+		const attack = createAttack(createUnit(marine), "Space Marines");
+		const battle = getRankedBattle(
+			{ ...attack, others: [other] },
+			units,
+			"Knights",
+			"melee",
+		);
+
+		const { attacker } = attack;
+		expect(battle).toEqual({ ...createBattle("melee"), attacker });
+	});
+});
+
+describe("the order of ranked units", () => {
+	const rank = (name: string, needed: number | null, damage = 1): Ranking => ({
+		unit: createUnit(createSquad({ name })),
+		weapons: [],
+		points: needed === null ? null : 100,
+		needed,
+		destroyed: 0,
+		damage,
+	});
+	const getNames = (rankings: (Ranking | null)[]) =>
+		sortRankings(rankings).map(({ unit }) => unit.parts[0]?.name);
+
+	test("starts with those of which the fewest points destroy the target", () => {
+		const rankings = [
+			rank("Unknown", null, 2),
+			rank("Dear", 900),
+			rank("Stronger unknown", null, 5),
+			rank("Cheap", 200),
+		];
+
+		expect(getNames(rankings)).toEqual([
+			"Cheap",
+			"Dear",
+			"Stronger unknown",
+			"Unknown",
+		]);
+	});
+
+	test("leaves out those that can't hurt the target", () => {
+		const harmless = rank("Harmless", Number.POSITIVE_INFINITY, 0);
+
+		expect(getNames([null, harmless, rank("Cheap", 200)])).toEqual(["Cheap"]);
 	});
 });
 
@@ -257,6 +382,7 @@ describe("a ranked unit", () => {
 		const result = simulate(fight);
 
 		expect(ranking.points).toBe(80);
+		expect(ranking.weapons).toEqual([{ name: "Plasma gun", count: 5 }]);
 		expect(ranking.destroyed).toBe(result.destroyed);
 		expect(ranking.damage).toBe(result.damage.mean);
 		// The target has 15 wounds, which takes this many units like it on average.
@@ -298,6 +424,48 @@ describe("a ranked unit", () => {
 		expect(getNumbers(rankUnit(withStratagem, troop, "Faction"))).toEqual(
 			getNumbers(rankUnit(battle, troop, "Faction")),
 		);
+	});
+
+	test("has the rules of its army switched like the attacker that it replaces", () => {
+		const waaagh: ArmyRule = {
+			id: "waaagh",
+			name: "Waaagh!",
+			abilities: [
+				{
+					name: "Waaagh!",
+					side: "attack",
+					effects: [{ type: "strength", value: 4 }],
+					optional: true,
+				},
+			],
+		};
+		const boyz = { ...troop, armyRules: [waaagh] };
+		const switched = { waaagh: { 0: true }, other: { 0: true } };
+		const battle = createBattle();
+		const attacker = { ...createUnit(boyz, "Faction"), switched };
+		const before = rankUnit(battle, boyz, "Faction");
+		const ranking = rankUnit({ ...battle, attacker }, boyz, "Faction");
+
+		expect(before?.unit.switched).toBeUndefined();
+		expect(ranking?.unit.switched).toEqual({ waaagh: { 0: true } });
+		expect(ranking?.damage).toBeGreaterThan(before?.damage ?? 0);
+	});
+
+	test("lists its rules that inflict mortal wounds with its weapons", () => {
+		const spores = createSquad({
+			weapons: [],
+			abilities: [
+				{
+					name: "Floating Death",
+					side: "attack",
+					effects: [{ type: "mortalWounds", value: 2, dice: 1 }],
+				},
+			],
+		});
+
+		expect(rankUnit(createBattle(), spores, "Faction")?.weapons).toEqual([
+			{ name: "Floating Death" },
+		]);
 	});
 
 	test("is left out if it can't attack", () => {

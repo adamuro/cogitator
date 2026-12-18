@@ -1,13 +1,22 @@
+import { getArmies } from "@/catalogue/search";
 import type { Unit } from "@/catalogue/types";
 import { type KeywordName, parseKeyword } from "@/simulation/keywords";
 import { getActivationsNeeded } from "@/simulation/repeats";
 import { simulate } from "@/simulation/simulate";
 import type { AttackType, Fight } from "@/simulation/types";
 import { getModelId, sumAmounts } from "./amounts";
+import { copySwitched } from "./army-rules";
+import { getArmy } from "./detachments";
 import { getOwner, getSidearms, isBig } from "./engagement";
 import { getPoints } from "./points";
 import { getFight } from "./simulation";
-import type { Battle, BattleModel, BattleUnit, BattleWeapon } from "./types";
+import type {
+	Battle,
+	BattleDetachment,
+	BattleModel,
+	BattleUnit,
+	BattleWeapon,
+} from "./types";
 import {
 	createUnit,
 	getMaxWeaponCount,
@@ -33,6 +42,8 @@ const MAX_CHANGES = 50;
 export interface Ranking {
 	/** The unit with those weapons. */
 	unit: BattleUnit;
+	/** The weapons that it attacks with. Rules that inflict mortal wounds are among them, without a count. */
+	weapons: { name: string; count?: number }[];
 	/** Null if its price isn't known. */
 	points: number | null;
 	/**
@@ -52,29 +63,98 @@ export interface Ranking {
  * which they fight together with.
  */
 export function getRankedUnits(units: Unit[], army: string): Unit[] {
-	const own = units.filter(({ faction }) => faction === army);
-	// Every unit of a chapter is a Space Marine too.
-	const parents = new Set(
-		units
-			.map(({ faction }) => faction)
-			.filter(
-				(faction) =>
-					faction !== army &&
-					own.length > 0 &&
-					own.every(({ armies }) => armies.includes(faction)),
-			),
-	);
+	const factions = getFactions(units, army);
 	return units.filter(
-		(unit) =>
-			unit.armies.includes(army) &&
-			unit.leads.length === 0 &&
-			(own.length === 0 || unit.faction === army || parents.has(unit.faction)),
+		({ armies, leads, faction }) =>
+			armies.includes(army) &&
+			leads.length === 0 &&
+			(factions.length === 0 || factions.includes(faction)),
 	);
 }
 
 /**
- * Ranks a unit of an army as the attacker of a battle, with the rest of the battle as it is but without a stratagem or
- * other attackers: with the weapons that do the most damage to the defender, what it takes to destroy it, and the
+ * The factions whose units and detachments an army has: its own and, for a chapter, the one that it belongs to, since
+ * every unit of a chapter is a Space Marine too. Empty if no unit is of the army itself.
+ */
+function getFactions(units: Unit[], army: string): string[] {
+	const own = units.filter(({ faction }) => faction === army);
+	if (own.length === 0) return [];
+	return [...new Set(units.map(({ faction }) => faction))].filter((faction) =>
+		own.every(({ armies }) => armies.includes(faction)),
+	);
+}
+
+/** The armies that have units to rank, in the order of their names. */
+export function getRankedArmies(units: Unit[]): string[] {
+	return [...getArmies(units).keys()].filter(
+		(army) => getRankedUnits(units, army).length > 0,
+	);
+}
+
+/** The army of the attacker, which is ranked first. Undefined if it has none, such as a custom unit. */
+export function getAttackingArmy(
+	{ attacker, detachments }: Battle,
+	units: Unit[],
+): string | undefined {
+	if (!attacker) return undefined;
+	const { army } = attacker;
+	// A unit can be an ally in the army of its detachments, but a chapter has those of every Space Marine.
+	return army && hasDetachments(detachments.attacker, units, army)
+		? army
+		: getArmy(attacker, detachments.attacker);
+}
+
+/** Whether an army can be organised in these detachments. */
+function hasDetachments(
+	detachments: BattleDetachment[],
+	units: Unit[],
+	army: string,
+): boolean {
+	const factions = [army, ...getFactions(units, army)];
+	return detachments.every((detachment) => factions.includes(detachment.army));
+}
+
+/**
+ * The battle that the units of an army are ranked in, as it is but for the attacker's stratagem, which was for another
+ * unit, and for the attacker's detachments if the army can't have them.
+ */
+export function getRankedBattle(
+	battle: Battle,
+	units: Unit[],
+	army: string,
+	attackType: AttackType,
+): Battle {
+	const { others: _, ...first } = battle;
+	const { attacker: chosen } = battle.detachments;
+	return {
+		...first,
+		attackType,
+		stratagems: { ...battle.stratagems, attacker: null },
+		detachments: {
+			...battle.detachments,
+			attacker: hasDetachments(chosen, units, army) ? chosen : [],
+		},
+	};
+}
+
+/**
+ * Sorts the units that can hurt the target by the points that it takes to destroy it, the fewest first. Those whose
+ * price isn't known come last, by the damage that they do.
+ */
+export function sortRankings(rankings: (Ranking | null)[]): Ranking[] {
+	const getNeeded = ({ needed }: Ranking) => needed ?? Number.POSITIVE_INFINITY;
+	return rankings
+		.flatMap((ranking) => (ranking && ranking.damage > 0 ? ranking : []))
+		.sort((a, b) =>
+			getNeeded(a) === getNeeded(b)
+				? b.damage - a.damage
+				: getNeeded(a) - getNeeded(b),
+		);
+}
+
+/**
+ * Ranks a unit of an army in the place of the attacker of a battle, with the rest of the battle as it is and the rules of
+ * the army switched as they are for that attacker, but without a stratagem or other attackers: with the weapons that do the most damage to the defender, what it takes to destroy it, and the
  * chance to destroy it with one attack. The numbers are those of the fight that the battle has with this attacker.
  * Null if the unit can't attack the defender.
  */
@@ -83,7 +163,11 @@ export function rankUnit(
 	datasheet: Unit,
 	army: string,
 ): Ranking | null {
-	const unit = findLoadout(battle, createUnit(datasheet, army));
+	const { attacker, detachments } = battle;
+	const unit = findLoadout(
+		battle,
+		copySwitched(createUnit(datasheet, army), attacker, detachments.attacker),
+	);
 	const fight = getFightWith(battle, unit);
 	if (!fight) return null;
 
@@ -92,6 +176,7 @@ export function rankUnit(
 	const damage = result.damage.mean;
 	return {
 		unit,
+		weapons: listWeapons(unit, fight),
 		points,
 		needed:
 			points === null
@@ -102,6 +187,19 @@ export function rankUnit(
 		destroyed: result.destroyed,
 		damage,
 	};
+}
+
+/** The weapons that a unit attacks with, and its rules that inflict mortal wounds. */
+function listWeapons(unit: BattleUnit, { attack }: Fight): Ranking["weapons"] {
+	const names = new Map(unit.weapons.map(({ id, name }) => [id, name]));
+	const listed = new Map<string, Ranking["weapons"][number]>();
+	for (const { id, count, mortalWounds } of attack.weapons) {
+		const name = mortalWounds?.name ?? names.get(id);
+		if (name === undefined) continue;
+		const before = listed.get(name)?.count ?? 0;
+		listed.set(name, mortalWounds ? { name } : { name, count: before + count });
+	}
+	return [...listed.values()];
 }
 
 /**

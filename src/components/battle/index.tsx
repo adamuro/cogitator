@@ -1,6 +1,13 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, Bookmark, Undo2, X } from "lucide-react";
+import {
+	ArrowLeft,
+	ArrowLeftRight,
+	Bookmark,
+	Swords,
+	Undo2,
+	X,
+} from "lucide-react";
 import {
 	type CSSProperties,
 	type ReactNode,
@@ -97,6 +104,7 @@ import { cn } from "@/lib/utils";
 import { AddAttacker } from "./add-attacker";
 import { Attacker } from "./attacker";
 import { AttackerList } from "./attacker-list";
+import { BestAttackers } from "./best-attackers";
 import { Defender } from "./defender";
 import { MobileMenu } from "./mobile-menu";
 import { Panel } from "./panel";
@@ -379,6 +387,19 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		change(side, setUnit(attack, side, unit));
 		if (isNewUnit(unit, attack[side])) changeSections(side, {});
 	};
+	/** Puts another unit in the place of the attacker in the panel, which the player can get back from a toast. */
+	const replaceAttacker = (changed: Battle) =>
+		changeUndoably(
+			{
+				icon: Swords,
+				message: "New attacker",
+				name: changed.attacker ? getUnitName(changed.attacker) : undefined,
+			},
+			() => {
+				change("attacker", changed);
+				changeSections("attacker", {});
+			},
+		);
 	/**
 	 * The armies go with their units, but the stratagems are for the other side of the fight. Since they're gone, and so
 	 * is the situation, the player can take it back from a toast.
@@ -669,7 +690,11 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 											changeUnit("defender", unit),
 										)
 									}
-								/>
+								>
+									<div className="pl-1.5">
+										<BestAttackers attack={attack} onChoose={replaceAttacker} />
+									</div>
+								</UnitSetup>
 								<Defender
 									{...getSideProps("defender")}
 									unit={defender}

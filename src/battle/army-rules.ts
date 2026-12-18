@@ -78,6 +78,24 @@ export function setArmyRule(
 		: unit;
 }
 
+/**
+ * Switches the rules of its army for a unit the way that they are for another one, as far as it has them, since many are
+ * for the whole army or about the target, such as Doctrina Imperatives and For the Greater Good.
+ */
+export function copySwitched(
+	unit: BattleUnit,
+	other: BattleUnit | null,
+	detachments: BattleDetachment[],
+): BattleUnit {
+	const known = getArmyRules(unit, detachments).map(({ id }) => id);
+	const switched = Object.entries(other?.switched ?? {}).filter(([id]) =>
+		known.includes(id),
+	);
+	return switched.length > 0
+		? { ...unit, switched: Object.fromEntries(switched) }
+		: unit;
+}
+
 /** Adds what the rules of its army do for a unit, as abilities. */
 export function addArmyRules(
 	unit: BattleUnit,
