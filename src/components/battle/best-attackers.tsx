@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, ListOrdered, X } from "lucide-react";
+import { ChevronRight, ChevronsUpDown, Trophy, X } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { ATTACK_TYPES } from "@/battle/describe";
 import { formatChance, formatCount } from "@/battle/outcome";
@@ -46,10 +46,14 @@ export function BestAttackers({ attack, onChoose }: BestAttackersProps) {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<Button variant="ghost" size="sm" className="text-muted-foreground">
-					<ListOrdered />
+				<button
+					type="button"
+					className="flex w-full items-center gap-2.5 rounded-lg bg-muted px-4 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent"
+				>
+					<Trophy className="size-4 shrink-0 text-primary" />
 					Best attackers
-				</Button>
+					<ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
+				</button>
 			</DialogTrigger>
 			<DialogContent
 				showCloseButton={false}

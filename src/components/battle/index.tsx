@@ -691,9 +691,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 										)
 									}
 								>
-									<div className="pl-1.5">
-										<BestAttackers attack={attack} onChoose={replaceAttacker} />
-									</div>
+									<BestAttackers attack={attack} onChoose={replaceAttacker} />
 								</UnitSetup>
 								<Defender
 									{...getSideProps("defender")}
