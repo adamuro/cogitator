@@ -105,7 +105,7 @@ export function parseOptions(rows: Row[], models: ModelProfile[]) {
 		}
 		options.push(...parseOption(description, models));
 	}
-	return { options, footnotes };
+	return { options, footnotes, models };
 }
 
 function parseOption(html: string, models: ModelProfile[]): WargearOption[] {
@@ -306,7 +306,7 @@ export function readNumber(text = "1"): number {
 
 type WeaponName = Pick<Weapon, "name" | "type">;
 /** A weapon of the datasheet, with how many each model uses by default if that's known. */
-type OptionWeapon = WeaponName & Partial<Pick<Weapon, "used">>;
+type OptionWeapon = WeaponName & Partial<Pick<Weapon, "used" | "carried">>;
 
 /**
  * Returns how many more of a weapon the options allow, or nothing if that isn't clear: when an option
@@ -316,7 +316,7 @@ type OptionWeapon = WeaponName & Partial<Pick<Weapon, "used">>;
 export function getLimit(
 	weapon: WeaponName,
 	weapons: OptionWeapon[],
-	{ options, footnotes }: ReturnType<typeof parseOptions>,
+	{ options, footnotes, models }: ReturnType<typeof parseOptions>,
 	isCarried: boolean,
 ): WeaponLimit | undefined {
 	const offers = options.flatMap((option, index) => {
@@ -345,7 +345,20 @@ export function getLimit(
 		const picks = option.repeats && !unique ? option.picks : 1;
 		return scale(option.takers, most * picks);
 	};
-	const offered = offers.flatMap((offer) => getAmount(offer) ?? []);
+	const isRepeat = (offer: (typeof offers)[number], other: typeof offer) =>
+		isSameModel(offer.option, other.option, models) &&
+		(unique || isSamePlace(offer.option, other.option, options, weapons));
+	const offered = offers.flatMap((offer, index) => {
+		const amount = getAmount(offer);
+		if (!amount) return [];
+		// Of the offers that a model can't use together, the largest counts.
+		const repeats = offers.filter(
+			(other) => other === offer || isRepeat(offer, other),
+		);
+		const counts = repeats.map((other) => getAmount(other)?.count ?? 0);
+		const largest = counts.indexOf(Math.max(...counts));
+		return repeats[largest] === offers[index] ? amount : [];
+	});
 	const shared = offers.flatMap((offer) => {
 		const { option, index } = offer;
 		const amount = getAmount(offer);
@@ -419,6 +432,72 @@ function getRivals(
 		name,
 		most: Math.max(...choices.map((counts) => counts.get(name) ?? 0)),
 	}));
+}
+
+/**
+ * Whether two options are for the same models, each of which can take both: models of one kind, such as "The
+ * Intercessor Sergeant", or the only model of a unit.
+ */
+function isSameModel(
+	{ takers }: WargearOption,
+	{ takers: others }: WargearOption,
+	models: ModelProfile[],
+): boolean {
+	if (!takers || !others || takers.per !== undefined) return false;
+	const isEach =
+		takers.model !== undefined ||
+		(models.length === 1 && models[0]?.maxCount === 1);
+	const key = ({ count, model, size }: Amount) =>
+		JSON.stringify([count, model, size?.min, size?.max]);
+	return isEach && others.per === undefined && key(takers) === key(others);
+}
+
+/**
+ * Whether two swaps give up what a model holds in the same place, so that it can only make one of them: the same
+ * weapon, if it has just one, or a weapon that it can only have in place of the other, such as a superkrak rocket
+ * launcher that it takes instead of its superfrag rocket launcher. Weapons that it has from the start, such as the
+ * guns on the two arms of a walker, are held in places of their own.
+ */
+function isSamePlace(
+	option: WargearOption,
+	other: WargearOption,
+	options: WargearOption[],
+	weapons: OptionWeapon[],
+): boolean {
+	if (option.kind !== "swap" || other.kind !== "swap") return false;
+	const names = [...new Set(weapons.map(({ name }) => name))];
+	const model = option.takers?.model ?? 0;
+	const getHeld = (name: string) =>
+		Math.max(
+			0,
+			...weapons
+				.filter((weapon) => weapon.name === name)
+				.map(({ used = [], carried = [] }) =>
+					Math.max(used[model] ?? 0, carried[model] ?? 0),
+				),
+		);
+	const given = findNames(option.given, names);
+	const otherGiven = findNames(other.given, names);
+	if (given.some((name) => otherGiven.includes(name) && getHeld(name) <= 1)) {
+		return true;
+	}
+
+	const isInPlaceOf = (taken: string[], replaced: string[]) =>
+		taken.length > 0 &&
+		taken.every((name) => getHeld(name) === 0) &&
+		options.every(({ kind, given: text, choices }) => {
+			const isTaken = choices
+				.flat()
+				.some((item) =>
+					findNames(item.name, names).some((name) => taken.includes(name)),
+				);
+			return (
+				!isTaken ||
+				(kind === "swap" &&
+					findNames(text, names).some((name) => replaced.includes(name)))
+			);
+		});
+	return isInPlaceOf(otherGiven, given) || isInPlaceOf(given, otherGiven);
 }
 
 /**

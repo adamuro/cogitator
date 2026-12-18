@@ -65,9 +65,10 @@ describe("wargear options", () => {
 			limit: { offered: [{ count: 1 }, { count: 3 }], shared: [first, second] },
 			added,
 		});
+		// The model can't have two of it, so the second list adds nothing.
 		expect(weapons.get("Cyclic ion blaster")).toEqual({
 			limit: {
-				offered: [{ count: 1 }, { count: 1 }],
+				offered: [{ count: 1 }],
 				unique: true,
 				shared: [first, { ...second, amount: { count: 1 } }],
 			},
@@ -100,6 +101,52 @@ describe("wargear options", () => {
 		expect(getOffered("Plasma gun")).toEqual([{ count: 1, per: 5, model: 1 }]);
 		expect(getOffered("Heavy bolter")).toEqual([{ count: 2 }]);
 		expect(getOffered("Hand flamer")).toEqual([{ count: 1, per: 1 }]);
+	});
+
+	test("count once if a model can only make one of the swaps that offer them", () => {
+		const weapons = importLimits(
+			[
+				...["Frag launcher", "Krak launcher", "Vengor launcher"].map(ranged),
+				ranged("Rifle"),
+				...["Fists", "Chainsword", "Power weapon"].map(melee),
+			],
+			"Every model is equipped with: frag launcher; rifle; fists.",
+			[
+				"The Sergeant’s frag launcher can be replaced with 1 vengor launcher.",
+				"The Sergeant’s krak launcher can be replaced with 1 vengor launcher.",
+				"All models in this unit can each have their frag launcher replaced with 1 krak launcher.",
+				"The Sergeant’s fists can be replaced with one of the following:<ul><li>1 chainsword</li><li>1 power weapon*</li></ul>",
+				"The Sergeant’s rifle can be replaced with one of the following:<ul><li>1 chainsword</li><li>1 power weapon*</li></ul>",
+				"* Maximum 1 per model.",
+			],
+			[createModel("Sergeant", 1), createModel("Trooper", 4, 9)],
+		);
+		const getOffered = (name: string) => weapons.get(name)?.limit?.offered;
+
+		// The krak launcher takes the place of the frag launcher, so the sergeant can only have one vengor launcher.
+		expect(getOffered("Vengor launcher")).toEqual([{ count: 1, model: 0 }]);
+		// The fists and the rifle are held in different places, so the sergeant can have two chainswords.
+		expect(getOffered("Chainsword")).toEqual([
+			{ count: 1, model: 0 },
+			{ count: 1, model: 0 },
+		]);
+		// But not two of what a model can only have one of.
+		expect(getOffered("Power weapon")).toEqual([{ count: 1, model: 0 }]);
+
+		const vehicle = importLimits(
+			["Heavy bolter", "Multi-laser", "Heavy flamer"].map(ranged),
+			"This model is equipped with: heavy bolter; multi-laser.",
+			[
+				"This model’s heavy bolter can be replaced with 1 heavy flamer.",
+				"This model’s multi-laser can be replaced with one of the following:<ul><li>1 heavy bolter</li><li>1 heavy flamer</li></ul>",
+			],
+			[createModel("Tank", 1)],
+		);
+		// The tank has a heavy bolter of its own, so the one that replaces the multi-laser is in another place.
+		expect(vehicle.get("Heavy flamer")?.limit?.offered).toEqual([
+			{ count: 1 },
+			{ count: 1 },
+		]);
 	});
 
 	test("can be taken once per unit when duplicates aren't allowed", () => {
