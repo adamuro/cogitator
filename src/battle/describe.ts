@@ -1,4 +1,4 @@
-import type { Ability, UnitAbility } from "@/catalogue/types";
+import type { Ability, Unit, UnitAbility } from "@/catalogue/types";
 import type {
 	Condition,
 	Effect,
@@ -165,6 +165,44 @@ export function describeAbilities(
 	]
 		.filter(Boolean)
 		.join(", ");
+}
+
+/**
+ * Makes the names of abilities comparable: "Psychic Hood (Psychic)" is the "Psychic Hood" that the app uses, and
+ * "Damaged: 1-4 wounds remaining" and "Damaged 5" are its "Damaged".
+ */
+function toAbilityKey(name: string): string {
+	return name
+		.replace(/\(.*?\)/g, "")
+		.replace(/^Damaged\b.*/, "Damaged")
+		.replace(/[^\p{Letter}\d]/gu, "")
+		.toLowerCase();
+}
+
+/**
+ * Describes what the app uses of an ability that a datasheet lists, in the app's own words. Missing if the ability
+ * doesn't change a fight, or if its name already says what it does, as that of Stealth does.
+ */
+export function describeListedAbility(
+	{
+		abilities,
+		wargear = [],
+		armyRules = [],
+	}: Pick<Unit, "abilities" | "wargear" | "armyRules">,
+	name: string,
+): string | undefined {
+	const key = toAbilityKey(name);
+	const isIt = (other: { name: string }) => toAbilityKey(other.name) === key;
+	const own = [
+		...abilities.filter(isIt),
+		...wargear.filter(isIt).flatMap((item) => item.abilities),
+	];
+	const descriptions = [
+		describeAbilities(own.filter(({ characters }) => !characters)),
+		...own.filter(({ characters }) => characters).map(describeAbility),
+		...armyRules.filter(isIt).map((rule) => describeAbilities(rule.abilities)),
+	].filter((description) => description && toAbilityKey(description) !== key);
+	return [...new Set(descriptions)].join(", ") || undefined;
 }
 
 /** Describes an ability, with the weapons or the characters that it's for if it isn't for all of the unit. */

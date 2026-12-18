@@ -35,9 +35,7 @@ const details = queryOptions({
 	retry: 1,
 });
 
-/**
- * Loads the abilities of the units with their rules, which only their full profiles show, once one of them opens.
- */
+/** Loads the names of every ability of the units, which only their full profiles show, once one of them opens. */
 export function useDetails() {
 	return useQuery(details);
 }

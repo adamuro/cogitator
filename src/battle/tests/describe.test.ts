@@ -5,6 +5,7 @@ import {
 	describeAbility,
 	describeEffect,
 	describeEffects,
+	describeListedAbility,
 } from "../describe";
 
 const CRITICAL = { criticalWound: true } as const;
@@ -251,4 +252,60 @@ it("describes the abilities of an enhancement together, with the choices that th
 			{ ...ability, effects: [lethal], alternative: true },
 		]),
 	).toBe("+1 strength, +1 AP, or Lethal Hits");
+});
+
+it("describes what the app uses of the abilities that a datasheet lists", () => {
+	const lethal: Effect = { type: "keyword", value: "LETHAL HITS" };
+	const sustained: Effect = { type: "keyword", value: "SUSTAINED HITS 1" };
+	const unit = {
+		abilities: [
+			{
+				name: "Psychic Hood",
+				side: "defence" as const,
+				effects: [
+					{ type: "feelNoPain", value: 4, when: { psychic: true } },
+				] as Effect[],
+			},
+			{
+				name: "Damaged",
+				side: "attack" as const,
+				effects: [{ type: "hitRoll", value: -1 }] as Effect[],
+			},
+			{
+				name: "Stealth",
+				side: "defence" as const,
+				effects: [{ type: "stealth" }] as Effect[],
+			},
+			{ name: "Hunters", side: "attack" as const, effects: [lethal] },
+			{
+				name: "Hunters",
+				side: "defence" as const,
+				effects: [{ type: "woundRoll", value: -1 }] as Effect[],
+			},
+		],
+		armyRules: [
+			{
+				id: "pacts",
+				name: "Dark Pacts",
+				abilities: [lethal, sustained].map((effect) => ({
+					name: "Dark Pacts",
+					side: "attack" as const,
+					effects: [effect],
+					alternative: true,
+				})),
+			},
+		],
+	};
+	const describe = (name: string) => describeListedAbility(unit, name);
+
+	expect(describe("Psychic Hood (Psychic)")).toBe(
+		"Feel No Pain 4+ against psychic attacks",
+	);
+	expect(describe("Damaged: 1-4 wounds remaining")).toBe("-1 to hit");
+	expect(describe("Damaged 5")).toBe("-1 to hit");
+	expect(describe("Hunters")).toBe("Lethal Hits, -1 to wound");
+	expect(describe("Dark Pacts")).toBe("Lethal Hits or Sustained Hits 1");
+	// The name says it already, or the app doesn't use it.
+	expect(describe("Stealth")).toBeUndefined();
+	expect(describe("Deep Strike")).toBeUndefined();
 });

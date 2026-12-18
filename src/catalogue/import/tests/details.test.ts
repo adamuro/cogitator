@@ -61,36 +61,30 @@ describe("details of units", () => {
 		["1", "2"].map((id) => ({ id })),
 	);
 
-	test("have the abilities in the order of the datasheet, and the rule for when it's damaged last", () => {
+	test("have the names of the abilities in the order of the datasheet, and the rule for when it's damaged last", () => {
 		expect(details.units["1"]?.abilities).toEqual([
-			{ name: "Deep Strike", kind: "core", rules: "ds" },
-			{ name: "Feel No Pain 5+", kind: "core", rules: "fnp" },
-			{
-				name: "Might Is Right",
-				kind: "datasheet",
-				text: "This model's melee attacks have:\n• +3 A.\n• +2 S.",
-			},
-			{
-				name: "Kustom Force Field",
-				kind: "wargear",
-				text: "This unit has 4+ InSv against ranged attacks.",
-			},
-			{
-				name: "Damaged: 1-4 wounds remaining",
-				kind: "datasheet",
-				text: "Subtract 1 from the Hit roll.",
-			},
+			{ name: "Deep Strike", kind: "core" },
+			{ name: "Feel No Pain 5+", kind: "core" },
+			{ name: "Might Is Right", kind: "datasheet" },
+			{ name: "Kustom Force Field", kind: "wargear" },
+			{ name: "Damaged: 1-4 wounds remaining", kind: "datasheet" },
+		]);
+		expect(details.units["2"]?.abilities).toEqual([
+			{ name: "Deep Strike", kind: "core" },
 		]);
 	});
 
-	test("keep the rules that datasheets share once", () => {
-		expect(details.units["2"]?.abilities).toEqual([
-			{ name: "Deep Strike", kind: "core", rules: "ds" },
-		]);
-		expect(details.rules).toEqual({
-			ds: 'Each time this unit makes an ingress move, it can be set up more than 8" from all enemy units.',
-			fnp: "Roll one D6: on an X+, that wound is not lost.",
-		});
+	test("leave out the text of the rules, which belongs to Games Workshop", () => {
+		const saved = JSON.stringify(details);
+		for (const words of [
+			"ingress move",
+			"Roll one D6",
+			"melee attacks",
+			"4+ InSv",
+			"Subtract 1",
+		]) {
+			expect(saved).not.toContain(words);
+		}
 	});
 
 	test("have the faction keywords", () => {

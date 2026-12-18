@@ -1,10 +1,10 @@
 "use client";
 
-import { ChevronRight, ChevronUp, Info } from "lucide-react";
+import { ChevronUp, Info } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
-import { formatKeyword } from "@/battle/describe";
+import { describeListedAbility, formatKeyword } from "@/battle/describe";
 import type {
-	AbilityText,
+	ListedAbility,
 	ModelProfile,
 	Unit,
 	Weapon,
@@ -117,10 +117,7 @@ function FullProfile({ unit }: { unit: Unit }) {
 					})}
 					<Section {...section("abilities", "Abilities")}>
 						{isLoaded ? (
-							<Abilities
-								abilities={details?.abilities}
-								rules={data?.rules ?? {}}
-							/>
+							<Abilities unit={unit} abilities={details?.abilities} />
 						) : (
 							loading
 						)}
@@ -492,7 +489,7 @@ function StatRow({ name, note, columns, values, isProfile }: StatRowProps) {
 	);
 }
 
-const KINDS: Record<AbilityText["kind"], string> = {
+const KINDS: Record<ListedAbility["kind"], string> = {
 	core: "Core",
 	faction: "Faction",
 	datasheet: "",
@@ -500,26 +497,46 @@ const KINDS: Record<AbilityText["kind"], string> = {
 };
 
 interface AbilitiesProps {
+	unit: Unit;
 	/** Missing if they couldn't be loaded. */
-	abilities?: AbilityText[];
-	/** The rules that many datasheets share, by their ids. */
-	rules: Record<string, string>;
+	abilities?: ListedAbility[];
 }
 
-function Abilities({ abilities, rules }: AbilitiesProps) {
+/** The abilities by their names, with what the app uses of them in its own words. */
+function Abilities({ unit, abilities }: AbilitiesProps) {
 	if (!abilities) {
 		return <p className="text-sm text-muted-foreground">Not available</p>;
 	}
 	return (
-		<div className="-my-2 divide-y">
-			{abilities.map((ability) => (
-				<Ability
-					key={`${ability.kind} ${ability.name}`}
-					ability={ability}
-					text={ability.text ?? rules[ability.rules ?? ""] ?? ""}
-				/>
-			))}
-		</div>
+		<>
+			<ul className="divide-y text-sm">
+				{abilities.map(({ kind, name }) => {
+					const description = describeListedAbility(unit, name);
+					return (
+						<li
+							key={`${kind} ${name}`}
+							className="flex items-baseline justify-between gap-3 py-2 leading-tight first:pt-0"
+						>
+							<div className="min-w-0">
+								<span className="font-medium">{name}</span>
+								{description && (
+									<p className="mt-1 leading-snug text-muted-foreground">
+										{description}
+									</p>
+								)}
+							</div>
+							<span className="shrink-0 text-xs text-muted-foreground">
+								{KINDS[kind]}
+							</span>
+						</li>
+					);
+				})}
+			</ul>
+			<p className="border-t pt-2 text-xs text-muted-foreground">
+				Only what Cogitator counts is described. The full rules are in the
+				codex.
+			</p>
+		</>
 	);
 }
 
@@ -542,142 +559,5 @@ function Keywords({ keywords, faction }: KeywordsProps) {
 				</p>
 			)}
 		</div>
-	);
-}
-
-interface AbilityProps {
-	ability: AbilityText;
-	text: string;
-}
-
-/** Core and faction abilities start folded, because players know them and many units have them. */
-function Ability({ ability, text }: AbilityProps) {
-	const isShared = ability.kind === "core" || ability.kind === "faction";
-
-	return (
-		<details open={!isShared} className="group py-2 text-sm">
-			<summary className="group/summary flex cursor-pointer list-none items-baseline gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-				<ChevronRight className="size-3.5 shrink-0 translate-y-0.5 self-start text-muted-foreground transition-[rotate,color] group-open:rotate-90 group-hover/summary:text-foreground motion-reduce:transition-none" />
-				<span className="min-w-0 flex-1 leading-tight font-medium">
-					{ability.name}
-				</span>
-				<span className="text-xs text-muted-foreground">
-					{KINDS[ability.kind]}
-				</span>
-			</summary>
-			<RulesText text={text} />
-		</details>
-	);
-}
-
-/** A line of rules, or a cell of a table, with its place, which tells apart those with the same words. */
-interface RulesLine {
-	key: number;
-	text: string;
-}
-
-interface RulesBlock {
-	type: "paragraph" | "heading" | "list" | "table";
-	/** The place of its first line. */
-	key: number;
-	lines: RulesLine[];
-}
-
-/**
- * Rules as the import writes them: paragraphs, headings in capitals, list items that start with "• ", and rows of
- * tables, with "|" before each cell.
- */
-function RulesText({ text }: { text: string }) {
-	return (
-		<div className="mt-1.5 space-y-1.5 pl-5.5 leading-relaxed text-foreground/85">
-			{groupRules(text).map(({ type, key, lines }) =>
-				type === "list" ? (
-					<ul key={key} className="list-disc space-y-1 pl-4">
-						{lines.map((line) => (
-							<li key={line.key}>{line.text.slice(2)}</li>
-						))}
-					</ul>
-				) : type === "table" ? (
-					<RulesTable key={key} rows={lines} />
-				) : type === "heading" ? (
-					<p key={key} className="pt-1 text-xs font-medium tracking-wide">
-						{lines[0]?.text}
-					</p>
-				) : (
-					<p key={key}>{lines[0]?.text}</p>
-				),
-			)}
-		</div>
-	);
-}
-
-/** Puts list items that follow each other in a list, and rows of a table in a table. */
-function groupRules(text: string): RulesBlock[] {
-	const blocks: RulesBlock[] = [];
-	for (const [key, line] of text.split("\n").entries()) {
-		const type = line.startsWith("• ")
-			? "list"
-			: line.startsWith("|")
-				? "table"
-				: isHeading(line)
-					? "heading"
-					: "paragraph";
-		const last = blocks.at(-1);
-		if ((type === "list" || type === "table") && last?.type === type) {
-			last.lines.push({ key, text: line });
-		} else {
-			blocks.push({ type, key, lines: [{ key, text: line }] });
-		}
-	}
-	return blocks;
-}
-
-/** Rows whose cells are all headings, such as "BATTLE SIZE", head their columns. */
-function RulesTable({ rows }: { rows: RulesLine[] }) {
-	return (
-		<table className="w-full">
-			<tbody className="divide-y">
-				{rows.map((row) => {
-					const cells = row.text
-						.slice(1)
-						.split("|")
-						.map((cell, key) => ({ key, text: cell.trim() }));
-					const isHead = cells.every(({ text }) => !text || isHeading(text));
-					return (
-						<tr key={row.key}>
-							{cells.map((cell) =>
-								isHead ? (
-									<th
-										key={cell.key}
-										scope="col"
-										className="py-1 pr-3 text-left align-bottom text-xs font-medium tracking-wide last:pr-0"
-									>
-										{cell.text}
-									</th>
-								) : (
-									<td
-										key={cell.key}
-										className={cn(
-											"py-1 pr-3 align-top last:pr-0",
-											// Such as the "3-4" of a roll on a table.
-											!cell.text.includes(" ") && "whitespace-nowrap",
-										)}
-									>
-										{cell.text}
-									</td>
-								),
-							)}
-						</tr>
-					);
-				})}
-			</tbody>
-		</table>
-	);
-}
-
-/** Headings in rules, such as "ASSAULT DOCTRINE", are short and in capitals. */
-function isHeading(line: string): boolean {
-	return (
-		line.length <= 40 && /\p{Lu}/u.test(line) && line === line.toUpperCase()
 	);
 }

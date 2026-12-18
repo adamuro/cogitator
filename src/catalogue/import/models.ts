@@ -81,8 +81,13 @@ function importProfile(profile: Row) {
 		: /against melee attacks/i.test(note) && !/improved/i.test(note)
 			? "melee"
 			: undefined;
-	// Notes such as "* Against ranged attacks only" go with the asterisk of the save.
-	const invulnerableNote = capitalise(toPlainText(note).replace(/^\*\s*/, ""));
+	// Notes such as "* Against ranged attacks only" go with the asterisk of the save. Those that improve it only say to
+	// what: "4+ against melee attacks".
+	const invulnerableNote = capitalise(
+		toPlainText(note)
+			.replace(/^\*\s*/, "")
+			.replace(/^.* improved to (\d\+ against \w+ attacks)\.?$/i, "$1"),
+	);
 	// Characteristics that a model doesn't have, such as the Move of a building, are written as "-".
 	const [movement, leadership, objectiveControl] = [
 		profile.M,

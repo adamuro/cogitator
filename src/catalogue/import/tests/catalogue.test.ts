@@ -122,6 +122,22 @@ describe("models", () => {
 		});
 	});
 
+	test("say in a few words when their invulnerable save is better", () => {
+		const profile = {
+			...MODEL,
+			name: "Squad",
+			inv_sv: "5",
+			inv_sv_descr:
+				"* This invulnerable save is improved to 4+ against melee attacks.",
+		};
+		const [model] = importUnit({ Datasheets_models: [profile] }).models;
+		expect(model).toMatchObject({
+			invulnerable: 5,
+			invulnerableNote: "4+ against melee attacks",
+		});
+		expect(model).not.toHaveProperty("invulnerableAgainst");
+	});
+
 	test("leave out the characteristics that they don't have", () => {
 		const profile = { ...MODEL, name: "Squad", M: "-", Ld: "6+", OC: "-" };
 		const [model] = importUnit({ Datasheets_models: [profile] }).models;

@@ -14,7 +14,7 @@ export interface ModelProfile {
 	invulnerable?: number;
 	/** Set when the invulnerable save only works against one type of attack. */
 	invulnerableAgainst?: AttackType;
-	/** What the datasheet says about the invulnerable save, such as "Against ranged attacks only". */
+	/** What the datasheet says about the invulnerable save, such as "Against ranged attacks only" or "4+ against melee attacks". */
 	invulnerableNote?: string;
 	feelNoPain?: number;
 	character?: boolean;
@@ -314,29 +314,20 @@ export interface Catalogue {
 
 /** What the full profile of a unit shows besides what the app uses. It's loaded once a full profile opens. */
 export interface DatasheetDetails {
-	abilities: AbilityText[];
+	abilities: ListedAbility[];
 	/** In upper case, like the keywords of the unit, which include them. */
 	factionKeywords: string[];
 }
 
-/** An ability of a datasheet with its rules, such as "Deep Strike" or "Oath of Moment". */
-export interface AbilityText {
+/** An ability that a datasheet lists, such as "Deep Strike" or "Oath of Moment", without the text of its rules. */
+export interface ListedAbility {
 	name: string;
 	/** Core and faction abilities are shared by many datasheets, and wargear abilities come with wargear. */
 	kind: "core" | "faction" | "datasheet" | "wargear";
-	/**
-	 * Each paragraph, heading and list item is on a line of its own, and list items start with "• ". Each row of a table
-	 * is a line too, with "|" before each cell. Headings are short and in capitals.
-	 */
-	text?: string;
-	/** Rules that many datasheets share, such as those of Deep Strike, are kept once, by this id. */
-	rules?: string;
 }
 
 /** The details of every unit of the catalogue, by the ids of the units. */
 export interface DetailsCatalogue {
 	updated: string;
 	units: Record<string, DatasheetDetails>;
-	/** The rules that many datasheets share, by their ids. */
-	rules: Record<string, string>;
 }
