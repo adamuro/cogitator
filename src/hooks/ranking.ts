@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getRankedUnits, type Ranking, sortRankings } from "@/battle/ranking";
+import { getCandidates, type Ranking, sortRankings } from "@/battle/ranking";
 import type { RankingRequest, RankingResponse } from "@/battle/ranking-worker";
 import type { Battle } from "@/battle/types";
 import type { Unit } from "@/catalogue/types";
@@ -9,9 +9,11 @@ const MAX_KNOWN = 6;
 /** More than this would take more memory than the time that they save is worth. */
 const MAX_WORKERS = 6;
 
-interface RankedArmy {
-	/** The units that can hurt the target, the best first. */
+export interface RankedArmy {
+	/** The units that can hurt the target, on their own and with characters, the best first. */
 	rankings: Ranking[];
+	/** How many units can't hurt it. */
+	harmless: number;
 	/** How many units couldn't be simulated. */
 	failed: number;
 }
@@ -38,8 +40,12 @@ export function useRanking(
 	catalogue: Unit[],
 	army: string,
 ): RankingState {
-	const units = useMemo(
-		() => getRankedUnits(catalogue, army),
+	// Those with the most characters take the longest, so they go first, while there are others to do next to them.
+	const candidates = useMemo(
+		() =>
+			getCandidates(catalogue, army).sort(
+				(a, b) => b.characters.length - a.characters.length,
+			),
 		[catalogue, army],
 	);
 	// Of the attacker, whose place the units take, only the rules of its army matter.
@@ -56,29 +62,34 @@ export function useRanking(
 	useEffect(() => {
 		if (!battle || known.has(key)) return;
 		return rankAll(
-			units.map((unit) => ({ battle, unit, army })),
+			candidates.map((candidate) => ({ battle, candidate, army })),
 			(responses) => {
+				const total = candidates.length;
+				const isReady = responses.length === total;
 				const failed = responses.filter(({ isFailed }) => isFailed).length;
-				const isReady = responses.length === units.length;
-				if (isReady && failed < units.length) {
-					const rankings = responses.map(({ ranking }) => ranking);
-					remember(key, { rankings: sortRankings(rankings), failed });
+				if (isReady && failed < total) {
+					const harmless = responses.filter(
+						({ rankings, isFailed }) =>
+							!isFailed && rankings.every(({ damage }) => damage === 0),
+					).length;
+					const rankings = responses.flatMap((response) => response.rankings);
+					remember(key, { rankings: sortRankings(rankings), harmless, failed });
 				}
 				setState({
 					key,
 					done: responses.length,
-					isFailed: isReady && failed === units.length,
+					isFailed: isReady && failed === total,
 				});
 			},
 			() => setState({ key, done: 0, isFailed: true }),
 		);
-	}, [battle, units, army, key]);
+	}, [battle, candidates, army, key]);
 
 	const { done, isFailed } =
 		state.key === key ? state : { done: 0, isFailed: false };
 	return {
 		ranked: known.get(key) ?? null,
-		total: units.length,
+		total: candidates.length,
 		done,
 		isFailed,
 	};

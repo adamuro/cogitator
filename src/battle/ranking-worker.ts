@@ -1,29 +1,31 @@
-import type { Unit } from "@/catalogue/types";
-import { type Ranking, rankUnit } from "./ranking";
-import type { Battle } from "./types";
+import { type Candidate, type Ranking, rankCandidate } from "./ranking";
+import type { Battle, BattleUnit } from "./types";
 
 /** A unit of an army to rank as the attacker of a battle. */
 export interface RankingRequest {
 	battle: Battle;
-	unit: Unit;
+	candidate: Candidate;
 	army: string;
 }
 
 export interface RankingResponse {
-	/** Null if the unit can't attack the defender. */
-	ranking: Ranking | null;
-	/** Set if its fight couldn't be simulated. */
+	/** The unit on its own and with its best characters, as far as they can attack the defender. */
+	rankings: Ranking[];
+	/** Set if its fights couldn't be simulated. */
 	isFailed?: boolean;
 }
+
+/** The characters with their best weapons. They stay the same, since a worker only ranks units for one battle. */
+const loadouts = new Map<string, BattleUnit>();
 
 addEventListener("message", ({ data }: MessageEvent<RankingRequest>) => {
 	postMessage(rank(data));
 });
 
-function rank({ battle, unit, army }: RankingRequest): RankingResponse {
+function rank({ battle, candidate, army }: RankingRequest): RankingResponse {
 	try {
-		return { ranking: rankUnit(battle, unit, army) };
+		return { rankings: rankCandidate(battle, candidate, army, loadouts) };
 	} catch {
-		return { ranking: null, isFailed: true };
+		return { rankings: [], isFailed: true };
 	}
 }

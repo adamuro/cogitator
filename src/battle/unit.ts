@@ -112,11 +112,19 @@ export function attachUnit(unit: BattleUnit, attached: Unit): BattleUnit {
  * player chose for the character comes along, such as its weapons.
  */
 export function joinUnit(character: BattleUnit, datasheet: Unit): BattleUnit {
-	const unit = createUnit(datasheet, character.army);
+	return combineUnits(createUnit(datasheet, character.army), character);
+}
+
+/** Puts a character in a unit, with everything that was chosen for both. */
+export function combineUnits(
+	unit: BattleUnit,
+	character: BattleUnit,
+): BattleUnit {
+	const switched = { ...unit.switched, ...character.switched };
 	return withWargear(
 		{
 			...unit,
-			...(character.switched && { switched: character.switched }),
+			...(Object.keys(switched).length > 0 && { switched }),
 			parts: [...unit.parts, ...character.parts],
 			models: sortModels([...unit.models, ...character.models]),
 			weapons: [...unit.weapons, ...character.weapons],

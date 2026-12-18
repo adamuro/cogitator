@@ -25,7 +25,7 @@ import {
 import { OptionMenu } from "@/components/ui/option-menu";
 import { Choice } from "@/components/ui/toggle";
 import { useCatalogue } from "@/hooks/catalogue";
-import { useRanking } from "@/hooks/ranking";
+import { type RankedArmy, useRanking } from "@/hooks/ranking";
 
 /** What stands in for a value that there isn't. */
 const NO_VALUE = "–";
@@ -177,7 +177,7 @@ function RankedUnits({ attack, target, units, onChoose }: RankedUnitsProps) {
 					<ColumnNames />
 					<ol className="px-2">
 						{ranked.rankings.map((ranking) => (
-							<li key={ranking.unit.parts[0]?.id}>
+							<li key={ranking.unit.parts.map(({ id }) => id).join(" ")}>
 								<RankedUnit
 									ranking={ranking}
 									onChoose={() =>
@@ -188,7 +188,7 @@ function RankedUnits({ attack, target, units, onChoose }: RankedUnitsProps) {
 						))}
 					</ol>
 					<p className="px-4 pt-3 pb-5 text-sm text-muted-foreground sm:px-5">
-						{describeLeftOut(total - ranked.rankings.length, ranked.failed)}
+						{describeLeftOut(ranked)}
 					</p>
 				</div>
 			)}
@@ -197,10 +197,9 @@ function RankedUnits({ attack, target, units, onChoose }: RankedUnitsProps) {
 }
 
 /** Says which units aren't in the list. */
-function describeLeftOut(leftOut: number, failed: number): string {
-	const harmless = leftOut - failed;
+function describeLeftOut({ harmless, failed }: RankedArmy): string {
 	return [
-		"Not listed: characters that join other units",
+		"Not listed: characters on their own",
 		harmless > 0 ? `${formatCount(harmless, "unit")} that can't hurt it` : "",
 		failed > 0 ? `${formatCount(failed, "unit")} that can't be simulated` : "",
 	]
@@ -250,7 +249,7 @@ interface RankedUnitProps {
 	onChoose: () => void;
 }
 
-/** A unit with its weapons and numbers, which makes it the attacker. */
+/** A unit, alone or with a character, with its weapons and numbers. Pressing it makes it the attacker. */
 function RankedUnit({
 	ranking: { unit, weapons, points, needed, destroyed },
 	onChoose,

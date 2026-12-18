@@ -5,11 +5,11 @@ import type { AttackType } from "@/simulation/types";
 import {
 	findLoadout,
 	getAttackingArmy,
+	getCandidates,
 	getRankedArmies,
 	getRankedBattle,
-	getRankedUnits,
 	type Ranking,
-	rankUnit,
+	rankCandidate,
 	sortRankings,
 } from "../ranking";
 import { EMPTY_BATTLE } from "../sides";
@@ -21,7 +21,7 @@ import type {
 	BattleUnit,
 } from "../types";
 import { createUnit, getWeaponCount } from "../unit";
-import { createSquad, createWeapon, getWeapon } from "./fixtures";
+import { createLeader, createSquad, createWeapon, getWeapon } from "./fixtures";
 
 const PROFILE = { skill: 3, keywords: [] };
 const RIFLE = { ...PROFILE, attacks: "2", strength: 4, ap: 1, damage: "1" };
@@ -105,8 +105,8 @@ describe("the units of an army that are ranked", () => {
 		});
 
 		expect(
-			getRankedUnits([squad, knight, leader, ally], "Faction").map(
-				({ id }) => id,
+			getCandidates([squad, knight, leader, ally], "Faction").map(
+				({ unit }) => unit.id,
 			),
 		).toEqual(["squad", "knight"]);
 	});
@@ -129,10 +129,29 @@ describe("the units of an army that are ranked", () => {
 		});
 		const units = [marine, librarian, templar];
 		const getIds = (army: string) =>
-			getRankedUnits(units, army).map(({ id }) => id);
+			getCandidates(units, army).map(({ unit }) => unit.id);
 
 		expect(getIds("Black Templars")).toEqual(["marine", "templar"]);
 		expect(getIds("Space Marines")).toEqual(["marine", "librarian"]);
+	});
+});
+
+describe("the characters of ranked units", () => {
+	test("are those of the same army that can join them", () => {
+		const squad = createSquad();
+		const tank = createSquad({ id: "tank" });
+		const leader = createLeader();
+		const other = createLeader({ id: "other", leads: ["tank"] });
+		const stranger = createLeader({ id: "stranger", armies: ["Other"] });
+		const candidates = getCandidates(
+			[squad, tank, leader, other, stranger],
+			"Faction",
+		);
+
+		expect(candidates).toEqual([
+			{ unit: squad, characters: [leader] },
+			{ unit: tank, characters: [other] },
+		]);
 	});
 });
 
@@ -226,7 +245,7 @@ describe("the order of ranked units", () => {
 		destroyed: 0,
 		damage,
 	});
-	const getNames = (rankings: (Ranking | null)[]) =>
+	const getNames = (rankings: Ranking[]) =>
 		sortRankings(rankings).map(({ unit }) => unit.parts[0]?.name);
 
 	test("starts with those of which the fewest points destroy the target", () => {
@@ -248,9 +267,14 @@ describe("the order of ranked units", () => {
 	test("leaves out those that can't hurt the target", () => {
 		const harmless = rank("Harmless", Number.POSITIVE_INFINITY, 0);
 
-		expect(getNames([null, harmless, rank("Cheap", 200)])).toEqual(["Cheap"]);
+		expect(getNames([harmless, rank("Cheap", 200)])).toEqual(["Cheap"]);
 	});
 });
+
+/** Ranks a unit on its own. */
+function rankUnit(battle: Battle, unit: Unit): Ranking | undefined {
+	return rankCandidate(battle, { unit, characters: [] }, "Faction")[0];
+}
 
 describe("the loadout of a ranked unit", () => {
 	test("has a better weapon for one model than the one that all of them can take", () => {
@@ -399,7 +423,7 @@ describe("a ranked unit", () => {
 
 	test("does what it does in the fight that it's chosen for", () => {
 		const battle = createBattle();
-		const ranking = rankUnit(battle, troop, "Faction");
+		const ranking = rankUnit(battle, troop);
 		const fight = getFight({ ...battle, attacker: ranking?.unit ?? null });
 		if (!ranking || !fight) throw new Error("The unit can't attack.");
 		const result = simulate(fight);
@@ -437,15 +461,15 @@ describe("a ranked unit", () => {
 			...battle,
 			stratagems: { attacker: stratagem, defender: null },
 		};
-		const getNumbers = (ranking: Ranking | null) =>
+		const getNumbers = (ranking?: Ranking) =>
 			ranking && {
 				points: ranking.points,
 				needed: ranking.needed,
 				destroyed: ranking.destroyed,
 			};
 
-		expect(getNumbers(rankUnit(withStratagem, troop, "Faction"))).toEqual(
-			getNumbers(rankUnit(battle, troop, "Faction")),
+		expect(getNumbers(rankUnit(withStratagem, troop))).toEqual(
+			getNumbers(rankUnit(battle, troop)),
 		);
 	});
 
@@ -466,8 +490,8 @@ describe("a ranked unit", () => {
 		const switched = { waaagh: { 0: true }, other: { 0: true } };
 		const battle = createBattle();
 		const attacker = { ...createUnit(boyz, "Faction"), switched };
-		const before = rankUnit(battle, boyz, "Faction");
-		const ranking = rankUnit({ ...battle, attacker }, boyz, "Faction");
+		const before = rankUnit(battle, boyz);
+		const ranking = rankUnit({ ...battle, attacker }, boyz);
 
 		expect(before?.unit.switched).toBeUndefined();
 		expect(ranking?.unit.switched).toEqual({ waaagh: { 0: true } });
@@ -486,7 +510,7 @@ describe("a ranked unit", () => {
 			],
 		});
 
-		expect(rankUnit(createBattle(), spores, "Faction")?.weapons).toEqual([
+		expect(rankUnit(createBattle(), spores)?.weapons).toEqual([
 			{ name: "Floating Death" },
 		]);
 	});
@@ -496,6 +520,147 @@ describe("a ranked unit", () => {
 			weapons: [createWeapon({ name: "Knife", type: "melee" })],
 		});
 
-		expect(rankUnit(createBattle(), knives, "Faction")).toBeNull();
+		expect(rankUnit(createBattle(), knives)).toBeUndefined();
+	});
+});
+
+/** A character with it makes the attacks of the unit stronger. */
+const STRENGTH: Unit["abilities"][number] = {
+	name: "Guide",
+	side: "attack",
+	leading: true,
+	effects: [{ type: "strength", value: 4 }],
+};
+
+describe("a unit that characters can join", () => {
+	const troop = createTroop([]);
+	/** A character with a sword, whose attacks and price can be changed. */
+	const createHero = (
+		name: string,
+		cost: number,
+		attacks: string,
+		unit: Partial<Unit> = {},
+	) =>
+		createLeader({
+			id: name,
+			name,
+			points: [{ models: 1, cost }],
+			weapons: [
+				createWeapon({
+					name: "Sword",
+					type: "melee",
+					profiles: [{ ...AXE, attacks }],
+				}),
+			],
+			...unit,
+		});
+	const rankWith = (characters: Unit[], unit = troop, battle?: Battle) =>
+		rankCandidate(
+			battle ?? createBattle("melee"),
+			{ unit, characters },
+			"Faction",
+		);
+	const getNames = (rankings: Ranking[]) =>
+		rankings.map(({ unit }) => unit.parts.map(({ name }) => name).join(" + "));
+
+	test("is ranked on its own and with the one that needs the fewest points", () => {
+		const weak = createHero("Weak", 50, "1");
+		const good = createHero("Good", 50, "6");
+		const dear = createHero("Dear", 500, "8");
+		const rankings = rankWith([weak, dear, good]);
+
+		expect(getNames(rankings)).toEqual(["Squad", "Squad + Good"]);
+		const [alone, led] = rankings;
+		expect(led?.points).toBe(130);
+		expect(led?.needed).toBeLessThan(alone?.needed ?? 0);
+		expect(led?.weapons).toEqual([
+			{ name: "Knife", count: 5 },
+			{ name: "Sword", count: 1 },
+		]);
+	});
+
+	test("is ranked with the best of the others too if the best one has a name", () => {
+		const named = { keywords: ["CHARACTER", "EPIC HERO"] };
+		const hero = createHero("Hero", 50, "9", named);
+		const captain = createHero("Captain", 50, "6");
+		const sergeant = createHero("Sergeant", 50, "1");
+		const weakling = createHero("Weakling", 50, "1", named);
+
+		expect(getNames(rankWith([sergeant, captain, hero]))).toEqual([
+			"Squad",
+			"Squad + Hero",
+			"Squad + Captain",
+		]);
+		expect(getNames(rankWith([weakling, captain]))).toEqual([
+			"Squad",
+			"Squad + Captain",
+		]);
+		expect(getNames(rankWith([hero]))).toEqual(["Squad", "Squad + Hero"]);
+	});
+
+	test("gets the best weapons for the character too, before the best one is chosen", () => {
+		const hero = createHero("Hero", 50, "1");
+		const captain = createHero("Captain", 50, "3");
+		const axe = createWeapon({
+			name: "Axe",
+			type: "melee",
+			profiles: [{ ...AXE, attacks: "6" }],
+			used: [0],
+			replaces: ["Sword"],
+			limit: { offered: [{ count: 1 }] },
+		});
+		const armed = { ...hero, weapons: [...hero.weapons, axe] };
+		const unit = rankWith([captain, armed])[1]?.unit;
+
+		expect(unit && count(unit, "Axe")).toBe(1);
+		expect(unit && count(unit, "Sword")).toBe(0);
+	});
+
+	test("gets the weapons that are the best ones with the character", () => {
+		const weapon: Partial<Weapon> = {
+			type: "melee",
+			replaces: ["Knife"],
+			limit: ANYONE,
+		};
+		const strong = { ...AXE, attacks: "2", strength: 8, damage: "1" };
+		const fast = { ...AXE, attacks: "3", strength: 4, damage: "1" };
+		const unit = createTroop([
+			{ ...weapon, name: "Maul", profiles: [strong] },
+			{ ...weapon, name: "Claws", profiles: [fast] },
+		]);
+		const guide = createHero("Guide", 10, "1", { abilities: [STRENGTH] });
+		const [alone, led] = rankWith([guide], unit);
+
+		expect(alone?.weapons).toEqual([{ name: "Maul", count: 5 }]);
+		expect(led?.weapons).toEqual([
+			{ name: "Claws", count: 5 },
+			{ name: "Sword", count: 1 },
+		]);
+	});
+
+	test("gets what the character does for it", () => {
+		const leading = createHero("Guide", 10, "1", { abilities: [STRENGTH] });
+		const plain = createHero("Plain", 10, "1");
+
+		expect(getNames(rankWith([plain, leading]))).toEqual([
+			"Squad",
+			"Squad + Guide",
+		]);
+	});
+
+	test("is only ranked with them if it can't attack without", () => {
+		const unarmed = createSquad({ weapons: [] });
+
+		expect(getNames(rankWith([createHero("Hero", 50, "6")], unarmed))).toEqual([
+			"Squad + Hero",
+		]);
+	});
+
+	test("does what it does in the fight that it's chosen for", () => {
+		const battle = createBattle("melee");
+		const ranking = rankWith([createHero("Hero", 50, "6")])[1];
+		const fight = getFight({ ...battle, attacker: ranking?.unit ?? null });
+
+		expect(fight && simulate(fight).damage.mean).toBe(ranking?.damage);
 	});
 });

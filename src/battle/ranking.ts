@@ -18,6 +18,7 @@ import type {
 	BattleWeapon,
 } from "./types";
 import {
+	combineUnits,
 	createUnit,
 	getInterchangeable,
 	getMaxWeaponCount,
@@ -30,6 +31,8 @@ import { getMaxWargearCount, getWargearCount } from "./wargear";
 /** Loadouts are played out this often to try them, and this often to tell close ones apart. */
 const QUICK_RUNS = 500;
 const CAREFUL_RUNS = 2_000;
+/** How often a unit is played out with each character, to find the best one. */
+const PAIR_RUNS = 1_000;
 /**
  * By how many standard errors a loadout has to do more damage to count as better: to be sure of it at a glance, and
  * to find it likely after a closer look.
@@ -60,19 +63,43 @@ export interface Ranking {
 	damage: number;
 }
 
+/** A unit of an army to rank, with the characters that can join it. */
+export interface Candidate {
+	unit: Unit;
+	characters: Unit[];
+}
+
 /**
- * Returns the units of an army that can be ranked: those of its own faction and, for a chapter such as the Black
- * Templars, those of the faction that it belongs to, but no allies, and no characters that lead or support units,
- * which they fight together with.
+ * Returns the units of an army that can be ranked. Characters that lead or support units are only ranked together with
+ * those.
  */
-export function getRankedUnits(units: Unit[], army: string): Unit[] {
+export function getCandidates(units: Unit[], army: string): Candidate[] {
+	const own = getOwnUnits(units, army);
+	const characters = own.filter(canJoin);
+	return own
+		.filter((unit) => !canJoin(unit))
+		.map((unit) => ({
+			unit,
+			characters: characters.filter(({ leads }) => leads.includes(unit.id)),
+		}));
+}
+
+/**
+ * The units of the army's own faction and, for a chapter such as the Black Templars, those of the faction that it
+ * belongs to, but no allies.
+ */
+function getOwnUnits(units: Unit[], army: string): Unit[] {
 	const factions = getFactions(units, army);
 	return units.filter(
-		({ armies, leads, faction }) =>
+		({ armies, faction }) =>
 			armies.includes(army) &&
-			leads.length === 0 &&
 			(factions.length === 0 || factions.includes(faction)),
 	);
+}
+
+/** Whether a unit is a character that leads or supports other units. */
+function canJoin({ leads }: Unit): boolean {
+	return leads.length > 0;
 }
 
 /**
@@ -90,7 +117,7 @@ function getFactions(units: Unit[], army: string): string[] {
 /** The armies that have units to rank, in the order of their names. */
 export function getRankedArmies(units: Unit[]): string[] {
 	return [...getArmies(units).keys()].filter(
-		(army) => getRankedUnits(units, army).length > 0,
+		(army) => !getOwnUnits(units, army).every(canJoin),
 	);
 }
 
@@ -144,10 +171,10 @@ export function getRankedBattle(
  * Sorts the units that can hurt the target by the points that it takes to destroy it, the fewest first. Those whose
  * price isn't known come last, by the damage that they do.
  */
-export function sortRankings(rankings: (Ranking | null)[]): Ranking[] {
+export function sortRankings(rankings: Ranking[]): Ranking[] {
 	const getNeeded = ({ needed }: Ranking) => needed ?? Number.POSITIVE_INFINITY;
 	return rankings
-		.flatMap((ranking) => (ranking && ranking.damage > 0 ? ranking : []))
+		.filter(({ damage }) => damage > 0)
 		.sort((a, b) =>
 			getNeeded(a) === getNeeded(b)
 				? b.damage - a.damage
@@ -156,25 +183,59 @@ export function sortRankings(rankings: (Ranking | null)[]): Ranking[] {
 }
 
 /**
- * Ranks a unit of an army in the place of the attacker of a battle, with the rest of the battle as it is and the rules of
- * the army switched as they are for that attacker, but without a stratagem or other attackers: with the weapons that do the most damage to the defender, what it takes to destroy it, and the
- * chance to destroy it with one attack. The numbers are those of the fight that the battle has with this attacker.
- * Null if the unit can't attack the defender.
+ * Ranks a unit in the place of the attacker of a battle: on its own, and with the character with which the fewest
+ * points destroy the defender. If that's a named one, such as Ghazghkull Thraka, which many players don't have, it's
+ * ranked with the best of the others too. Those that can't attack the defender are left out.
+ *
+ * Each has the weapons that do the most damage to the defender. The rest of the battle is as it is, and the rules of
+ * the army are switched as they are for the attacker, but there's no stratagem and no other attacker. The numbers are
+ * those of the fight that the battle then has.
+ * @param loadouts The characters with their best weapons, by their ids. Those that are missing are added, so that a
+ * character that can join several units only needs them once.
  */
-export function rankUnit(
+export function rankCandidate(
 	battle: Battle,
-	datasheet: Unit,
+	{ unit, characters }: Candidate,
 	army: string,
-): Ranking | null {
-	const { attacker, detachments } = battle;
-	const unit = findLoadout(
-		battle,
-		copySwitched(createUnit(datasheet, army), attacker, detachments.attacker),
+	loadouts = new Map<string, BattleUnit>(),
+): Ranking[] {
+	const alone = equip(battle, createUnit(unit, army));
+	// The weapons that are best for both on their own are enough to choose by.
+	const pairs = characters
+		.flatMap((datasheet) => {
+			const character =
+				loadouts.get(datasheet.id) ??
+				equip(battle, createUnit(datasheet, army));
+			loadouts.set(datasheet.id, character);
+			const pair = combineUnits(alone, character);
+			const needed = rank(battle, pair, PAIR_RUNS)?.needed;
+			const isNamed = datasheet.keywords.includes("EPIC HERO");
+			return needed ? { pair, needed, isNamed } : [];
+		})
+		.sort((a, b) => a.needed - b.needed);
+	const best = pairs.slice(0, 1);
+	const regular = pairs.filter(({ isNamed }) => !isNamed).slice(0, 1);
+	const chosen = [...new Set([...best, ...regular])].map(({ pair }) =>
+		equip(battle, pair),
 	);
+	return [alone, ...chosen].flatMap((equipped) => rank(battle, equipped) ?? []);
+}
+
+/** Gives a unit its best weapons, with the rules of its army switched as they are for the attacker. */
+function equip(battle: Battle, unit: BattleUnit): BattleUnit {
+	const { attacker, detachments } = battle;
+	return findLoadout(
+		battle,
+		copySwitched(unit, attacker, detachments.attacker),
+	);
+}
+
+/** Null if the unit can't attack the defender. */
+function rank(battle: Battle, unit: BattleUnit, runs?: number): Ranking | null {
 	const fight = getFightWith(battle, unit);
 	if (!fight) return null;
 
-	const result = simulate(fight);
+	const result = simulate(fight, runs);
 	const points = getPoints(unit);
 	const damage = result.damage.mean;
 	return {
@@ -360,8 +421,9 @@ function getChanges(unit: BattleUnit, type: AttackType): Change[] {
 /**
  * Returns the loadouts in which models with the same weapon, one of them or all, give it up for another one that no
  * model can take otherwise. Giving all of them the same weapon can add the most at first, such as the shotguns of a
- * Scout Squad, and leave nobody to take a single better one, such as its heavy bolter. If only one model has a weapon,
- * it could have taken this one instead, so it keeps it.
+ * Scout Squad, and leave nobody to take a single better one, such as its heavy bolter. A character can also make
+ * another weapon the best one for all of them. If only one model has a weapon, it could have taken this one instead,
+ * so it keeps it.
  */
 function getTrades(unit: BattleUnit, weapon: BattleWeapon): BattleUnit[] {
 	const count = countOf(unit, weapon);
