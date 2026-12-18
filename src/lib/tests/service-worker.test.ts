@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, test } from "@jest/globals";
+import sitemap from "@/app/sitemap";
 
 const ORIGIN = "https://cogitator.test";
 /** Where developers run the app. */
@@ -259,6 +260,15 @@ describe("The service worker", () => {
 		expect(isPage("/fight/abc")).toBe(true);
 		expect(isPage("/fight/abc/opengraph-image")).toBe(false);
 		expect(isPage("/api/trpc/fights.list")).toBe(false);
+	});
+
+	test("shows every page of the sitemap", () => {
+		const { call } = startWorker();
+		const pages = sitemap().map(({ url }) => new URL(url).pathname);
+		expect(pages).toContain("/how-it-works");
+		expect(
+			pages.filter((path) => !call<boolean>("isPage", new URL(path, ORIGIN))),
+		).toEqual([]);
 	});
 
 	test("saves every file that the saved pages need, and deletes the others", async () => {

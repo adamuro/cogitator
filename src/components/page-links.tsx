@@ -6,7 +6,7 @@ interface LegalLinksProps {
 	isNewTab?: boolean;
 }
 
-/** The pages of small print, which the ends of pages and the account menu link to. */
+/** The pages of small print, which the account menu and the ends of pages link to. */
 export function LegalLinks({ isNewTab = false }: LegalLinksProps) {
 	const target = isNewTab ? "_blank" : undefined;
 	return (
@@ -17,6 +17,18 @@ export function LegalLinks({ isNewTab = false }: LegalLinksProps) {
 			<Link href="/privacy" target={target} className={TEXT_LINK}>
 				Privacy
 			</Link>
+		</div>
+	);
+}
+
+/** Every page of text, which the ends of pages link to. */
+export function PageLinks() {
+	return (
+		<div className="flex gap-x-4">
+			<Link href="/how-it-works" className={TEXT_LINK}>
+				How it works
+			</Link>
+			<LegalLinks />
 		</div>
 	);
 }

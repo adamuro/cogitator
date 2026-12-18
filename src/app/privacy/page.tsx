@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ContactEmail, LegalPage, LegalSection } from "@/components/legal-page";
+import { ContactEmail, TextPage, TextSection } from "@/components/text-page";
 import { TEXT_LINK } from "@/components/ui/text-link";
 import { MAX_BROWSER_FIGHTS, MAX_SAVED_FIGHTS } from "@/lib/saved-fights";
 import { SIGNED_IN_DAYS } from "@/lib/sign-in";
@@ -13,14 +13,14 @@ export const metadata: Metadata = {
 /** What the app keeps about players, in the plain words of the app. It has to change when what the app keeps does. */
 export default function Privacy() {
 	return (
-		<LegalPage title="Privacy" updated="2026-12-17">
+		<TextPage title="Privacy" updated="2026-12-17">
 			<p className="mt-6">
 				Cogitator is a free damage calculator for Warhammer 40,000, run by{" "}
 				{SITE_OWNER}, who is responsible for what it keeps about you. This page
 				says what that is, why, and how to delete it.
 			</p>
 
-			<LegalSection title="Without an account">
+			<TextSection title="Without an account">
 				<p>
 					You can use Cogitator without an account. Your browser then remembers
 					the fight that you left open, which panels you folded, and what you
@@ -32,9 +32,9 @@ export default function Privacy() {
 					A link that you share holds the fight itself, and nothing about you.
 					Anyone with the link can open the fight.
 				</p>
-			</LegalSection>
+			</TextSection>
 
-			<LegalSection title="With an account">
+			<TextSection title="With an account">
 				<p>
 					Signing in with Google or Discord keeps up to {MAX_SAVED_FIGHTS}{" "}
 					fights, {MAX_SAVED_FIGHTS} attackers and {MAX_SAVED_FIGHTS} defenders
@@ -70,16 +70,16 @@ export default function Privacy() {
 					that Cogitator can show them without a connection. Signing out deletes
 					them from it.
 				</p>
-			</LegalSection>
+			</TextSection>
 
-			<LegalSection title="Cookies">
+			<TextSection title="Cookies">
 				<p>
 					Cogitator only uses cookies to keep you signed in. There are no ads,
 					no analytics and no tracking, and your data is never sold.
 				</p>
-			</LegalSection>
+			</TextSection>
 
-			<LegalSection title="Who else handles it">
+			<TextSection title="Who else handles it">
 				<ul className="list-disc space-y-2 pl-5">
 					<li>
 						Vercel hosts the site, and keeps logs of requests, with IP
@@ -112,17 +112,17 @@ export default function Privacy() {
 					Vercel and Neon only handle your data for Cogitator, and may do so
 					outside your country, including in the United States.
 				</p>
-			</LegalSection>
+			</TextSection>
 
-			<LegalSection title="How long it's kept">
+			<TextSection title="How long it's kept">
 				<p>
 					Your account and what you saved in it stay until you delete them. You
 					stay signed in until you sign out, or for {SIGNED_IN_DAYS} days after
 					your last visit.
 				</p>
-			</LegalSection>
+			</TextSection>
 
-			<LegalSection title="Your rights">
+			<TextSection title="Your rights">
 				<p>
 					<span className="font-medium text-foreground">Delete account</span>,
 					in the account menu, deletes your account and everything saved in it
@@ -133,14 +133,14 @@ export default function Privacy() {
 					In the EU or the UK, you can also complain to your data protection
 					authority.
 				</p>
-			</LegalSection>
+			</TextSection>
 
-			<LegalSection title="Changes">
+			<TextSection title="Changes">
 				<p>
 					When this page changes, so does the date at the top. Questions go to{" "}
 					<ContactEmail />.
 				</p>
-			</LegalSection>
-		</LegalPage>
+			</TextSection>
+		</TextPage>
 	);
 }

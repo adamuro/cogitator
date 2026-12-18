@@ -101,6 +101,7 @@ import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
 import { BATTLE_KEY, OLD_ASIDE_KEY, STORAGE_PREFIX } from "@/lib/storage";
 import { cn } from "@/lib/utils";
+import { About } from "./about";
 import { AddAttacker } from "./add-attacker";
 import { Attacker } from "./attacker";
 import { AttackerList } from "./attacker-list";
@@ -542,7 +543,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						</div>
 					</>
 				)}
-				<h1 className="col-start-2 row-start-1 flex">
+				<div className="col-start-2 row-start-1 flex">
 					<button
 						type="button"
 						title="Back to the top"
@@ -551,7 +552,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					>
 						<Logo />
 					</button>
-				</h1>
+				</div>
 				<div className="col-start-3 row-start-1 flex justify-self-end">
 					{!isOpening && isComplete && (
 						<div className="hidden md:flex">
@@ -598,6 +599,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					}
 					className="transition-[grid-template-columns] duration-300 lg:grid lg:grid-cols-[var(--sidebar)_minmax(0,1fr)] wide:grid-cols-[var(--attacker)_minmax(0,1fr)_var(--defender)]"
 				>
+					<h1 className="sr-only">{getFightName(battle)}</h1>
 					<div
 						data-scrolls
 						className="lg:sticky lg:top-14 lg:flex lg:h-[calc(100dvh-3.5rem)] lg:flex-col lg:overflow-y-auto lg:border-r wide:contents"
@@ -757,29 +759,34 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			) : (
 				<main className="flex min-h-[calc(100dvh-3.5rem)] flex-col px-5 pt-10">
 					<div className="mb-6 space-y-3">
-						<hgroup className="space-y-3">
-							<h2 className="text-4xl font-bold [font-stretch:115%]">
-								{attacker
-									? `Who does ${attacker.parts[0]?.name} attack?`
-									: "Who attacks?"}
-							</h2>
-							{!attacker && (
+						{attacker ? (
+							<>
+								<h1 className="text-4xl font-bold [font-stretch:115%]">
+									Who does {attacker.parts[0]?.name} attack?
+								</h1>
+								<Button
+									variant="ghost"
+									size="sm"
+									onClick={() => setBattle(EMPTY_BATTLE)}
+									className="-ml-2.5 text-muted-foreground"
+								>
+									<ArrowLeft />
+									Change the attacker
+								</Button>
+							</>
+						) : (
+							<>
+								<h1 className="text-sm font-medium text-muted-foreground">
+									Warhammer 40k damage calculator
+								</h1>
+								<h2 className="text-4xl font-bold [font-stretch:115%]">
+									Who attacks?
+								</h2>
 								<p className="text-pretty text-muted-foreground">
 									Pick two Warhammer 40,000 units, and Cogitator plays out their
 									fight 10,000 times to show how it usually ends.
 								</p>
-							)}
-						</hgroup>
-						{attacker && (
-							<Button
-								variant="ghost"
-								size="sm"
-								onClick={() => setBattle(EMPTY_BATTLE)}
-								className="-ml-2.5 text-muted-foreground"
-							>
-								<ArrowLeft />
-								Change the attacker
-							</Button>
+							</>
 						)}
 					</div>
 					<UnitBrowser
@@ -796,6 +803,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						}}
 						className="rounded-xl bg-card"
 					/>
+					{!attacker && <About className="mt-16" />}
 					<Footer className="mt-auto border-t-0 pt-16" />
 				</main>
 			)}

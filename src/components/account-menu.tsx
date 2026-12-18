@@ -2,7 +2,7 @@
 
 import { LoaderCircle, LogIn, LogOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { LegalLinks } from "@/components/legal-links";
+import { LegalLinks } from "@/components/page-links";
 import { SIGN_IN_FAILED, SignInButtons } from "@/components/sign-in-buttons";
 import { Button } from "@/components/ui/button";
 import {

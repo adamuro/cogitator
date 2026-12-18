@@ -37,6 +37,9 @@ import { formatDate } from "./saved-fights";
 /** How many matches from other armies are shown. */
 const MAX_OTHERS = 100;
 
+/** About how many armies there are, whose places are kept while they load. */
+const ARMY_COUNT = 29;
+
 /** How many saved units are shown above the armies, until the player searches for others. */
 const MAX_SAVED = 10;
 
@@ -224,7 +227,13 @@ function Choices({
 			</Message>
 		);
 	}
-	if (!catalogue) return <Message>Loading units…</Message>;
+	if (!catalogue) {
+		return query || army ? (
+			<Message>Loading units…</Message>
+		) : (
+			<LoadingArmies />
+		);
+	}
 
 	const { units } = catalogue;
 	const fighting = (inFight ?? []).filter(
@@ -254,12 +263,15 @@ function Choices({
 		return (
 			<>
 				{ownUnits}
-				<Columns title="Armies" className="[&_[cmdk-group-items]]:gap-2">
+				<Columns title="Armies" className={ARMY_COLUMNS}>
 					{[...getArmies(units)].map(([name, size]) => (
 						<CommandItem
 							key={name}
 							onSelect={() => onOpenArmy(name)}
-							className="mb-2 break-inside-avoid justify-between gap-4 rounded-lg bg-muted px-4 py-4 text-base font-medium"
+							className={cn(
+								ARMY_ROW,
+								"justify-between gap-4 px-4 py-4 text-base font-medium",
+							)}
 						>
 							{name}
 							{/* The name wraps on phones, but not the count. */}
@@ -311,6 +323,22 @@ function Choices({
 			{ownUnits}
 			{found}
 		</>
+	);
+}
+
+const ARMY_COLUMNS = "[&_[cmdk-group-items]]:gap-2";
+const ARMY_ROW = "mb-2 break-inside-avoid rounded-lg bg-muted";
+
+/** Keeps the places of the armies while they load, so that what's below them doesn't move. */
+function LoadingArmies() {
+	return (
+		<Columns title="Armies" className={ARMY_COLUMNS}>
+			<p className="sr-only">Loading units…</p>
+			{Array.from({ length: ARMY_COUNT }, (_, index) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: they're all the same
+				<div key={index} className={cn(ARMY_ROW, "h-14 opacity-50")} />
+			))}
+		</Columns>
 	);
 }
 

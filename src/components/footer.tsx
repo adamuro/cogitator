@@ -1,6 +1,6 @@
 "use client";
 
-import { LegalLinks } from "@/components/legal-links";
+import { PageLinks } from "@/components/page-links";
 import { TEXT_LINK } from "@/components/ui/text-link";
 import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
@@ -31,7 +31,7 @@ export function Footer({ className }: { className?: string }) {
 					{`, ${new Date(catalogue.updated).toLocaleDateString("en-GB", { dateStyle: "long" })}`}
 				</p>
 			)}
-			<LegalLinks />
+			<PageLinks />
 		</footer>
 	);
 }

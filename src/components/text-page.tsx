@@ -1,22 +1,22 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { LegalLinks } from "@/components/legal-links";
 import { Logo } from "@/components/logo";
+import { PageLinks } from "@/components/page-links";
 import { TEXT_LINK } from "@/components/ui/text-link";
 import { SITE_CONTACT } from "@/lib/site";
 
-interface LegalPageProps {
+interface TextPageProps {
 	title: string;
-	/** When the page last changed, as YYYY-MM-DD. */
-	updated: string;
+	/** When the page last changed, as YYYY-MM-DD, for those that players agree to. */
+	updated?: string;
 	children: ReactNode;
 }
 
 /**
- * A page of small print: the logo back to the app, the text in a column that's easy to read, and the other pages. Its
- * end leaves out the date of the unit data, which would load all of the units.
+ * A page of text: the logo back to the app, the text in a column that's easy to read, and the other pages. Its end
+ * leaves out the date of the unit data, which would load all of the units.
  */
-export function LegalPage({ title, updated, children }: LegalPageProps) {
+export function TextPage({ title, updated, children }: TextPageProps) {
 	return (
 		<>
 			<header className="flex h-14 items-center justify-center border-b px-5">
@@ -31,28 +31,30 @@ export function LegalPage({ title, updated, children }: LegalPageProps) {
 				<h1 className="text-4xl font-bold text-foreground [font-stretch:115%]">
 					{title}
 				</h1>
-				<p className="mt-2 text-sm">
-					Last updated{" "}
-					<time dateTime={updated}>
-						{new Date(updated).toLocaleDateString("en-GB", {
-							dateStyle: "long",
-							timeZone: "UTC",
-						})}
-					</time>
-				</p>
+				{updated && (
+					<p className="mt-2 text-sm">
+						Last updated{" "}
+						<time dateTime={updated}>
+							{new Date(updated).toLocaleDateString("en-GB", {
+								dateStyle: "long",
+								timeZone: "UTC",
+							})}
+						</time>
+					</p>
+				)}
 				{children}
 			</main>
 			<footer className="mx-auto flex max-w-2xl flex-wrap gap-x-6 gap-y-1 border-t px-5 py-5 text-xs text-muted-foreground">
 				<p className="mr-auto">
 					Unofficial, and not endorsed by Games Workshop.
 				</p>
-				<LegalLinks />
+				<PageLinks />
 			</footer>
 		</>
 	);
 }
 
-export function LegalSection({
+export function TextSection({
 	title,
 	children,
 }: {
