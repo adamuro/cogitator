@@ -440,15 +440,25 @@ export function getWeaponName(unit: BattleUnit, weapon: BattleWeapon): string {
 	return isShared ? `${weapon.name} (${owner?.name})` : weapon.name;
 }
 
+/** How many of their weapons the models use, for each unit, by the ids, since the same is asked for often. */
+const weaponCounts = new WeakMap<BattleUnit, Map<string, number>>();
+
 export function getWeaponCount(unit: BattleUnit, weapon: BattleWeapon): number {
 	if (weapon.custom) return getChosenCount(unit, weapon);
 	if (weapon.wargear !== undefined) {
 		const wargear = getWeaponWargear(unit, weapon);
 		return wargear ? getWargearCount(unit, wargear) : 0;
 	}
-	return (
-		getGroupCounts(unit, getInterchangeable(unit, weapon)).get(weapon.id) ?? 0
-	);
+
+	const counts = weaponCounts.get(unit) ?? new Map<string, number>();
+	weaponCounts.set(unit, counts);
+	if (!counts.has(weapon.id)) {
+		const group = getInterchangeable(unit, weapon);
+		for (const [id, count] of getGroupCounts(unit, group)) {
+			counts.set(id, count);
+		}
+	}
+	return counts.get(weapon.id) ?? 0;
 }
 
 /**
@@ -467,9 +477,8 @@ export function getMaxWeaponCount(
 	}
 
 	const group = getInterchangeable(unit, weapon);
-	const counts = getGroupCounts(unit, group);
 	const sum = (weapons: BattleWeapon[]) =>
-		weapons.reduce((total, { id }) => total + (counts.get(id) ?? 0), 0);
+		weapons.reduce((total, other) => total + getWeaponCount(unit, other), 0);
 	const replaced = group.filter(({ name }) => weapon.replaces.includes(name));
 	const most = Math.min(
 		getWeaponCap(unit, weapon),

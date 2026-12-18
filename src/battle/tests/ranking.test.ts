@@ -253,6 +253,29 @@ describe("the order of ranked units", () => {
 });
 
 describe("the loadout of a ranked unit", () => {
+	test("has a better weapon for one model than the one that all of them can take", () => {
+		const shotgun = { ...RIFLE, attacks: "4" };
+		const unit = equip(
+			createTroop([
+				{
+					name: "Shotgun",
+					profiles: [shotgun],
+					replaces: ["Rifle"],
+					limit: ANYONE,
+				},
+				{
+					name: "Plasma gun",
+					profiles: [PLASMA],
+					replaces: ["Rifle"],
+					limit: { offered: [{ count: 1 }] },
+				},
+			]),
+		);
+
+		expect(count(unit, "Plasma gun")).toBe(1);
+		expect(count(unit, "Shotgun")).toBe(4);
+	});
+
 	test("has the weapons that do the most damage to the target", () => {
 		const unit = equip(
 			createTroop([

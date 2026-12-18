@@ -19,6 +19,7 @@ import type {
 } from "./types";
 import {
 	createUnit,
+	getInterchangeable,
 	getMaxWeaponCount,
 	getWeaponCount,
 	setWargearCount,
@@ -34,7 +35,9 @@ const CAREFUL_RUNS = 2_000;
  * to find it likely after a closer look.
  */
 const SURE = 3;
-const LIKELY = 2;
+const LIKELY = 1;
+/** How many of the most promising loadouts get a closer look. */
+const CLOSE_LOOKS = 3;
 /** Only something going wrong takes more changes than this. */
 const MAX_CHANGES = 50;
 
@@ -236,12 +239,12 @@ function findBetter(battle: Battle, current: Trial): Trial | null {
 		.sort((a, b) => b.damage - a.damage);
 	const found =
 		trials.find((trial) => isBetter(trial, current, SURE)) ??
-		trials.find((trial) => trial.isFree && !isBetter(current, trial, LIKELY));
+		trials.find((trial) => trial.isFree && !isBetter(current, trial, SURE));
 	if (found) return found;
 
 	const promising = trials
 		.filter((trial) => trial.damage > current.damage)
-		.slice(0, 2);
+		.slice(0, CLOSE_LOOKS);
 	if (promising.length === 0) return null;
 	const base =
 		current.runs >= CAREFUL_RUNS
@@ -292,9 +295,11 @@ interface Change {
 
 /**
  * Returns the changes to a unit's loadout that can add damage with this type of attack: one more of a weapon of this
- * type, as many as the models can have, or the same of wargear. Weapons of other types count if they come with one of
- * this type. The models keep their sidearms, which they only use while they're engaged, and weapons without a limit
- * stay as they are, since nobody knows how many the options allow.
+ * type, as many as the models can have, or the same of wargear. If no model can take one more, those that have the
+ * same weapon trade it. Weapons of other types count if they come with one of this type.
+ *
+ * The models keep their sidearms, which they only use while they're engaged, and weapons without a limit stay as they
+ * are, since nobody knows how many the options allow.
  */
 function getChanges(unit: BattleUnit, type: AttackType): Change[] {
 	const sidearms = new Set(
@@ -333,10 +338,13 @@ function getChanges(unit: BattleUnit, type: AttackType): Change[] {
 			continue;
 		}
 		const count = countOf(unit, weapon);
-		for (const wanted of getWanted(count, getMaxWeaponCount(unit, weapon))) {
+		const most = getMaxWeaponCount(unit, weapon);
+		for (const wanted of getWanted(count, most)) {
 			const changed = setWeaponCount(unit, weapon, wanted);
 			if (countOf(changed, weapon) > count) add(changed, isOfType);
 		}
+		if (most > count) continue;
+		for (const changed of getTrades(unit, weapon)) add(changed, isOfType);
 	}
 	for (const wargear of unit.wargear ?? []) {
 		const count = getWargearCount(unit, wargear);
@@ -347,6 +355,29 @@ function getChanges(unit: BattleUnit, type: AttackType): Change[] {
 		}
 	}
 	return [...changes.values()];
+}
+
+/**
+ * Returns the loadouts in which models with the same weapon, one of them or all, give it up for another one that no
+ * model can take otherwise. Giving all of them the same weapon can add the most at first, such as the shotguns of a
+ * Scout Squad, and leave nobody to take a single better one, such as its heavy bolter. If only one model has a weapon,
+ * it could have taken this one instead, so it keeps it.
+ */
+function getTrades(unit: BattleUnit, weapon: BattleWeapon): BattleUnit[] {
+	const count = countOf(unit, weapon);
+	return getInterchangeable(unit, weapon)
+		.filter(({ id }) => id !== weapon.id)
+		.flatMap((other) => {
+			const held = countOf(unit, other);
+			if (held < 2) return [];
+			return [1, held].flatMap((models) => {
+				const freed = setWeaponCount(unit, other, held - models);
+				const fresh = freed.weapons.find(({ id }) => id === weapon.id);
+				const wanted = count + models;
+				const changed = fresh && setWeaponCount(freed, fresh, wanted);
+				return changed && countOf(changed, weapon) === wanted ? changed : [];
+			});
+		});
 }
 
 /** One more, and as many as there can be. */
