@@ -88,7 +88,7 @@ function isSidearm(unit: BattleUnit, weapon: BattleWeapon): boolean {
 }
 
 /** The sidearms of a unit, each with the weapons that can take its place, such as other pistols. */
-function getSidearms(unit: BattleUnit): BattleWeapon[][] {
+export function getSidearms(unit: BattleUnit): BattleWeapon[][] {
 	const groups: BattleWeapon[][] = [];
 	for (const weapon of unit.weapons) {
 		const isKnown = groups.some((group) => group.includes(weapon));

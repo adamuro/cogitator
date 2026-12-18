@@ -1,0 +1,516 @@
+import type { Unit } from "@/catalogue/types";
+import { type KeywordName, parseKeyword } from "@/simulation/keywords";
+import { getActivationsNeeded } from "@/simulation/repeats";
+import { simulate } from "@/simulation/simulate";
+import type { AttackType, Fight } from "@/simulation/types";
+import { getModelId, sumAmounts } from "./amounts";
+import { getOwner, getSidearms, isBig } from "./engagement";
+import { getPoints } from "./points";
+import { getFight } from "./simulation";
+import type { Battle, BattleModel, BattleUnit, BattleWeapon } from "./types";
+import {
+	createUnit,
+	getMaxWeaponCount,
+	getWeaponCount,
+	setWargearCount,
+	setWeaponCount,
+} from "./unit";
+import { getMaxWargearCount, getWargearCount } from "./wargear";
+
+/** Loadouts are played out this often to try them, and this often to tell close ones apart. */
+const QUICK_RUNS = 500;
+const CAREFUL_RUNS = 2_000;
+/**
+ * By how many standard errors a loadout has to do more damage to count as better: to be sure of it at a glance, and
+ * to find it likely after a closer look.
+ */
+const SURE = 3;
+const LIKELY = 2;
+/** Only something going wrong takes more changes than this. */
+const MAX_CHANGES = 50;
+
+/** How well a unit attacks the target, with the weapons that do the most damage to it. */
+export interface Ranking {
+	/** The unit with those weapons. */
+	unit: BattleUnit;
+	/** Null if its price isn't known. */
+	points: number | null;
+	/**
+	 * The points that it takes to destroy the target on average, by attacking it with units like this one: infinite if
+	 * the unit can't hurt it, and null if its price isn't known.
+	 */
+	needed: number | null;
+	/** The chance that the unit destroys the target with one attack. */
+	destroyed: number;
+	/** The wounds that the target loses on average. */
+	damage: number;
+}
+
+/**
+ * Returns the units of an army that can be ranked: those of its own faction and, for a chapter such as the Black
+ * Templars, those of the faction that it belongs to, but no allies, and no characters that lead or support units,
+ * which they fight together with.
+ */
+export function getRankedUnits(units: Unit[], army: string): Unit[] {
+	const own = units.filter(({ faction }) => faction === army);
+	// Every unit of a chapter is a Space Marine too.
+	const parents = new Set(
+		units
+			.map(({ faction }) => faction)
+			.filter(
+				(faction) =>
+					faction !== army &&
+					own.length > 0 &&
+					own.every(({ armies }) => armies.includes(faction)),
+			),
+	);
+	return units.filter(
+		(unit) =>
+			unit.armies.includes(army) &&
+			unit.leads.length === 0 &&
+			(own.length === 0 || unit.faction === army || parents.has(unit.faction)),
+	);
+}
+
+/**
+ * Ranks a unit of an army as the attacker of a battle, with the rest of the battle as it is but without a stratagem or
+ * other attackers: with the weapons that do the most damage to the defender, what it takes to destroy it, and the
+ * chance to destroy it with one attack. The numbers are those of the fight that the battle has with this attacker.
+ * Null if the unit can't attack the defender.
+ */
+export function rankUnit(
+	battle: Battle,
+	datasheet: Unit,
+	army: string,
+): Ranking | null {
+	const unit = findLoadout(battle, createUnit(datasheet, army));
+	const fight = getFightWith(battle, unit);
+	if (!fight) return null;
+
+	const result = simulate(fight);
+	const points = getPoints(unit);
+	const damage = result.damage.mean;
+	return {
+		unit,
+		points,
+		needed:
+			points === null
+				? null
+				: damage > 0
+					? points * getActivationsNeeded(fight, result)
+					: Number.POSITIVE_INFINITY,
+		destroyed: result.destroyed,
+		damage,
+	};
+}
+
+/**
+ * Finds the loadout with which a unit does the most damage to the defender of a battle, by making the change that does
+ * the most more, as long as there is one. Since loadouts are only played out so often to try them, a change has to do
+ * clearly more, or likely more after a closer look, unless the models give up nothing for it.
+ */
+export function findLoadout(battle: Battle, unit: BattleUnit): BattleUnit {
+	if (!battle.defender) return unit;
+
+	let current = tryOut(battle, unit, QUICK_RUNS);
+	for (let change = 0; change < MAX_CHANGES; change++) {
+		const better = findBetter(battle, current);
+		if (!better) break;
+		current = better;
+	}
+	return current.unit;
+}
+
+/** A loadout, with the damage that it did on average when it was played out, and the standard error of that. */
+interface Trial {
+	unit: BattleUnit;
+	damage: number;
+	error: number;
+	runs: number;
+}
+
+function findBetter(battle: Battle, current: Trial): Trial | null {
+	const trials = getChanges(current.unit, battle.attackType)
+		.map(({ unit, isFree }) => ({
+			...tryOut(battle, unit, QUICK_RUNS),
+			isFree,
+		}))
+		.sort((a, b) => b.damage - a.damage);
+	const found =
+		trials.find((trial) => isBetter(trial, current, SURE)) ??
+		trials.find((trial) => trial.isFree && !isBetter(current, trial, LIKELY));
+	if (found) return found;
+
+	const promising = trials
+		.filter((trial) => trial.damage > current.damage)
+		.slice(0, 2);
+	if (promising.length === 0) return null;
+	const base =
+		current.runs >= CAREFUL_RUNS
+			? current
+			: tryOut(battle, current.unit, CAREFUL_RUNS);
+	return (
+		promising
+			.map((trial) => tryOut(battle, trial.unit, CAREFUL_RUNS))
+			.sort((a, b) => b.damage - a.damage)
+			.find((trial) => isBetter(trial, base, LIKELY)) ?? null
+	);
+}
+
+function tryOut(battle: Battle, unit: BattleUnit, runs: number): Trial {
+	const fight = getFightWith(battle, unit);
+	if (!fight) return { unit, damage: 0, error: 0, runs };
+	const { damage, runs: done } = simulate(fight, runs);
+	return {
+		unit,
+		damage: damage.mean,
+		error: damage.deviation / Math.sqrt(done),
+		runs: done,
+	};
+}
+
+/** Whether a trial did more damage than another, by more than so many standard errors. */
+function isBetter(trial: Trial, other: Trial, errors: number): boolean {
+	return (
+		trial.damage - other.damage > errors * Math.hypot(trial.error, other.error)
+	);
+}
+
+/** The fight of a battle with another attacker, which has no stratagem yet and attacks alone. */
+function getFightWith(battle: Battle, attacker: BattleUnit): Fight | null {
+	return getFight({
+		...battle,
+		attacker,
+		stratagems: { ...battle.stratagems, attacker: null },
+		others: undefined,
+	});
+}
+
+/** A changed loadout, and whether the models give up nothing for it. */
+interface Change {
+	unit: BattleUnit;
+	isFree: boolean;
+}
+
+/**
+ * Returns the changes to a unit's loadout that can add damage with this type of attack: one more of a weapon of this
+ * type, as many as the models can have, or the same of wargear. Weapons of other types count if they come with one of
+ * this type. The models keep their sidearms, which they only use while they're engaged, and weapons without a limit
+ * stay as they are, since nobody knows how many the options allow.
+ */
+function getChanges(unit: BattleUnit, type: AttackType): Change[] {
+	const sidearms = new Set(
+		getSidearms(unit)
+			.flat()
+			.map(({ id }) => id),
+	);
+	const names = new Set(
+		unit.weapons
+			.filter((weapon) => weapon.type === type)
+			.map(({ name }) => name),
+	);
+	const changes = new Map<string, Change>();
+	const own = getLoadoutKey(unit);
+	const add = (changed: BattleUnit, isOfType: boolean) => {
+		for (const legal of keepRules(unit, changed, type)) {
+			const key = getLoadoutKey(legal);
+			if (key === own || changes.has(key)) continue;
+			changes.set(key, {
+				unit: legal,
+				isFree: isOfType && gainsOnly(unit, legal),
+			});
+		}
+	};
+
+	for (const weapon of unit.weapons) {
+		const isOfType = weapon.type === type;
+		const isUseful =
+			isOfType || (weapon.comesWith ?? []).some((name) => names.has(name));
+		if (
+			!isUseful ||
+			weapon.custom ||
+			!weapon.limit ||
+			sidearms.has(weapon.id)
+		) {
+			continue;
+		}
+		const count = countOf(unit, weapon);
+		for (const wanted of getWanted(count, getMaxWeaponCount(unit, weapon))) {
+			const changed = setWeaponCount(unit, weapon, wanted);
+			if (countOf(changed, weapon) > count) add(changed, isOfType);
+		}
+	}
+	for (const wargear of unit.wargear ?? []) {
+		const count = getWargearCount(unit, wargear);
+		for (const wanted of getWanted(count, getMaxWargearCount(unit, wargear))) {
+			const changed = setWargearCount(unit, wargear, wanted);
+			const fresh = changed.wargear?.find(({ id }) => id === wargear.id);
+			if (fresh && getWargearCount(changed, fresh) > count) add(changed, false);
+		}
+	}
+	return [...changes.values()];
+}
+
+/** One more, and as many as there can be. */
+function getWanted(count: number, most: number): number[] {
+	return [...new Set([count + 1, most])].filter(
+		(wanted) => wanted > count && wanted <= most,
+	);
+}
+
+/** Tells loadouts apart by how many of each weapon and piece of wargear they have. */
+function getLoadoutKey(unit: BattleUnit): string {
+	return [
+		...unit.weapons.map((weapon) => countOf(unit, weapon)),
+		...(unit.wargear ?? []).map((wargear) => getWargearCount(unit, wargear)),
+	].join(",");
+}
+
+/** Whether the models have at least as much of everything after a change. */
+function gainsOnly(unit: BattleUnit, changed: BattleUnit): boolean {
+	return (
+		changed.weapons.every(
+			(weapon) => countOf(changed, weapon) >= countOf(unit, weapon),
+		) &&
+		(changed.wargear ?? []).every((wargear) => {
+			const old = unit.wargear?.find(({ id }) => id === wargear.id);
+			return (
+				!old || getWargearCount(changed, wargear) >= getWargearCount(unit, old)
+			);
+		})
+	);
+}
+
+/**
+ * Returns the versions of a changed loadout that keep to the rules. A model fights with one of its melee weapons,
+ * unless one has [EXTRA ATTACKS], so a model that takes a melee weapon without giving up another one stops using one
+ * that it had. Models that aren't Monsters or Vehicles don't shoot with [CLOSE-QUARTERS] weapons and others together,
+ * so they don't take one kind next to the other.
+ */
+function keepRules(
+	unit: BattleUnit,
+	changed: BattleUnit,
+	type: AttackType,
+): BattleUnit[] {
+	if (type === "ranged") return mixesRanged(unit, changed) ? [] : [changed];
+
+	const allowed = countSpareMelee(unit);
+	const excess = countSpareMelee(changed) - allowed;
+	if (excess <= 0) return [changed];
+	return unit.weapons.flatMap((weapon) => {
+		const count = countOf(unit, weapon);
+		if (!isOneOfMelee(weapon) || countOf(changed, weapon) !== count) return [];
+		const lowered = lower(changed, weapon, excess);
+		return lowered && countSpareMelee(lowered) <= allowed ? [lowered] : [];
+	});
+}
+
+/** Has the models use fewer of a weapon, without taking anything in its place. Null if they can't. */
+function lower(
+	unit: BattleUnit,
+	weapon: BattleWeapon,
+	by: number,
+): BattleUnit | null {
+	const count = countOf(unit, weapon);
+	if (count < by) return null;
+	const lowered = {
+		...unit,
+		weapons: unit.weapons.map((other) =>
+			other.id === weapon.id ? { ...other, extra: other.extra - by } : other,
+		),
+	};
+	return countOf(lowered, weapon) === count - by ? lowered : null;
+}
+
+/** Whether a model can only fight with this melee weapon or another one. */
+function isOneOfMelee(weapon: BattleWeapon): boolean {
+	return (
+		weapon.type === "melee" &&
+		!weapon.custom &&
+		!hasKeyword(weapon, "EXTRA ATTACKS")
+	);
+}
+
+/** What is worked out about a loadout, once for each, since every change is compared with the loadout before it. */
+const counts = new WeakMap<BattleUnit, Map<string, number>>();
+const spareMelee = new WeakMap<BattleUnit, number>();
+
+/** How many of a weapon the models of a unit use. */
+function countOf(unit: BattleUnit, weapon: BattleWeapon): number {
+	let known = counts.get(unit);
+	if (!known) {
+		known = new Map(
+			unit.weapons.map((other) => [other.id, getWeaponCount(unit, other)]),
+		);
+		counts.set(unit, known);
+	}
+	return known.get(weapon.id) ?? 0;
+}
+
+/**
+ * Counts the melee weapons that models would use next to another one, which they can't. Each weapon goes to the
+ * models that have it from the start, and what options add to the models that they offer it to, as far as each model
+ * uses one.
+ */
+function countSpareMelee(unit: BattleUnit): number {
+	const known = spareMelee.get(unit);
+	if (known !== undefined) return known;
+
+	let spare = 0;
+	for (const part of unit.parts) {
+		const models = unit.models.filter(
+			(model) => model.partId === part.id && model.count > 0,
+		);
+		const network = new Network();
+		const giveTo = (node: string, isTaker: (model: BattleModel) => boolean) => {
+			for (const model of models) {
+				if (isTaker(model)) network.connect(node, model.id, model.count);
+			}
+		};
+		for (const model of models) network.connect(model.id, "used", model.count);
+
+		let total = 0;
+		for (const weapon of unit.weapons) {
+			const count = countOf(unit, weapon);
+			if (weapon.partId !== part.id || !isOneOfMelee(weapon) || count === 0) {
+				continue;
+			}
+			total += count;
+			const held = weapon.carriedBy ?? weapon.usedBy;
+			const getHeld = (model: BattleModel) =>
+				Math.round(model.count * (held[model.id] ?? 0));
+			const owned = models.reduce((sum, model) => sum + getHeld(model), 0);
+			network.connect("weapons", `${weapon.id} held`, Math.min(count, owned));
+			for (const model of models) {
+				network.connect(`${weapon.id} held`, model.id, getHeld(model));
+			}
+
+			const added = `${weapon.id} added`;
+			network.connect("weapons", added, count - Math.min(count, owned));
+			const offers = weapon.limit?.offered ?? [];
+			if (offers.length === 0) giveTo(added, () => true);
+			for (const [index, offer] of offers.entries()) {
+				const node = `${weapon.id} offer ${index}`;
+				network.connect(added, node, sumAmounts(unit, part.id, [offer]));
+				const taker =
+					offer.model === undefined
+						? undefined
+						: getModelId(part.id, offer.model);
+				giveTo(node, ({ id }) => taker === undefined || id === taker);
+			}
+		}
+		spare += total - network.send("weapons", "used");
+	}
+	spareMelee.set(unit, spare);
+	return spare;
+}
+
+/**
+ * Whether a change would have models that aren't Monsters or Vehicles shoot with [CLOSE-QUARTERS] weapons next to
+ * others: some take more ranged weapons in all, and those that can take one of them have the other kind.
+ */
+function mixesRanged(unit: BattleUnit, changed: BattleUnit): boolean {
+	const getTotal = (loadout: BattleUnit) =>
+		loadout.weapons.reduce(
+			(sum, weapon) =>
+				weapon.type === "ranged" ? sum + countOf(loadout, weapon) : sum,
+			0,
+		);
+	if (getTotal(changed) <= getTotal(unit)) return false;
+
+	return changed.weapons.some((weapon) => {
+		const old = unit.weapons.find(({ id }) => id === weapon.id);
+		const owner = getOwner(changed, weapon);
+		if (
+			weapon.type !== "ranged" ||
+			!owner ||
+			isBig(owner) ||
+			countOf(changed, weapon) <= (old ? countOf(unit, old) : 0)
+		) {
+			return false;
+		}
+		const isClose = hasKeyword(weapon, "CLOSE-QUARTERS");
+		const users = getUsers(changed, weapon);
+		return changed.weapons.some(
+			(other) =>
+				other.partId === weapon.partId &&
+				other.type === "ranged" &&
+				hasKeyword(other, "CLOSE-QUARTERS") !== isClose &&
+				countOf(changed, other) > 0 &&
+				getUsers(changed, other).some((id) => users.includes(id)),
+		);
+	});
+}
+
+/** The models that can use a weapon: those that have it from the start, and those that options offer it to. */
+function getUsers(unit: BattleUnit, weapon: BattleWeapon): string[] {
+	const models = unit.models.filter(({ partId }) => partId === weapon.partId);
+	const offers = weapon.limit?.offered ?? [];
+	const takers = offers.flatMap(({ model }) =>
+		model === undefined
+			? models.map(({ id }) => id)
+			: getModelId(weapon.partId, model),
+	);
+	const users = models
+		.filter(
+			({ id }) =>
+				(weapon.usedBy[id] ?? 0) > 0 ||
+				(weapon.carriedBy?.[id] ?? 0) > 0 ||
+				takers.includes(id),
+		)
+		.map(({ id }) => id);
+	return users.length > 0 ? users : models.map(({ id }) => id);
+}
+
+function hasKeyword(weapon: BattleWeapon, name: KeywordName): boolean {
+	return weapon.profiles.some(({ keywords }) =>
+		keywords.some((keyword) => parseKeyword(keyword)?.name === name),
+	);
+}
+
+/** Edges between named nodes with room for so much to flow through them, which flowing takes up. */
+class Network {
+	private readonly rooms = new Map<string, Map<string, number>>();
+
+	connect(from: string, to: string, room: number) {
+		if (room <= 0) return;
+		this.widen(from, to, room);
+		this.widen(to, from, 0);
+	}
+
+	/** Sends as much as can flow from one node to another, and returns how much that is. */
+	send(from: string, to: string): number {
+		let sent = 0;
+		for (;;) {
+			const more = this.push(from, to, Number.POSITIVE_INFINITY, new Set());
+			if (more === 0) return sent;
+			sent += more;
+		}
+	}
+
+	private push(
+		node: string,
+		to: string,
+		most: number,
+		seen: Set<string>,
+	): number {
+		if (node === to) return most;
+		seen.add(node);
+		for (const [next, room] of this.rooms.get(node) ?? []) {
+			if (room <= 0 || seen.has(next)) continue;
+			const pushed = this.push(next, to, Math.min(most, room), seen);
+			if (pushed > 0) {
+				this.widen(node, next, -pushed);
+				this.widen(next, node, pushed);
+				return pushed;
+			}
+		}
+		return 0;
+	}
+
+	private widen(from: string, to: string, room: number) {
+		const edges = this.rooms.get(from) ?? new Map<string, number>();
+		edges.set(to, (edges.get(to) ?? 0) + room);
+		this.rooms.set(from, edges);
+	}
+}
