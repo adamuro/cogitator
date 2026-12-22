@@ -410,8 +410,9 @@ function ColumnNames({ columns, className }: ColumnNamesProps) {
 			key={column}
 			scope="col"
 			className={cn(
-				// Narrower on phones, where the seven of the models fit beside each other.
-				"min-w-10 px-1 text-center font-normal whitespace-nowrap sm:min-w-11",
+				// Narrower on phones, so that the seven of the models fit beside each other even at 320 pixels. The
+				// table is as wide as its card, so they only get this narrow there.
+				"min-w-8 px-1 text-center font-normal whitespace-nowrap sm:min-w-11",
 				className,
 			)}
 		>
