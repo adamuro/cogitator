@@ -13,7 +13,12 @@ import {
 import type { ReactNode } from "react";
 import { formatKeyword } from "@/battle/describe";
 import { UNIT_KEYWORDS } from "@/battle/modifiers";
-import type { BattlePart, BattleUnit, Side } from "@/battle/types";
+import type {
+	BattleDetachment,
+	BattlePart,
+	BattleUnit,
+	Side,
+} from "@/battle/types";
 import { attachUnit, detachUnit, joinUnit } from "@/battle/unit";
 import { AddButton } from "@/components/ui/add-button";
 import { Button } from "@/components/ui/button";
@@ -108,7 +113,8 @@ interface UnitSetupProps {
 	unit: BattleUnit;
 	/** The saved units of this side, with everything that was chosen for them. */
 	saved: SavedFightsProps & { kind: Side };
-	onChange: (unit: BattleUnit) => void;
+	/** Called with the changed unit, or another one with the detachments of the list that it's from. */
+	onChange: (unit: BattleUnit, detachments?: BattleDetachment[]) => void;
 	/** Gets the unit without a character that the player removed. */
 	onRemove: (unit: BattleUnit, name: string) => void;
 	/** What comes after the unit, such as a button that adds another one. */

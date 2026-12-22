@@ -70,7 +70,12 @@ import {
 	NO_SITUATION,
 } from "@/battle/simulation";
 import { getImplied, NO_STRATAGEMS } from "@/battle/stratagems";
-import type { Battle, BattleUnit, Side } from "@/battle/types";
+import type {
+	Battle,
+	BattleDetachment,
+	BattleUnit,
+	Side,
+} from "@/battle/types";
 import { getUnitName } from "@/battle/unit";
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { AccountMenu } from "@/components/account-menu";
@@ -383,9 +388,14 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		setFolded({ ...folded, [side]: isFolded });
 	};
 
-	/** A new unit starts with the same sections open as every unit. */
-	const changeUnit = (side: Side, unit: BattleUnit) => {
-		change(side, setUnit(attack, side, unit));
+	/** A new unit starts with the same sections open as every unit. One from a list comes with its detachments. */
+	const changeUnit = (
+		side: Side,
+		unit: BattleUnit,
+		detachments?: BattleDetachment[],
+	) => {
+		const changed = setUnit(attack, side, unit);
+		change(side, detachments ? organise(changed, side, detachments) : changed);
 		if (isNewUnit(unit, attack[side])) changeSections(side, {});
 	};
 	/** Puts another unit in the place of the attacker in the panel, which the player can get back from a toast. */
@@ -637,7 +647,9 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									side="attacker"
 									unit={attacker}
 									saved={getSavedUnitsProps("attacker", shownAttacker)}
-									onChange={(unit) => changeUnit("attacker", unit)}
+									onChange={(unit, detachments) =>
+										changeUnit("attacker", unit, detachments)
+									}
 									onRemove={(unit, name) =>
 										changeUndoably({ icon: X, message: "Removed", name }, () =>
 											changeUnit("attacker", unit),
@@ -686,7 +698,9 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									side="defender"
 									unit={defender}
 									saved={getSavedUnitsProps("defender", shownDefender)}
-									onChange={(unit) => changeUnit("defender", unit)}
+									onChange={(unit, detachments) =>
+										changeUnit("defender", unit, detachments)
+									}
 									onRemove={(unit, name) =>
 										changeUndoably({ icon: X, message: "Removed", name }, () =>
 											changeUnit("defender", unit),
@@ -792,8 +806,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					<UnitBrowser
 						key={choosing}
 						side={choosing}
-						onSelect={(unit) => {
-							changeUnit(choosing, unit);
+						onSelect={(unit, detachments) => {
+							changeUnit(choosing, unit, detachments);
 							// The next page starts at its top, wherever the unit was in the list.
 							window.scrollTo({ top: 0 });
 						}}

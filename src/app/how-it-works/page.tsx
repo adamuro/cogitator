@@ -193,6 +193,13 @@ export default function HowItWorks() {
 					Yes. <Term>Custom unit</Term>, next to the search, lets you enter its
 					models and weapons yourself.
 				</Question>
+				<Question title="Can I use my army list?">
+					Yes. <Term>Import list</Term>, next to the search, reads lists from
+					the Warhammer 40,000 app, New Recruit, ListForge, BattleScribe and
+					Yellowscribe. Their units come with their wargear, enhancements,
+					detachments and attached characters, and the list stays in your
+					browser.
+				</Question>
 				<Question title="Does it work on phones, and without a connection?">
 					Yes, both. Once you've opened it, it also works offline, and you can
 					install it like an app from the menu of your browser.

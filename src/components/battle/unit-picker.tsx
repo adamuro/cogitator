@@ -2,13 +2,14 @@
 
 import { type ReactNode, useState } from "react";
 import type { SavedFight } from "@/battle/saved";
-import type { BattleUnit, Side } from "@/battle/types";
+import type { BattleDetachment, BattleUnit, Side } from "@/battle/types";
 import {
 	Dialog,
 	DialogContent,
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
+import { keepOpenForToasts } from "@/components/ui/toast";
 import { type FightingUnit, UnitBrowser } from "./unit-browser";
 
 interface UnitPickerProps {
@@ -19,7 +20,8 @@ interface UnitPickerProps {
 	chosen?: string;
 	/** The units that are in the fight already, if the new one joins them rather than taking the place of one. */
 	inFight?: FightingUnit[];
-	onSelect: (unit: BattleUnit) => void;
+	/** Called with the chosen unit, and the detachments of the list that it's from, if it's from one. */
+	onSelect: (unit: BattleUnit, detachments?: BattleDetachment[]) => void;
 	/** Called with the unit that the player saved earlier and chose now. */
 	onOpenSaved: (saved: SavedFight) => void;
 	/** The button that opens the dialog. */
@@ -44,6 +46,8 @@ export function UnitPicker({
 			<DialogContent
 				aria-describedby={undefined}
 				showCloseButton={false}
+				// Such as when the player takes back deleting a list.
+				onInteractOutside={keepOpenForToasts}
 				// The search takes the focus, except on touch screens.
 				onOpenAutoFocus={(event) => {
 					event.preventDefault();
@@ -65,8 +69,8 @@ export function UnitPicker({
 							setIsOpen(false);
 						},
 					}))}
-					onSelect={(unit) => {
-						onSelect(unit);
+					onSelect={(unit, detachments) => {
+						onSelect(unit, detachments);
 						setIsOpen(false);
 					}}
 					onOpenSaved={(saved) => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
 	ACCOUNT_FIGHTS_KEY,
 	ACCOUNT_KEY,
+	LISTS_KEY,
 	SAVED_KEY,
 	STORAGE_PREFIX,
 } from "@/lib/storage";
@@ -32,12 +33,18 @@ export function useStoredState<T>(key: string, initial: T | (() => T)) {
 }
 
 /** What's kept when the app forgets everything else. */
-const KEPT_KEYS = new Set([SAVED_KEY, ACCOUNT_KEY, ACCOUNT_FIGHTS_KEY]);
+const KEPT_KEYS = new Set([
+	SAVED_KEY,
+	ACCOUNT_KEY,
+	ACCOUNT_FIGHTS_KEY,
+	LISTS_KEY,
+]);
 
 /**
  * Forgets everything, for example after an old remembered fight crashed the app. The fights that the player saved are
  * kept, in the browser or as their account had them, since they're only opened when the player chooses one, and the
- * app checks them when it reads them. So is the player who was signed in, who goes with the account's fights.
+ * app checks them when it reads them. So is the player who was signed in, who goes with the account's fights, and so
+ * are the lists that the player imported, which the app checks too.
  */
 export function clearStoredState() {
 	for (const key of Object.keys(localStorage)) {

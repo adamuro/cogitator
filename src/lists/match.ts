@@ -49,8 +49,10 @@ export interface ImportedUnit {
 export type Problem =
 	/** Something that the catalogue has nothing of that name for. */
 	| { type: "unknown"; name: string }
-	/** A weapon, wargear or models that the unit can't have as many of as the list has. */
-	| { type: "count"; name: string; wanted: number; count: number };
+	/** A weapon or wargear that the unit can't have as many of as the list has. */
+	| { type: "count"; name: string; wanted: number; count: number }
+	/** More or fewer models than the datasheet allows. */
+	| { type: "models"; name: string; wanted: number; count: number };
 
 /** Names of armies as list builders write them, which the catalogue names otherwise. */
 const ARMY_NAMES: Record<string, string> = {
@@ -646,7 +648,7 @@ function setModels(
 	}
 	if (left !== 0) {
 		problems.push({
-			type: "count",
+			type: "models",
 			name: datasheet.name,
 			wanted: total,
 			count: total - left,

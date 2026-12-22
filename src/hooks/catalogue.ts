@@ -35,9 +35,12 @@ const details = queryOptions({
 	retry: 1,
 });
 
-/** Loads the names of every ability of the units, which only their full profiles show, once one of them opens. */
-export function useDetails() {
-	return useQuery(details);
+/**
+ * Loads the names of every ability of the units, which only their full profiles show, once one of them opens, or a list
+ * that names their wargear.
+ */
+export function useDetails(isEnabled = true) {
+	return useQuery({ ...details, enabled: isEnabled });
 }
 
 /** Starts loading what the full profiles show before one opens, such as while the pointer is over its button. */

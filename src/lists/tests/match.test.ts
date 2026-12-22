@@ -299,7 +299,7 @@ describe("units", () => {
 
 		expect(unit.models).toEqual({ "Intercessor Sergeant": 1, Intercessor: 9 });
 		expect(unit.problems).toEqual([
-			{ type: "count", name: "Intercessor Squad", wanted: 12, count: 10 },
+			{ type: "models", name: "Intercessor Squad", wanted: 12, count: 10 },
 			{ type: "count", name: "Bolt Rifle", wanted: 12, count: 10 },
 		]);
 	});
