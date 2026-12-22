@@ -80,7 +80,7 @@
 	"22.03.01 Psychic Abilities with a Psychic Level": "41d03c7a",
 	"22.05 Plunging Fire": "ff2c718b",
 	"23.03 Shooting": "3fec65af",
-	"24 Core Abilities": "d3ef38bf 7978f3a0 543801ee 7978f3a0 faaade8a e96d5a5f c6448369 3e29db95 54e9994f 0ea4a8d8 3ae06303 cbd18a13 82fa03ed 3f833d5e",
+	"24 Core Abilities": "d3ef38bf 543801ee 7978f3a0 faaade8a e96d5a5f c6448369 3e29db95 54e9994f 0ea4a8d8 3ae06303 cbd18a13 82fa03ed 3f833d5e",
 	"24.01 Abilities": "4e2bd002",
 	"24.01.01 With The 'X' Ability": "7bd9cbe5",
 	"24.02 Duplicated Abilities": "829bac7a",
@@ -100,7 +100,7 @@
 	"24.15 [HAZARDOUS]": "8a381a61",
 	"24.16 [HEAVY]": "ab36883c",
 	"24.17 HOVER": "a3ec58b2",
-	"24.18 [IGNORES COVER]": "a51ec07a",
+	"24.18 [IGNORES COVER]": "ff93e8bf",
 	"24.19 [INDIRECT FIRE]": "143c95d8",
 	"24.20 INFILTRATORS": "1e505adf",
 	"24.21 [LANCE]": "b21f2dc1",
@@ -119,10 +119,10 @@
 	"24.31 SCOUTS": "033b1e4a",
 	"24.32 SCOUT MOVE": "6070c73f",
 	"24.33 STEALTH": "5da92abb",
-	"24.35 SUPER-HEAVY WALKER": "425b42c8",
+	"24.35 SUPER-HEAVY WALKER": "62dc9850",
 	"24.36 [SUSTAINED HITS]": "bb69959c",
 	"24.37 [TORRENT]": "c33325c3",
 	"24.37.01 [TORRENT]": "66e84820",
 	"24.38 [TWIN-LINKED]": "d083b53e",
-	"24.39 DAMAGED": "baa73a5a"
+	"24.39 DAMAGED": "2120b6d9"
 }
