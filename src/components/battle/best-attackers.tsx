@@ -31,6 +31,7 @@ import { Choice } from "@/components/ui/toggle";
 import { useCatalogue } from "@/hooks/catalogue";
 import { useImportedLists, useMatchedList } from "@/hooks/imported-lists";
 import { type RankedArmy, useRanking } from "@/hooks/ranking";
+import { ItemList } from "./loadout";
 
 /** What stands in for a value that there isn't. */
 const NO_VALUE = "–";
@@ -396,11 +397,9 @@ function RankedUnit({
 			<span className="leading-tight font-medium wrap-break-word">
 				{getUnitName(unit)}
 			</span>
-			{/* On phones, the weapons go below the numbers too. How many there are stays next to the name of the weapon. */}
+			{/* On phones, the weapons go below the numbers too. */}
 			<span className="col-span-full row-start-2 mt-1 text-sm leading-snug text-muted-foreground sm:col-span-1">
-				{weapons
-					.map(({ name, count }) => (count ? `${count}×\u00a0${name}` : name))
-					.join(", ")}
+				<ItemList items={weapons} />
 			</span>
 			<Value label="points">{points === null ? NO_VALUE : `${points}`}</Value>
 			<Value label="to destroy the target">{formatChance(destroyed)}</Value>

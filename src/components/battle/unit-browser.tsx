@@ -38,9 +38,10 @@ import { useImportedLists, useMatchedList } from "@/hooks/imported-lists";
 import { useSavedFights } from "@/hooks/saved-fights";
 import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
-import { describeLoadout, describeProblems } from "@/lists/describe";
+import { describeProblems, getLoadout } from "@/lists/describe";
 import type { StoredList } from "@/lists/stored";
 import { ImportList } from "./import-list";
+import { LoadoutLines } from "./loadout";
 import { formatDate } from "./saved-fights";
 
 /** How many matches from other armies are shown. */
@@ -510,8 +511,9 @@ function ListUnits({ list, query, onSelect }: ListUnitsProps) {
 				/>
 			))}
 			{!query && matched.missing.length > 0 && (
-				<p className="px-2 py-1.5 text-sm text-muted-foreground">
-					Not found: {matched.missing.join(", ")}
+				<p className="flex gap-1.5 px-2 py-1.5 text-sm text-muted-foreground">
+					<TriangleAlert className="mt-[0.2em] size-3.5 shrink-0 opacity-70" />
+					<span>Not found: {matched.missing.join(", ")}</span>
 				</p>
 			)}
 		</Columns>
@@ -527,26 +529,20 @@ interface ListUnitProps {
 }
 
 function ListUnit({ value, unit, problems, onSelect }: ListUnitProps) {
-	const loadout = describeLoadout(unit);
 	return (
+		// The loadout goes below the points too, so that long names of weapons fit on narrow phones.
 		<CommandItem
 			value={value}
 			onSelect={onSelect}
-			className="break-inside-avoid items-baseline justify-between gap-4"
+			className="grid break-inside-avoid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-0"
 		>
-			<span className="min-w-0">
-				<span className="wrap-break-word">{getUnitName(unit)}</span>
-				{loadout && (
-					<span className="block text-xs text-muted-foreground">{loadout}</span>
-				)}
-				{problems && (
-					<span className="mt-0.5 flex gap-1 text-xs text-muted-foreground">
-						<TriangleAlert className="mt-px size-3 shrink-0" />
-						<span>{problems}</span>
-					</span>
-				)}
-			</span>
-			<span className="shrink-0 text-muted-foreground">{getPoints(unit)}</span>
+			<span className="min-w-0 wrap-break-word">{getUnitName(unit)}</span>
+			<span className="text-muted-foreground">{getPoints(unit)}</span>
+			<LoadoutLines
+				loadout={getLoadout(unit)}
+				problems={problems}
+				className="col-span-full"
+			/>
 		</CommandItem>
 	);
 }

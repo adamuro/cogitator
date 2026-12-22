@@ -3,25 +3,50 @@ import { getWeaponCount } from "@/battle/unit";
 import { getWargearCount } from "@/battle/wargear";
 import type { Problem } from "./match";
 
+export interface LoadoutItem {
+	name: string;
+	count: number;
+}
+
+/** What a unit of a list attacks with, by the type of attack, and the wargear and enhancement that it has. */
+export interface Loadout {
+	ranged: LoadoutItem[];
+	melee: LoadoutItem[];
+	/** Those that aren't weapons too, as a gun drone is. */
+	wargear: LoadoutItem[];
+	enhancement?: string;
+}
+
 /**
- * What a unit of a list attacks with, and the wargear and enhancement that it has, as in "4× Bolt Rifle, 1× Plasma
- * Pistol · Artificer Armour". Weapons with a profile for each type of attack are named once.
+ * What a unit of a list attacks with, and the wargear and enhancement that it has. Weapons with a profile for each
+ * type of attack are in both, and those that the characters attached to a unit have too are added up.
  */
-export function describeLoadout(unit: BattleUnit): string {
-	const counts = new Map<string, number>();
-	const count = (name: string, value: number) => {
-		if (value > 0) counts.set(name, Math.max(counts.get(name) ?? 0, value));
-	};
+export function getLoadout(unit: BattleUnit): Loadout {
+	const ranged = new Map<string, number>();
+	const melee = new Map<string, number>();
 	for (const weapon of unit.weapons) {
-		count(weapon.name, getWeaponCount(unit, weapon));
+		const counts = weapon.type === "melee" ? melee : ranged;
+		add(counts, weapon.name, getWeaponCount(unit, weapon));
 	}
-	for (const wargear of unit.wargear ?? []) {
-		count(wargear.name, getWargearCount(unit, wargear));
+	const wargear = new Map<string, number>();
+	for (const piece of unit.wargear ?? []) {
+		if (ranged.has(piece.name) || melee.has(piece.name)) continue;
+		add(wargear, piece.name, getWargearCount(unit, piece));
 	}
-	const loadout = [...counts]
-		.map(([name, value]) => `${value}×\u00a0${name}`)
-		.join(", ");
-	return [loadout, unit.enhancement?.name].filter(Boolean).join(" · ");
+	return {
+		ranged: toItems(ranged),
+		melee: toItems(melee),
+		wargear: toItems(wargear),
+		enhancement: unit.enhancement?.name,
+	};
+}
+
+function add(counts: Map<string, number>, name: string, count: number) {
+	if (count > 0) counts.set(name, (counts.get(name) ?? 0) + count);
+}
+
+function toItems(counts: Map<string, number>): LoadoutItem[] {
+	return [...counts].map(([name, count]) => ({ name, count }));
 }
 
 /**

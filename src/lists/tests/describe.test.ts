@@ -1,10 +1,22 @@
 import { describe, expect, it } from "@jest/globals";
-import { createSquad, createWeapon, getWeapon } from "@/battle/tests/fixtures";
-import { createUnit, setWeaponCount } from "@/battle/unit";
-import { describeLoadout, describeProblems } from "../describe";
+import {
+	createLeader,
+	createSquad,
+	createWeapon,
+	getWeapon,
+} from "@/battle/tests/fixtures";
+import type { BattleUnit, BattleWargear } from "@/battle/types";
+import {
+	attachUnit,
+	createUnit,
+	setWargearCount,
+	setWeaponCount,
+} from "@/battle/unit";
+import type { Wargear } from "@/catalogue/types";
+import { describeProblems, getLoadout } from "../describe";
 
 describe("loadouts", () => {
-	it("name the weapons that the models attack with, and how many", () => {
+	it("list the weapons that the models attack with by the type of attack, and how many", () => {
 		const squad = createUnit(
 			createSquad({
 				weapons: [
@@ -17,12 +29,18 @@ describe("loadouts", () => {
 		);
 		const unit = setWeaponCount(squad, getWeapon(squad, "Plasma gun"), 1);
 
-		expect(describeLoadout(unit)).toBe(
-			"4×\u00a0Rifle, 1×\u00a0Plasma gun, 5×\u00a0Knife",
-		);
+		expect(getLoadout(unit)).toEqual({
+			ranged: [
+				{ name: "Rifle", count: 4 },
+				{ name: "Plasma gun", count: 1 },
+			],
+			melee: [{ name: "Knife", count: 5 }],
+			wargear: [],
+			enhancement: undefined,
+		});
 	});
 
-	it("name weapons with a profile for each type of attack once", () => {
+	it("list weapons with a profile for each type of attack under both", () => {
 		const unit = createUnit(
 			createSquad({
 				weapons: [
@@ -32,7 +50,75 @@ describe("loadouts", () => {
 			}),
 		);
 
-		expect(describeLoadout(unit)).toBe("5×\u00a0Spear");
+		expect(getLoadout(unit)).toMatchObject({
+			ranged: [{ name: "Spear", count: 5 }],
+			melee: [{ name: "Spear", count: 5 }],
+		});
+	});
+
+	it("add up the weapons that the characters attached to a unit have too", () => {
+		const leader = createLeader({
+			weapons: [
+				createWeapon({ name: "Knife", type: "melee" }),
+				createWeapon({ name: "Relic blade", type: "melee" }),
+			],
+		});
+		const unit = attachUnit(createUnit(createSquad()), leader);
+
+		expect(getLoadout(unit).melee).toEqual([
+			{ name: "Knife", count: 6 },
+			{ name: "Relic blade", count: 1 },
+		]);
+	});
+
+	it("list the wargear that isn't a weapon too", () => {
+		const limit = { option: 0, takers: { count: 1, per: 1 }, each: 1, room: 1 };
+		const drones: Wargear[] = [
+			{ name: "Gun drone", abilities: [], limit },
+			{ name: "Shield drone", abilities: [], limit },
+			{ name: "Marker drone", abilities: [], limit },
+		];
+		const team = createUnit(
+			createSquad({
+				weapons: [
+					createWeapon(),
+					createWeapon({ name: "Gun drone", used: [0], wargear: "Gun drone" }),
+				],
+				wargear: drones,
+			}),
+		);
+		const unit = setWargearCount(
+			setWargearCount(team, getWargear(team, "Gun drone"), 2),
+			getWargear(team, "Shield drone"),
+			1,
+		);
+
+		expect(getLoadout(unit)).toMatchObject({
+			ranged: [
+				{ name: "Rifle", count: 5 },
+				{ name: "Gun drone", count: 2 },
+			],
+			wargear: [{ name: "Shield drone", count: 1 }],
+		});
+	});
+
+	it("name the enhancement", () => {
+		const squad = createUnit(createSquad());
+		const unit: BattleUnit = {
+			...squad,
+			enhancement: {
+				id: "relic",
+				name: "Relic Armour",
+				cost: 10,
+				keywords: [],
+				models: true,
+				abilities: [],
+				detachment: "host",
+				bearer: squad.parts[0]?.id ?? "",
+			},
+		};
+
+		expect(getLoadout(unit).enhancement).toBe("Relic Armour");
 	});
 });
 
@@ -55,3 +141,9 @@ describe("problems", () => {
 		expect(describeProblems([])).toBe("");
 	});
 });
+
+function getWargear(unit: BattleUnit, name: string): BattleWargear {
+	const wargear = unit.wargear?.find((other) => other.name === name);
+	if (!wargear) throw new Error(`The unit has no ${name}.`);
+	return wargear;
+}
