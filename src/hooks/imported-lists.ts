@@ -1,11 +1,14 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import type { Detachment } from "@/catalogue/types";
 import { LISTS_KEY } from "@/lib/storage";
+import { type ImportedList, matchList } from "@/lists/match";
 import {
 	addList,
 	parseStoredLists,
 	restoreList,
 	type StoredList,
 } from "@/lists/stored";
+import { useCatalogue, useDetachmentsById, useDetails } from "./catalogue";
 
 const NO_LISTS: StoredList[] = [];
 
@@ -65,4 +68,31 @@ export function useImportedLists() {
 		restore: (list: StoredList, index: number) =>
 			setLists(restoreList(getLists(), list, index)),
 	};
+}
+
+/** A list whose names were looked up in the catalogue, with the detachments that come with its units. */
+export interface MatchedList {
+	list: ImportedList;
+	detachments: Detachment[];
+}
+
+/**
+ * Looks the names of an imported list up in the catalogue, once that's loaded, and the full profiles too, which say
+ * which wargear changes no fight. If those fail to load, the list does without them.
+ * @param stored Undefined if no list is open.
+ * @returns Undefined until the list can be looked up.
+ */
+export function useMatchedList(
+	stored: StoredList | undefined,
+): MatchedList | undefined {
+	const { data: catalogue } = useCatalogue();
+	const details = useDetails(stored !== undefined);
+	const byId = useDetachmentsById();
+	const isReady = details.data !== undefined || details.isError;
+	return useMemo(() => {
+		if (!stored || !catalogue || !isReady) return undefined;
+		const list = matchList(stored.list, catalogue, details.data);
+		const detachments = list.detachments.flatMap((id) => byId.get(id) ?? []);
+		return { list, detachments };
+	}, [stored, catalogue, isReady, details.data, byId]);
 }

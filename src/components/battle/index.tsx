@@ -60,6 +60,7 @@ import {
 	getSide,
 	isNewUnit,
 	organise,
+	organiseAsList,
 	replaceSide,
 	setUnit,
 } from "@/battle/sides";
@@ -395,7 +396,10 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		detachments?: BattleDetachment[],
 	) => {
 		const changed = setUnit(attack, side, unit);
-		change(side, detachments ? organise(changed, side, detachments) : changed);
+		change(
+			side,
+			detachments ? organiseAsList(changed, side, detachments) : changed,
+		);
 		if (isNewUnit(unit, attack[side])) changeSections(side, {});
 	};
 	/** Puts another unit in the place of the attacker in the panel, which the player can get back from a toast. */

@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { getCandidates, type Ranking, sortRankings } from "@/battle/ranking";
-import type { RankingRequest, RankingResponse } from "@/battle/ranking-worker";
+import { type Ranking, sortRankings } from "@/battle/ranking";
+import type {
+	RankedCandidate,
+	RankingRequest,
+	RankingResponse,
+} from "@/battle/ranking-worker";
 import type { Battle } from "@/battle/types";
-import type { Unit } from "@/catalogue/types";
 
-/** How many lists are remembered, so that the player can go back to them without waiting. */
+/** How many rankings are remembered, so that the player can go back to them without waiting. */
 const MAX_KNOWN = 6;
 /** More than this would take more memory than the time that they save is worth. */
 const MAX_WORKERS = 6;
 
+/** The units of an army or of a list, ranked. */
 export interface RankedArmy {
 	/** The units that can hurt the target, on their own and with characters, the best first. */
 	rankings: Ranking[];
@@ -18,7 +22,10 @@ export interface RankedArmy {
 	failed: number;
 }
 
-/** The lists that were ready last, by what they're about. */
+/** What there is to show if there's nothing to rank. */
+const NOTHING: RankedArmy = { rankings: [], harmless: 0, failed: 0 };
+
+/** The rankings that were ready last, by what they're about. */
 const known = new Map<string, RankedArmy>();
 
 interface RankingState {
@@ -32,39 +39,41 @@ interface RankingState {
 }
 
 /**
- * Ranks the units of an army as the attackers of a battle, in the background.
+ * Ranks units, such as those of an army, as the attackers of a battle, in the background.
  * @param battle Null while there's nothing to rank.
+ * @param source What the units are of, such as the name of an army, which tells rankings that were ready apart.
+ * @param candidates The units to rank, which only change with the source.
  */
 export function useRanking(
 	battle: Battle | null,
-	catalogue: Unit[],
-	army: string,
+	source: string,
+	candidates: RankedCandidate[],
 ): RankingState {
 	// Those with the most characters take the longest, so they go first, while there are others to do next to them.
-	const candidates = useMemo(
+	const sorted = useMemo(
 		() =>
-			getCandidates(catalogue, army).sort(
-				(a, b) => b.characters.length - a.characters.length,
+			[...candidates].sort(
+				(a, b) => b.candidate.characters.length - a.candidate.characters.length,
 			),
-		[catalogue, army],
+		[candidates],
 	);
 	// Of the attacker, whose place the units take, only the rules of its army matter.
 	const key = useMemo(
 		() =>
 			JSON.stringify([
-				army,
+				source,
 				{ ...battle, attacker: battle?.attacker?.switched },
 			]),
-		[army, battle],
+		[source, battle],
 	);
 	const [state, setState] = useState({ key: "", done: 0, isFailed: false });
 
 	useEffect(() => {
-		if (!battle || known.has(key)) return;
+		if (!battle || known.has(key) || sorted.length === 0) return;
 		return rankAll(
-			candidates.map((candidate) => ({ battle, candidate, army })),
+			sorted.map((candidate): RankingRequest => ({ ...candidate, battle })),
 			(responses) => {
-				const total = candidates.length;
+				const total = sorted.length;
 				const isReady = responses.length === total;
 				const failed = responses.filter(({ isFailed }) => isFailed).length;
 				if (isReady && failed < total) {
@@ -83,13 +92,13 @@ export function useRanking(
 			},
 			() => setState({ key, done: 0, isFailed: true }),
 		);
-	}, [battle, candidates, army, key]);
+	}, [battle, sorted, key]);
 
 	const { done, isFailed } =
 		state.key === key ? state : { done: 0, isFailed: false };
 	return {
-		ranked: known.get(key) ?? null,
-		total: candidates.length,
+		ranked: known.get(key) ?? (battle && sorted.length === 0 ? NOTHING : null),
+		total: sorted.length,
 		done,
 		isFailed,
 	};

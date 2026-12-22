@@ -6,7 +6,7 @@ import {
 } from "@/battle/attackers";
 import { getPoints } from "@/battle/points";
 import type { SavedFight } from "@/battle/saved";
-import { organise } from "@/battle/sides";
+import { organiseAsList } from "@/battle/sides";
 import type { Battle } from "@/battle/types";
 import { AddButton } from "@/components/ui/add-button";
 import { UnitPicker } from "./unit-picker";
@@ -48,7 +48,11 @@ export function AddAttacker({
 			onSelect={(unit, detachments) => {
 				const attack = createAttack(unit, beside);
 				// A unit from a list comes with the detachments of the list.
-				onAdd(detachments ? organise(attack, "attacker", detachments) : attack);
+				onAdd(
+					detachments
+						? organiseAsList(attack, "attacker", detachments)
+						: attack,
+				);
 			}}
 			onOpenSaved={onOpenSaved}
 		>

@@ -112,6 +112,20 @@ export function keepSwitched<Source extends Switchable>(
 }
 
 /**
+ * Returns detachments that a side is organised in instead, such as those of a list, with the rules switched as the
+ * player switched them where the side had the same detachments before.
+ */
+export function keepSwitchedOf(
+	detachments: Detachment[],
+	before: BattleDetachment[],
+): BattleDetachment[] {
+	return detachments.map((detachment) => {
+		const old = before.find(({ id }) => id === detachment.id);
+		return old ? keepSwitched(detachment, old) : detachment;
+	});
+}
+
+/**
  * Whether only one of two abilities of the same source can be used at a time. A unit only plays one side of a fight, so
  * what they do for the other side is a choice of its own.
  */

@@ -1,4 +1,5 @@
-import { NO_DETACHMENTS } from "./detachments";
+import type { Detachment } from "@/catalogue/types";
+import { keepSwitchedOf, NO_DETACHMENTS } from "./detachments";
 import { getAttackType, NO_SITUATION } from "./simulation";
 import { isCore, NO_STRATAGEMS } from "./stratagems";
 import type { Battle, BattleDetachment, BattleUnit, Side } from "./types";
@@ -84,4 +85,20 @@ export function organise(
 		detachments: { ...battle.detachments, [side]: chosen },
 		...(!isUsable && { stratagems: { ...battle.stratagems, [side]: null } }),
 	};
+}
+
+/**
+ * Organises the army of a side in the detachments of a list that a unit comes from. Those that it had already keep the
+ * rules that the player switched.
+ */
+export function organiseAsList(
+	battle: Battle,
+	side: Side,
+	detachments: Detachment[],
+): Battle {
+	return organise(
+		battle,
+		side,
+		keepSwitchedOf(detachments, battle.detachments[side]),
+	);
 }

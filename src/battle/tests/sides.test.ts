@@ -1,11 +1,13 @@
 import { describe, expect, test } from "@jest/globals";
 import type { Detachment, Stratagem } from "@/catalogue/types";
+import { switchRule } from "../detachments";
 import { describeFight, rebuildFight } from "../share";
 import {
 	EMPTY_BATTLE,
 	getSide,
 	isNewUnit,
 	organise,
+	organiseAsList,
 	replaceSide,
 	setUnit,
 } from "../sides";
@@ -247,5 +249,31 @@ describe("another detachment", () => {
 		expect(organise(own, "defender", [gladius]).stratagems.defender).toBe(
 			own.stratagems.defender,
 		);
+	});
+
+	test("of a list keeps the rules that the player switched in those that the side had", () => {
+		const doctrines: Detachment = {
+			...gladius,
+			abilities: [
+				{
+					name: "Doctrine",
+					side: "attack",
+					optional: true,
+					effects: [{ type: "hitRoll", value: 1 }],
+				},
+			],
+		};
+		const switched = switchRule(doctrines, 0, true);
+		const organised = organiseAsList(
+			{ ...own, detachments: { attacker: [switched], defender: [horde] } },
+			"attacker",
+			[doctrines, horde],
+		);
+
+		expect(organised.detachments).toEqual({
+			attacker: [switched, horde],
+			defender: [horde],
+		});
+		expect(organised.stratagems).toBe(own.stratagems);
 	});
 });

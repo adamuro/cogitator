@@ -1,12 +1,12 @@
 import { getArmies } from "@/catalogue/search";
-import type { Unit } from "@/catalogue/types";
+import type { Detachment, Unit } from "@/catalogue/types";
 import { type KeywordName, parseKeyword } from "@/simulation/keywords";
 import { getActivationsNeeded } from "@/simulation/repeats";
 import { simulate } from "@/simulation/simulate";
 import type { AttackType, Fight } from "@/simulation/types";
 import { getModelId, sumAmounts } from "./amounts";
 import { copySwitched } from "./army-rules";
-import { getArmy } from "./detachments";
+import { getArmy, keepSwitchedOf } from "./detachments";
 import { getOwner, getSidearms, isBig } from "./engagement";
 import { getPoints } from "./points";
 import { getFight } from "./simulation";
@@ -69,6 +69,12 @@ export interface Candidate {
 	characters: Unit[];
 }
 
+/** A unit of a list to rank, as the list has it, with the characters of the list that can join it. */
+export interface ListCandidate {
+	unit: BattleUnit;
+	characters: BattleUnit[];
+}
+
 /**
  * Returns the units of an army that can be ranked. Characters that lead or support units are only ranked together with
  * those.
@@ -114,6 +120,37 @@ function getFactions(units: Unit[], army: string): string[] {
 	);
 }
 
+/**
+ * Returns the units of a list to rank, as the list has them, and those that are set up the same just once. Characters
+ * that the list doesn't attach to a unit are ranked on their own, and with those of its units that they can join and
+ * that have no character yet.
+ * @param units Every unit of the catalogue, which says who can join whom.
+ */
+export function getListCandidates(
+	listed: BattleUnit[],
+	units: Unit[],
+): ListCandidate[] {
+	const leads = new Map(units.map(({ id, leads }) => [id, leads]));
+	const getLed = ({ parts: [main, ...attached] }: BattleUnit) =>
+		main && attached.length === 0 ? (leads.get(main.id) ?? []) : [];
+	const distinct = [
+		...new Map(listed.map((unit) => [JSON.stringify(unit), unit])).values(),
+	];
+	const characters = distinct.filter((unit) => getLed(unit).length > 0);
+	return distinct.map((unit) => {
+		const [main, ...attached] = unit.parts;
+		return {
+			unit,
+			characters:
+				main && attached.length === 0
+					? characters.filter((character) =>
+							getLed(character).includes(main.id),
+						)
+					: [],
+		};
+	});
+}
+
 /** The armies that have units to rank, in the order of their names. */
 export function getRankedArmies(units: Unit[]): string[] {
 	return [...getArmies(units).keys()].filter(
@@ -154,16 +191,42 @@ export function getRankedBattle(
 	army: string,
 	attackType: AttackType,
 ): Battle {
-	const { others: _, ...first } = battle;
 	const { attacker: chosen } = battle.detachments;
+	return prepareBattle(
+		battle,
+		attackType,
+		hasDetachments(chosen, units, army) ? chosen : [],
+	);
+}
+
+/**
+ * The battle that the units of a list are ranked in, which is like that of an army, but with the detachments of the
+ * list. Those that the attacker has too keep the rules that the player switched.
+ */
+export function getListBattle(
+	battle: Battle,
+	detachments: Detachment[],
+	attackType: AttackType,
+): Battle {
+	return prepareBattle(
+		battle,
+		attackType,
+		keepSwitchedOf(detachments, battle.detachments.attacker),
+	);
+}
+
+/** The battle as it is, but for the attacker's stratagem and detachments, and without other attackers. */
+function prepareBattle(
+	battle: Battle,
+	attackType: AttackType,
+	detachments: BattleDetachment[],
+): Battle {
+	const { others: _, ...first } = battle;
 	return {
 		...first,
 		attackType,
 		stratagems: { ...battle.stratagems, attacker: null },
-		detachments: {
-			...battle.detachments,
-			attacker: hasDetachments(chosen, units, army) ? chosen : [],
-		},
+		detachments: { ...battle.detachments, attacker: detachments },
 	};
 }
 
@@ -221,13 +284,39 @@ export function rankCandidate(
 	return [alone, ...chosen].flatMap((equipped) => rank(battle, equipped) ?? []);
 }
 
+/**
+ * Ranks a unit of a list in the place of the attacker of a battle, with the weapons that the list gives it: on its own,
+ * and with the character of the list with which the fewest points destroy the defender. The rest is as for the units
+ * of an army.
+ */
+export function rankListCandidate(
+	battle: Battle,
+	{ unit, characters }: ListCandidate,
+): Ranking[] {
+	const alone = switchLikeAttacker(battle, unit);
+	const best = characters
+		.flatMap((character) => {
+			const pair = combineUnits(alone, switchLikeAttacker(battle, character));
+			const needed = rank(battle, pair, PAIR_RUNS)?.needed;
+			return needed ? { pair, needed } : [];
+		})
+		.sort((a, b) => a.needed - b.needed)
+		.slice(0, 1);
+	return [alone, ...best.map(({ pair }) => pair)].flatMap(
+		(listed) => rank(battle, listed) ?? [],
+	);
+}
+
 /** Gives a unit its best weapons, with the rules of its army switched as they are for the attacker. */
 function equip(battle: Battle, unit: BattleUnit): BattleUnit {
-	const { attacker, detachments } = battle;
-	return findLoadout(
-		battle,
-		copySwitched(unit, attacker, detachments.attacker),
-	);
+	return findLoadout(battle, switchLikeAttacker(battle, unit));
+}
+
+function switchLikeAttacker(
+	{ attacker, detachments }: Battle,
+	unit: BattleUnit,
+): BattleUnit {
+	return copySwitched(unit, attacker, detachments.attacker);
 }
 
 /** Null if the unit can't attack the defender. */

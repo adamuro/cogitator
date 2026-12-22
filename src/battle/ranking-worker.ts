@@ -1,12 +1,19 @@
-import { type Candidate, type Ranking, rankCandidate } from "./ranking";
+import {
+	type Candidate,
+	type ListCandidate,
+	type Ranking,
+	rankCandidate,
+	rankListCandidate,
+} from "./ranking";
 import type { Battle, BattleUnit } from "./types";
 
-/** A unit of an army to rank as the attacker of a battle. */
-export interface RankingRequest {
-	battle: Battle;
-	candidate: Candidate;
-	army: string;
-}
+/** A unit to rank: one of an army, which gets its best weapons, or one of a list, which keeps those of the list. */
+export type RankedCandidate =
+	| { candidate: Candidate; army: string }
+	| { candidate: ListCandidate };
+
+/** A unit to rank as the attacker of a battle. */
+export type RankingRequest = RankedCandidate & { battle: Battle };
 
 export interface RankingResponse {
 	/** The unit on its own and with its best characters, as far as they can attack the defender. */
@@ -22,9 +29,19 @@ addEventListener("message", ({ data }: MessageEvent<RankingRequest>) => {
 	postMessage(rank(data));
 });
 
-function rank({ battle, candidate, army }: RankingRequest): RankingResponse {
+function rank(request: RankingRequest): RankingResponse {
 	try {
-		return { rankings: rankCandidate(battle, candidate, army, loadouts) };
+		return {
+			rankings:
+				"army" in request
+					? rankCandidate(
+							request.battle,
+							request.candidate,
+							request.army,
+							loadouts,
+						)
+					: rankListCandidate(request.battle, request.candidate),
+		};
 	} catch {
 		return { rankings: [], isFailed: true };
 	}

@@ -153,6 +153,12 @@ export default function HowItWorks() {
 					to it.
 				</p>
 				<p>
+					You can choose one of your imported lists instead of an army. Its
+					units keep the weapons and characters that the list gives them.
+					Characters that the list doesn't attach are ranked on their own and
+					with the units of the list that they can join.
+				</p>
+				<p>
 					The list is sorted by the points that it takes to destroy the target
 					on average. A unit that costs 100 points and needs two attacks like
 					its own for that takes 200 points. So a cheap unit can beat a stronger

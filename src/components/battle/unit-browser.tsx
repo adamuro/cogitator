@@ -10,7 +10,7 @@ import {
 	TriangleAlert,
 	X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { getPoints } from "@/battle/points";
 import { canRebuild, type SavedFight } from "@/battle/saved";
 import type { BattleDetachment, BattleUnit, Side } from "@/battle/types";
@@ -33,18 +33,12 @@ import {
 	CommandList,
 } from "@/components/ui/command";
 import { useToast } from "@/components/ui/toast";
-import {
-	useCatalogue,
-	useDatasheets,
-	useDetachmentsById,
-	useDetails,
-} from "@/hooks/catalogue";
-import { useImportedLists } from "@/hooks/imported-lists";
+import { useCatalogue, useDatasheets } from "@/hooks/catalogue";
+import { useImportedLists, useMatchedList } from "@/hooks/imported-lists";
 import { useSavedFights } from "@/hooks/saved-fights";
 import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import { describeLoadout, describeProblems } from "@/lists/describe";
-import { matchList } from "@/lists/match";
 import type { StoredList } from "@/lists/stored";
 import { ImportList } from "./import-list";
 import { formatDate } from "./saved-fights";
@@ -491,24 +485,11 @@ interface ListUnitsProps {
  * couldn't be set up with. The heading names the army and the detachments, which come with the units.
  */
 function ListUnits({ list, query, onSelect }: ListUnitsProps) {
-	const { data: catalogue } = useCatalogue();
 	// The full profiles say which wargear changes no fight, which lists can name without a problem.
-	const details = useDetails();
-	const byId = useDetachmentsById();
-	const isReady = details.data !== undefined || details.isError;
-	const matched = useMemo(
-		() =>
-			catalogue && isReady
-				? matchList(list.list, catalogue, details.data)
-				: null,
-		[list, catalogue, isReady, details.data],
-	);
-	if (!matched) return <Message>Loading units…</Message>;
+	const found = useMatchedList(list);
+	if (!found) return <Message>Loading units…</Message>;
 
-	const detachments = matched.detachments.flatMap((id) => {
-		const detachment = byId.get(id);
-		return detachment ? [detachment] : [];
-	});
+	const { list: matched, detachments } = found;
 	const shown = matched.units
 		.map((imported, index) => ({ ...imported, index }))
 		.filter(({ unit }) => !query || matchesName(getUnitName(unit), query));

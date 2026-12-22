@@ -16,6 +16,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 export interface Option {
 	label: string;
+	/** Tells the option apart from others with the same label. Searching still finds it by its label. */
+	value?: string;
+	/** What else there is to know about it, in fewer words than the label, such as a count. */
+	detail?: string;
 	isSelected?: boolean;
 	onSelect: () => void;
 }
@@ -53,7 +57,7 @@ export function OptionMenu({
 
 	const renderOption = ({ onSelect, ...option }: Option) => (
 		<OptionItem
-			key={option.label}
+			key={option.value ?? option.label}
 			{...option}
 			multiple={multiple}
 			onSelect={() => {
@@ -102,13 +106,16 @@ export function OptionMenu({
 
 function OptionItem({
 	label,
+	value,
+	detail,
 	isSelected,
 	onSelect,
 	multiple,
 }: Option & { multiple: boolean }) {
 	return (
 		<CommandItem
-			value={label}
+			value={value ?? label}
+			keywords={value === undefined ? undefined : [label]}
 			onSelect={onSelect}
 			className={cn(
 				multiple && "bg-accent px-2.5 marked:ring-2 marked:ring-ring",
@@ -116,7 +123,12 @@ function OptionItem({
 			)}
 		>
 			{label}
-			{isSelected && !multiple && <Check className="ml-auto" />}
+			{detail && (
+				<span className="ml-auto text-muted-foreground">{detail}</span>
+			)}
+			{isSelected && !multiple && (
+				<Check className={cn(!detail && "ml-auto")} />
+			)}
 			{isSelected && <span className="sr-only">(selected)</span>}
 		</CommandItem>
 	);
