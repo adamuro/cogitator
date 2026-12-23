@@ -1,0 +1,156 @@
+# Changelog
+
+What changed in Cogitator, newest first. Each line links to the commits that made it. The units and their rules also update every Monday, and those updates aren't listed here.
+
+## 2026-12-23
+
+- The repository has a README with screenshots, the MIT license, a guide for contributors, a code of conduct, a security policy and forms for issues. ([902f79c])
+- This changelog.
+
+## 2026-12-22
+
+- Import army lists: paste one from the official app, New Recruit or ListForge, open a .ros or .rosz file, or enter a Yellowscribe code. The list's units show above the armies, set up as in the list. ([37c0d17], [5ad0b8f])
+- Best attackers can rank the units of an imported list, with their weapons, enhancements and characters as the list has them. ([60f736e])
+- Imported units show their loadout in short lines, with an icon for ranged weapons, melee weapons, wargear, the enhancement and what couldn't be found. ([673a88d])
+- The full profile no longer scrolls sideways on 320 px phones. ([2d6add8])
+- The weekly check knows the new wording of three core rules, which doesn't change any fight. ([4959225])
+
+## 2026-12-18
+
+- Best attackers: a button under the defender lists the units of an army by how many points it takes to destroy it, each with the weapons that suit it best. Choosing one makes it the attacker. ([9a2255d], [7a3bbc6], [aa0cdbc], [956d1d0])
+- Best attackers also ranks units together with their best character, such as "Aggressor Squad + Tor Garadon". ([9a1fedc])
+- The How it works page explains how a fight is played out and how to read the result, and the start page says what the app is. ([ad02fe0])
+- Full profiles name each ability, with a short description of our own for those that the app uses, instead of the text of the rules. ([32a369f])
+- A model that can only make one of two swaps for the same weapon, such as the vengor launcher of a Desolation Sergeant, can take it once. ([25bdd83])
+
+## 2026-12-17
+
+- Several units can attack the same target, up to eight, each attacking what the ones before have left. ([1beb38d])
+- The app works without a connection once it has been opened, and phones can install it. ([2aa1995])
+- Saving, deleting, swapping sides and other changes show a toast with Undo. ([e20f331])
+- Rows of lists show the pointer, and only the row under the mouse is highlighted. ([0ebcb47])
+- Weapons from a "one of the following" list share its room, so a Dark Reaper Exarch with a tempest launcher can't take more launchers too. ([7f769a6])
+- Removing a weapon no longer brings back one that the unit had given up entirely. ([6337470])
+
+## 2026-12-16
+
+- Attackers and defenders can be saved on their own, to test one defender against many attackers. ([0b94b4b])
+- Fights follow the current core rules, such as Ignores Cover no longer cancelling Stealth, and a weekly check says when the core rules change. ([01b6b84])
+- Engaged units shoot only with what the rules allow: pistols and Close-Quarters weapons, or everything but Blast weapons for Monsters and Vehicles. ([6166402])
+- The full profile lists each weapon once, in the order of the datasheet. ([70fd58e])
+
+## 2026-12-15
+
+- Core stratagems: Command Re-roll, Epic Challenge, Explosives, Crushing Impact and Smokescreen. Allies only get the detachments and rules that they can have. ([240f5b0])
+- Mortal wounds from abilities, enhancements and stratagems, with a row of their own in the results, and stratagems from earlier phases that last until the attacks. ([b67e4c4])
+- Saved fights can be overwritten, and many small fixes to menus and phones. ([511a1c2])
+
+## 2026-12-14
+
+- Enhancements and upgrades, one per unit, with their points. ([b063a43])
+- Army rules come with the unit, such as Dark Pacts, the Waaagh! and orders. ([ac43d5b])
+- The settings of a unit are in cards that open and close, and a closed card says what's switched on. ([9d71f85])
+- The chart of the chance per model lines up groups of any size. ([ab11803])
+
+## 2026-12-11
+
+- An i button opens the full profile of a unit or character. ([e87ada1])
+- Detachments, whose rules work for the units with their keywords. ([7b0dd4a])
+- Rules that re-roll one hit, wound or damage roll, such as Power of the Machine Spirit. ([ab49cd0])
+
+## 2026-12-10
+
+- Wargear, such as drones, shield generators and storm shields, which only changes the models that carry it. Weapons are swapped by whole choices, and Legends units are left out. ([006ea5b])
+- Weapons that need a squad of some size are only offered at that size. ([83e8aed])
+
+## 2026-12-09
+
+- Players can delete their account, and there are pages about privacy and the terms of use. ([450be54])
+- On phones, the top bar slides away while scrolling down, and the panels fold smoothly. ([0a3bc60])
+- Upgrades that fix every known vulnerability, then Next.js 16, TypeScript 6, Biome 2 and Node 26. ([ba845eb], [361b48e])
+
+## 2026-12-08
+
+- Sign in with Google or Discord, and save fights in the browser or in an account. ([2108247], [579b70e])
+- Miracle dice, Fate dice and Damage 0 abilities, used where they make the biggest difference. ([a3c7506])
+- Opening a shared link keeps the player's own fight, and a Back button brings it back. ([702ddc4])
+- The site is easier to use on phones. ([56538f3])
+- Shared links get previews in more apps. ([3742d90])
+
+## 2026-12-07
+
+- Share a link to a fight. Its preview shows who fights whom and how the fight usually ends. ([66a8d20], [004b73f])
+- Each unit can use a stratagem of its army's detachments. ([e7848b0])
+- A character keeps its weapons and stratagem when it joins a unit. ([34249d9])
+- Saved fights get the latest rules of their datasheets. ([53fad72])
+- A new logo and icon. ([59da2a3])
+- A title, description and preview image for search engines and shared links. ([4ad0174])
+
+## 2026-12-06
+
+- Cogitator: pick an attacker and a defender from the catalogue, and see how the attack usually ends, with charts for each step and each weapon. ([e0d3e0c])
+- Weapons are limited by the wargear options, so a Commander can take four. ([ea40aae])
+- The unit data is downloaded when the site is deployed, and the site is deployed again every Monday. ([39ca071])
+
+## November 2025 to January 2026
+
+- The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
+
+[902f79c]: https://github.com/adamuro/cogitator/commit/902f79c
+[37c0d17]: https://github.com/adamuro/cogitator/commit/37c0d17
+[5ad0b8f]: https://github.com/adamuro/cogitator/commit/5ad0b8f
+[60f736e]: https://github.com/adamuro/cogitator/commit/60f736e
+[673a88d]: https://github.com/adamuro/cogitator/commit/673a88d
+[2d6add8]: https://github.com/adamuro/cogitator/commit/2d6add8
+[4959225]: https://github.com/adamuro/cogitator/commit/4959225
+[9a2255d]: https://github.com/adamuro/cogitator/commit/9a2255d
+[7a3bbc6]: https://github.com/adamuro/cogitator/commit/7a3bbc6
+[aa0cdbc]: https://github.com/adamuro/cogitator/commit/aa0cdbc
+[956d1d0]: https://github.com/adamuro/cogitator/commit/956d1d0
+[9a1fedc]: https://github.com/adamuro/cogitator/commit/9a1fedc
+[ad02fe0]: https://github.com/adamuro/cogitator/commit/ad02fe0
+[32a369f]: https://github.com/adamuro/cogitator/commit/32a369f
+[25bdd83]: https://github.com/adamuro/cogitator/commit/25bdd83
+[1beb38d]: https://github.com/adamuro/cogitator/commit/1beb38d
+[2aa1995]: https://github.com/adamuro/cogitator/commit/2aa1995
+[e20f331]: https://github.com/adamuro/cogitator/commit/e20f331
+[0ebcb47]: https://github.com/adamuro/cogitator/commit/0ebcb47
+[7f769a6]: https://github.com/adamuro/cogitator/commit/7f769a6
+[6337470]: https://github.com/adamuro/cogitator/commit/6337470
+[0b94b4b]: https://github.com/adamuro/cogitator/commit/0b94b4b
+[01b6b84]: https://github.com/adamuro/cogitator/commit/01b6b84
+[6166402]: https://github.com/adamuro/cogitator/commit/6166402
+[70fd58e]: https://github.com/adamuro/cogitator/commit/70fd58e
+[240f5b0]: https://github.com/adamuro/cogitator/commit/240f5b0
+[b67e4c4]: https://github.com/adamuro/cogitator/commit/b67e4c4
+[511a1c2]: https://github.com/adamuro/cogitator/commit/511a1c2
+[b063a43]: https://github.com/adamuro/cogitator/commit/b063a43
+[ac43d5b]: https://github.com/adamuro/cogitator/commit/ac43d5b
+[9d71f85]: https://github.com/adamuro/cogitator/commit/9d71f85
+[ab11803]: https://github.com/adamuro/cogitator/commit/ab11803
+[e87ada1]: https://github.com/adamuro/cogitator/commit/e87ada1
+[7b0dd4a]: https://github.com/adamuro/cogitator/commit/7b0dd4a
+[ab49cd0]: https://github.com/adamuro/cogitator/commit/ab49cd0
+[006ea5b]: https://github.com/adamuro/cogitator/commit/006ea5b
+[83e8aed]: https://github.com/adamuro/cogitator/commit/83e8aed
+[450be54]: https://github.com/adamuro/cogitator/commit/450be54
+[0a3bc60]: https://github.com/adamuro/cogitator/commit/0a3bc60
+[ba845eb]: https://github.com/adamuro/cogitator/commit/ba845eb
+[361b48e]: https://github.com/adamuro/cogitator/commit/361b48e
+[2108247]: https://github.com/adamuro/cogitator/commit/2108247
+[579b70e]: https://github.com/adamuro/cogitator/commit/579b70e
+[a3c7506]: https://github.com/adamuro/cogitator/commit/a3c7506
+[702ddc4]: https://github.com/adamuro/cogitator/commit/702ddc4
+[56538f3]: https://github.com/adamuro/cogitator/commit/56538f3
+[3742d90]: https://github.com/adamuro/cogitator/commit/3742d90
+[66a8d20]: https://github.com/adamuro/cogitator/commit/66a8d20
+[004b73f]: https://github.com/adamuro/cogitator/commit/004b73f
+[e7848b0]: https://github.com/adamuro/cogitator/commit/e7848b0
+[34249d9]: https://github.com/adamuro/cogitator/commit/34249d9
+[53fad72]: https://github.com/adamuro/cogitator/commit/53fad72
+[59da2a3]: https://github.com/adamuro/cogitator/commit/59da2a3
+[4ad0174]: https://github.com/adamuro/cogitator/commit/4ad0174
+[e0d3e0c]: https://github.com/adamuro/cogitator/commit/e0d3e0c
+[ea40aae]: https://github.com/adamuro/cogitator/commit/ea40aae
+[39ca071]: https://github.com/adamuro/cogitator/commit/39ca071
+[first-version]: https://github.com/adamuro/cogitator/commits/8381952

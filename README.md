@@ -15,6 +15,8 @@
   <a href="https://www.cogitator.pro/how-it-works">How it works</a>
   &nbsp;·&nbsp;
   <a href="https://github.com/adamuro/cogitator/issues/new?template=1-rule.yml">Report a rule mistake</a>
+  &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">What's new</a>
 </p>
 
 <p align="center">

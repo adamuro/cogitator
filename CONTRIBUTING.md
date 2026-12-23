@@ -25,6 +25,7 @@ For anything bigger than a small fix, open an issue first, so that we can agree 
 3. Before you push, run `npm test`, `npm run typecheck` and `npm run check`. CI only runs the tests, so the other two are up to you.
 4. If the change shows, add screenshots of it on a phone and on a wide screen.
 5. If it changes how a rule is read or which rules are included, update [docs/rules.md](docs/rules.md), and the [How it works](src/app/how-it-works/page.tsx) page if players would notice.
+6. If players would notice the change, add a line for it under today's date in [CHANGELOG.md](CHANGELOG.md), in plain words. Leave out the link to the commit: it's added once the change is merged.
 
 ## What the project sticks to
 
