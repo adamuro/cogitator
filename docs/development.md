@@ -1,0 +1,84 @@
+# Development
+
+How to run Cogitator, where its code is, and how its data and rules stay up to date. For how to send a change, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Setting up
+
+You need [Node.js](https://nodejs.org/) 26, as in CI.
+
+```sh
+npm install
+cp .env.example .env
+npm run update-units
+npm run dev
+```
+
+Then open http://localhost:3000. Everything but accounts works without filling in `.env`: the fights, the best attackers, imported lists, custom units and sharing.
+
+Accounts, and the fights that signed-in players save, need a PostgreSQL database:
+
+1. Set `DATABASE_URL` in `.env`. `./start-database.sh` starts one in Docker or Podman with the address that's there.
+2. Run `npm run db:push` to create the tables.
+3. For signing in, set `BETTER_AUTH_SECRET` and the client id and secret of Google, Discord or both. `.env.example` says where each one goes.
+
+## Commands
+
+| Command                | What it does                                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `npm run dev`          | Starts the development server.                                                                       |
+| `npm test`             | Runs the tests with Jest.                                                                            |
+| `npm run typecheck`    | Checks the types of the app and of the service worker.                                               |
+| `npm run check`        | Lints and checks the formatting with Biome. `npm run check:write` fixes what it can.                 |
+| `npm run update-units` | Downloads the unit data. See [Unit data](#unit-data).                                                |
+| `npm run check-rules`  | Compares the core rules with the version that the simulation follows. See [Core rules](#core-rules). |
+| `npm run preview`      | Builds the app and serves the build, which is the only way to try the service worker.                |
+| `npm run db:push`      | Creates or changes the tables of the database to match `src/server/db/schema.ts`.                    |
+
+## Where things are
+
+| Folder                   | Contents                                                                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `src/simulation`         | The rules of an activation, and of several in a row. This runs in a web worker.                            |
+| `src/catalogue`          | The units of the game: the search, and the import of the Wahapedia tables, which reads rules into effects. |
+| `src/battle`             | The units as the player has set them up, and what the simulation needs to know about them.                 |
+| `src/lists`              | Reading army lists and matching them to the catalogue.                                                     |
+| `src/components/battle`  | The page, and the panels of both sides.                                                                    |
+| `src/components/results` | The charts and tables.                                                                                     |
+| `src/app`                | The pages and API routes of Next.js.                                                                       |
+| `src/server`             | Accounts, saved fights and the database.                                                                   |
+| `scripts`                | The unit data update and the core rules check.                                                             |
+| `public/sw.js`           | The service worker. See [Without a connection](#without-a-connection).                                     |
+
+Tests are in a `tests` folder next to the code that they're for.
+
+## Unit data
+
+`npm run update-units` downloads the [data export of Wahapedia](https://wahapedia.ru/wh40k11ed/the-rules/data-export) and turns it into `public/units.json`, and `public/details.json` with what only the full profiles of the units show and load: the names of their abilities, and their faction keywords. Neither file has the text of the rules, which belongs to Games Workshop. The app describes what it uses of them in its own words. Run it again when the rules change. The export leaves out wargear that a faction describes once for all of its units, such as the drones of the T'au Empire, so the script reads it from the faction's page. If that page can't be downloaded, the units are saved without it.
+
+The files aren't in git because the data belongs to Games Workshop. A deployment has to create them before the build:
+
+```sh
+npm run update-units && npm run build
+```
+
+Without the files, players can still create custom units.
+
+## Core rules
+
+The core rules, such as the attack sequence, cover and the weapon abilities, are written into `src/simulation`, so updating the unit data doesn't bring new ones. `npm run check-rules` compares the [core rules](https://wahapedia.ru/wh40k11ed/the-rules/core-rules/) and their [appendix](https://wahapedia.ru/wh40k11ed/the-rules/rules-appendix/) with the version that the simulation was last checked against, errata and FAQs included, and lists what's different. Once the simulation follows the new rules, `npm run check-rules -- --update` saves that version in `scripts/core-rules.json`. The file only has hashes, because the text belongs to Games Workshop.
+
+The "Check core rules" workflow does the same every Monday and fails if anything is different, so that GitHub sends an email. The page of the run shows what has changed.
+
+How the simulation reads the rules is in [rules.md](rules.md).
+
+## Without a connection
+
+Built apps register `public/sw.js`, a service worker that keeps the app working once it has been opened. It saves the pages, the unit data and every file that they need, and updates them whenever the network answers within 3 seconds. Phones can install the app from the browser's menu, with the manifest in `src/app/manifest.ts`. Offline, links to fights still open, and signed-in players see the fights that their account had when it was last reached, but can't change them.
+
+`npm run dev` removes the service worker. On localhost it waits for the server however long it takes, so the development server always takes over from `npm run preview`. `npm run typecheck` also checks the service worker, with `tsconfig.sw.json`.
+
+## Deploying
+
+The site runs on Vercel, where `vercel.json` downloads the unit data before each build. The "Update units" workflow redeploys every Monday, so that new rules arrive without a code change. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
+
+The "Tests" workflow runs the tests for every push to `main` and every pull request.

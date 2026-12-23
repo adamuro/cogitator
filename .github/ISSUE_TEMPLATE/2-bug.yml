@@ -1,0 +1,33 @@
+name: Something doesn't work
+description: An error, a page that doesn't load, or something that looks broken.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Pick a Hellblaster Squad as the attacker
+        2. Open Best attackers
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link to the fight
+      description: If it's about a fight, press Share and paste the link.
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: iPhone 15, Safari, or Windows, Chrome
+    validations:
+      required: true

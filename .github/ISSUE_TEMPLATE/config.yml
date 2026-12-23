@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How Cogitator reads the rules
+    url: https://www.cogitator.pro/how-it-works
+    about: What the app includes and leaves out, for players.
+  - name: A security problem
+    url: https://github.com/adamuro/cogitator/security/policy
+    about: Please report it privately, as the security policy says.

@@ -1,0 +1,51 @@
+# Contributing to Cogitator
+
+Thanks for helping to make Cogitator better. It's a hobby project with one maintainer, so small, focused changes are the easiest to take. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Reporting a rule that's read wrong
+
+This is the most useful help of all, because no test knows every datasheet.
+
+1. Check [docs/rules.md](docs/rules.md) first. Some rules are left out on purpose, and some abilities start switched off because they depend on something that only you know, such as an objective marker.
+2. Press **Share** on the page of the fight, and copy the link. It holds both units with everything that you set.
+3. Open an issue with the [rule form](https://github.com/adamuro/cogitator/issues/new?template=1-rule.yml), and say what the app does and what should happen.
+
+Please describe rules in your own words, and say where they're from, such as a codex, a FAQ or a page of Wahapedia. Their text belongs to Games Workshop, so don't paste it into issues.
+
+## Bugs and ideas
+
+[Open an issue](https://github.com/adamuro/cogitator/issues/new/choose) with the form for a bug or for an idea. For an idea, the situation in a game where you'd use it helps more than how it should look.
+
+## Pull requests
+
+For anything bigger than a small fix, open an issue first, so that we can agree on the approach before you spend time on it.
+
+1. Set up the app as [docs/development.md](docs/development.md) describes, and make a branch for your change.
+2. Add tests for what you change, in the `tests` folder next to the code. A rule gets a test with the situation that it's for.
+3. Before you push, run `npm test`, `npm run typecheck` and `npm run check`. CI only runs the tests, so the other two are up to you.
+4. If the change shows, add screenshots of it on a phone and on a wide screen.
+5. If it changes how a rule is read or which rules are included, update [docs/rules.md](docs/rules.md), and the [How it works](src/app/how-it-works/page.tsx) page if players would notice.
+
+## What the project sticks to
+
+- **No rules text.** Don't add the text of Games Workshop's rules to the data, the pages or the texts for search engines. Names, characteristics, points and keywords are fine. Describe what a rule does in your own words, with the functions in [`src/battle/describe.ts`](src/battle/describe.ts).
+- **Rules for a part of a unit only change that part.** A shield generator only protects the model that carries it, and a rule for one weapon or keyword only changes those. When a rule can't be limited to its part, leave it out rather than give it to the whole unit.
+- **Read the easy rules, skip only the awkward ones.** A rule is worth reading even if players could set it by hand, such as one that only changes a profile. Leave out only rules that don't fit the simulation, and add them and the reason to [docs/rules.md](docs/rules.md).
+- **Abilities that depend on the game start switched off**, such as those that need an objective marker or only work once per battle. Players switch them on.
+- **No Warhammer Legends units.**
+- **Easy to use.** Short labels instead of explanations, the final result first, and nothing that makes the page jump while results arrive.
+
+## Code
+
+- Biome formats and lints the code: `npm run check:write` fixes what it can.
+- Comments say why, in plain sentences. Exported functions and types get a short doc comment.
+- Tests read as sentences: `describe("loadouts")` with `it("list the wargear that isn't a weapon too")`.
+
+## Commit messages
+
+- A title of at most 72 characters that says what changes, in the imperative, such as "Rank the units of an imported list in Best attackers".
+- A body, wrapped at 72 characters, that says what changed, with examples, and how it was checked.
+
+## License
+
+By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE) of the project.

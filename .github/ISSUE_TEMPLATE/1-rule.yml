@@ -1,0 +1,41 @@
+name: A rule is wrong
+description: Cogitator reads an ability, stratagem, detachment rule or core rule differently from the rules.
+title: "Rule: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for checking! Before you start, [docs/rules.md](https://github.com/adamuro/cogitator/blob/main/docs/rules.md) lists what's left out on purpose, and some abilities start switched off because they depend on something that only you know.
+
+        Please describe rules in your own words. Their text belongs to Games Workshop, so don't paste it here.
+  - type: input
+    id: link
+    attributes:
+      label: Link to the fight
+      description: Press Share on the page of the fight and paste the link. It holds both units with everything that you set.
+      placeholder: https://www.cogitator.pro/fight/…
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: The rule
+      description: Its name, and the unit, detachment or stratagem that it belongs to.
+      placeholder: Oath of Moment, the army rule of the Space Marines
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What Cogitator does
+      description: A number in the results, a step that's missing, or an option that isn't offered.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+      description: In your own words, and where the rule is from, such as a codex, a FAQ or a page of Wahapedia.
+    validations:
+      required: true
