@@ -20,7 +20,6 @@ export default function config() {
 			"/fight/**": [
 				"./public/units.json",
 				"./src/server/fonts/*.woff",
-				"./src/components/logo.png",
 				"./src/app/opengraph-image.jpg",
 			],
 		},

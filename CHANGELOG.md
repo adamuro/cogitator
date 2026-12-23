@@ -6,8 +6,9 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - For developers: the repository has a README with screenshots, the MIT license, a guide for contributors, a code of conduct, a security policy and forms for issues. ([902f79c])
 - For developers: this changelog, in `CHANGELOG.md`. ([ade0f3c])
-- A What's new page shows this changelog on the site, linked at the end of every page.
-- For developers: CI also runs Biome and the type check, `docs/architecture.md` explains how the parts fit together, and `npm run changelog` links these lines to their commits.
+- A What's new page shows this changelog on the site, linked at the end of every page. ([4ad3fad])
+- For developers: CI also runs Biome and the type check, `docs/architecture.md` explains how the parts fit together, and `npm run changelog` links these lines to their commits. ([4ad3fad])
+- A new logo in the colours and font of the page: the name in narrow capitals over an indigo blade, also in link previews, and an indigo skull in an iron cog on phones and as the icon.
 
 ## 2026-12-22
 
@@ -100,6 +101,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 [902f79c]: https://github.com/adamuro/cogitator/commit/902f79c
 [ade0f3c]: https://github.com/adamuro/cogitator/commit/ade0f3c
+[4ad3fad]: https://github.com/adamuro/cogitator/commit/4ad3fad
 [37c0d17]: https://github.com/adamuro/cogitator/commit/37c0d17
 [5ad0b8f]: https://github.com/adamuro/cogitator/commit/5ad0b8f
 [60f736e]: https://github.com/adamuro/cogitator/commit/60f736e

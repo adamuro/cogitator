@@ -10,6 +10,7 @@ import {
 	getColumns,
 } from "@/battle/outcome";
 import type { FightPreview } from "@/battle/preview";
+import { BLADE } from "@/components/blade";
 import { getFightPreview } from "@/server/fight-preview";
 
 export const alt =
@@ -42,13 +43,13 @@ export default async function Image({
 	params: Promise<{ code: string }>;
 }) {
 	const { code } = await params;
-	const [preview, { fonts, logo, fallback }] = await Promise.all([
+	const [preview, { fonts, fallback }] = await Promise.all([
 		getFightPreview(code),
 		loadAssets(),
 	]);
 	return new ImageResponse(
 		preview ? (
-			<FightCard preview={preview} logo={logo} />
+			<FightCard preview={preview} />
 		) : (
 			// A broken link gets the picture of the app.
 			<img src={fallback} alt="" width={size.width} height={size.height} />
@@ -65,11 +66,11 @@ export default async function Image({
 async function loadAssets() {
 	const read = (path: string) =>
 		readFile(join(/* turbopackIgnore: true */ process.cwd(), path));
-	const [medium, semibold, expanded, logo, fallback] = await Promise.all([
+	const [medium, semibold, expanded, condensed, fallback] = await Promise.all([
 		read("src/server/fonts/mona-sans-medium.woff"),
 		read("src/server/fonts/mona-sans-semibold.woff"),
 		read("src/server/fonts/mona-sans-bold-semi-expanded.woff"),
-		read("src/components/logo.png"),
+		read("src/server/fonts/mona-sans-extrabold-condensed.woff"),
 		read("src/app/opengraph-image.jpg"),
 	]);
 	return {
@@ -77,20 +78,18 @@ async function loadAssets() {
 			{ name: "Mona Sans", data: medium, weight: 500 as const },
 			{ name: "Mona Sans", data: semibold, weight: 600 as const },
 			{ name: "Mona Sans Expanded", data: expanded, weight: 700 as const },
+			{ name: "Mona Sans Condensed", data: condensed, weight: 800 as const },
 		],
-		logo: `data:image/png;base64,${logo.toString("base64")}`,
 		fallback: `data:image/jpeg;base64,${fallback.toString("base64")}`,
 	};
 }
 
 interface FightCardProps {
 	preview: FightPreview;
-	/** The address of the logo's picture. */
-	logo: string;
 }
 
 /** Like the result in the app: the average first, then the figures that matter most, and the chart. */
-function FightCard({ preview, logo }: FightCardProps) {
+function FightCard({ preview }: FightCardProps) {
 	const { attacker, defender, type, outcome, destroyed, points } = preview;
 	const { noun, verb, mean, total, chances } = outcome;
 	const average = formatNumber(mean);
@@ -118,7 +117,7 @@ function FightCard({ preview, logo }: FightCardProps) {
 					justifyContent: "space-between",
 				}}
 			>
-				<img src={logo} alt="Cogitator" width={140} height={45} />
+				<Logo />
 				<div style={{ fontSize: 28, color: MUTED }}>{type}</div>
 			</div>
 			<div
@@ -186,6 +185,44 @@ function FightCard({ preview, logo }: FightCardProps) {
 				</div>
 				<Chart columns={getColumns(chances)} />
 			</div>
+		</div>
+	);
+}
+
+/** The size of the name of the app, which makes the logo about 150 by 45 pixels. */
+const LOGO_SIZE = 38;
+
+/** The logo at the top of the app, drawn the same way: the name in narrow capitals over a blade as wide as the name. */
+function Logo() {
+	return (
+		<div
+			style={{
+				display: "flex",
+				flexDirection: "column",
+				gap: LOGO_SIZE * 0.14,
+			}}
+		>
+			<div
+				style={{
+					paddingTop: LOGO_SIZE * 0.04,
+					fontFamily: "Mona Sans Condensed",
+					fontWeight: 800,
+					fontSize: LOGO_SIZE,
+					lineHeight: 0.74,
+					letterSpacing: LOGO_SIZE * 0.01,
+				}}
+			>
+				COGITATOR
+			</div>
+			<svg
+				viewBox={BLADE.viewBox}
+				preserveAspectRatio="none"
+				aria-hidden="true"
+				width="100%"
+				height={LOGO_SIZE * 0.27}
+			>
+				<path d={BLADE.path} fill={PRIMARY} />
+			</svg>
 		</div>
 	);
 }

@@ -76,6 +76,6 @@ The most useful help is a report of a rule that the app reads wrong: [open an is
 
 ## License
 
-The code is under the [MIT License](LICENSE). It doesn't cover the name Cogitator or its logo and icons (`src/components/logo.png`, `src/components/mark.png`, `public/icons`, and the icons and sharing image in `src/app`), so a copy of the app needs a name and a look of its own.
+The code is under the [MIT License](LICENSE). It doesn't cover the name Cogitator or its logo and icons (the logo drawn in `src/components/logo.tsx` and `src/components/blade.ts`, `src/components/mark.png`, `public/icons`, and the icons and sharing image in `src/app`), so a copy of the app needs a name and a look of its own.
 
 Cogitator is unofficial, and isn't made or endorsed by Games Workshop. Warhammer 40,000, and the names and rules of its armies and units, belong to Games Workshop. The unit data comes from [Wahapedia](https://wahapedia.ru/) when the app is built, and isn't part of this repository.
