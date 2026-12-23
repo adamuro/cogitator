@@ -1,11 +1,13 @@
 # Changelog
 
-What changed in Cogitator, newest first. Each line links to the commits that made it. The units and their rules also update every Monday, and those updates aren't listed here.
+What changed in Cogitator, newest first. Each line links to the commits that made it. The units and their rules also update every Monday, and those updates aren't listed here. The [What's new](https://www.cogitator.pro/changelog) page of the site shows the same lines, apart from those for developers.
 
 ## 2026-12-23
 
-- The repository has a README with screenshots, the MIT license, a guide for contributors, a code of conduct, a security policy and forms for issues. ([902f79c])
-- This changelog.
+- For developers: the repository has a README with screenshots, the MIT license, a guide for contributors, a code of conduct, a security policy and forms for issues. ([902f79c])
+- For developers: this changelog, in `CHANGELOG.md`. ([ade0f3c])
+- A What's new page shows this changelog on the site, linked at the end of every page.
+- For developers: CI also runs Biome and the type check, `docs/architecture.md` explains how the parts fit together, and `npm run changelog` links these lines to their commits.
 
 ## 2026-12-22
 
@@ -13,7 +15,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - Best attackers can rank the units of an imported list, with their weapons, enhancements and characters as the list has them. ([60f736e])
 - Imported units show their loadout in short lines, with an icon for ranged weapons, melee weapons, wargear, the enhancement and what couldn't be found. ([673a88d])
 - The full profile no longer scrolls sideways on 320 px phones. ([2d6add8])
-- The weekly check knows the new wording of three core rules, which doesn't change any fight. ([4959225])
+- For developers: the weekly check knows the new wording of three core rules, which doesn't change any fight. ([4959225])
 
 ## 2026-12-18
 
@@ -67,7 +69,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - Players can delete their account, and there are pages about privacy and the terms of use. ([450be54])
 - On phones, the top bar slides away while scrolling down, and the panels fold smoothly. ([0a3bc60])
-- Upgrades that fix every known vulnerability, then Next.js 16, TypeScript 6, Biome 2 and Node 26. ([ba845eb], [361b48e])
+- For developers: upgrades that fix every known vulnerability, then Next.js 16, TypeScript 6, Biome 2 and Node 26. ([ba845eb], [361b48e])
 
 ## 2026-12-08
 
@@ -90,13 +92,14 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - Cogitator: pick an attacker and a defender from the catalogue, and see how the attack usually ends, with charts for each step and each weapon. ([e0d3e0c])
 - Weapons are limited by the wargear options, so a Commander can take four. ([ea40aae])
-- The unit data is downloaded when the site is deployed, and the site is deployed again every Monday. ([39ca071])
+- For developers: the unit data is downloaded when the site is deployed, and the site is deployed again every Monday. ([39ca071])
 
 ## November 2025 to January 2026
 
 - The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
 
 [902f79c]: https://github.com/adamuro/cogitator/commit/902f79c
+[ade0f3c]: https://github.com/adamuro/cogitator/commit/ade0f3c
 [37c0d17]: https://github.com/adamuro/cogitator/commit/37c0d17
 [5ad0b8f]: https://github.com/adamuro/cogitator/commit/5ad0b8f
 [60f736e]: https://github.com/adamuro/cogitator/commit/60f736e

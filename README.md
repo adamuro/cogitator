@@ -57,7 +57,7 @@ The core rules are written into the simulation. The units, with their abilities,
 
 ## Running it yourself
 
-You need [Node.js](https://nodejs.org/) 26.
+You need [Node.js](https://nodejs.org/) 26, which `nvm use` picks from `.nvmrc`.
 
 ```sh
 npm install
@@ -66,7 +66,7 @@ npm run update-units
 npm run dev
 ```
 
-Then open http://localhost:3000. Only accounts need a database; everything else works as it is. [docs/development.md](docs/development.md) has the rest: the commands, where the code is, the weekly updates of the unit data and the core rules, the service worker, and deploying.
+Then open http://localhost:3000. Only accounts need a database; everything else works as it is. [docs/development.md](docs/development.md) has the rest: the commands, where the code is, the weekly updates of the unit data and the core rules, the service worker, and deploying. [docs/architecture.md](docs/architecture.md) explains how the parts fit together, from the datasheets to the charts.
 
 Cogitator is built with [Next.js](https://nextjs.org/), React, TypeScript and Tailwind CSS. Saved fights use tRPC, Drizzle and PostgreSQL, and signing in uses Better Auth. Jest runs the tests, and Biome lints and formats the code.
 

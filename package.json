@@ -13,6 +13,7 @@
 	"type": "module",
 	"scripts": {
 		"build": "next build",
+		"changelog": "tsx scripts/changelog.ts",
 		"check": "biome check .",
 		"check-rules": "tsx scripts/check-rules.ts",
 		"check:unsafe": "biome check --write --unsafe .",

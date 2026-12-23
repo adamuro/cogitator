@@ -15,7 +15,7 @@ const PAGES = "cogitator-pages";
 const FILES = "cogitator-files";
 
 /** The pages of the app. Without a connection, others show the first one, which can open a link to a fight itself. */
-const PAGE_PATHS = ["/", "/how-it-works", "/privacy", "/terms"];
+const PAGE_PATHS = ["/", "/how-it-works", "/changelog", "/privacy", "/terms"];
 /** What's saved as soon as the app is installed, the first page first. */
 const SAVED_PATHS = [
 	...PAGE_PATHS,

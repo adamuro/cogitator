@@ -17,3 +17,6 @@ export const SITE_OWNER = "Adam Turowski";
 
 /** Where players write about the app and their data. */
 export const SITE_CONTACT = "contact@cogitator.pro";
+
+/** Where the code of the app is, with the history of its changes. */
+export const SITE_REPOSITORY = "https://github.com/adamuro/cogitator";

@@ -11,23 +11,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Use Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "26"
+          cache: npm
 
       - name: Install dependencies
-        run: npm install
+        id: install
+        run: npm ci
 
-      - name: Run tests
+      # The checks after the install run even if one of them fails, so that a pull request shows every problem at once.
+      - name: Lint and check the formatting
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run check
+
+      # next dev and next build write the types of images and routes, which a fresh checkout doesn't have. The config
+      # checks the environment variables, which aren't needed for this.
+      - name: Generate the types of Next.js
+        id: typegen
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx next typegen
+        env:
+          SKIP_ENV_VALIDATION: "1"
+
+      - name: Check the types
+        if: ${{ !cancelled() && steps.typegen.outcome == 'success' }}
+        run: npm run typecheck
+
+      - name: Run the tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm test
-
-      - name: Cache node modules
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-

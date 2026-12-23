@@ -4,7 +4,7 @@ How to run Cogitator, where its code is, and how its data and rules stay up to d
 
 ## Setting up
 
-You need [Node.js](https://nodejs.org/) 26, as in CI.
+You need [Node.js](https://nodejs.org/) 26, as in CI, which `nvm use` picks from `.nvmrc`. In VS Code, the workspace recommends the Biome extension, which formats each file when it's saved.
 
 ```sh
 npm install
@@ -14,6 +14,8 @@ npm run dev
 ```
 
 Then open http://localhost:3000. Everything but accounts works without filling in `.env`: the fights, the best attackers, imported lists, custom units and sharing.
+
+`npm run dev` also writes the types of Next.js for images and routes, so start it once before `npm run typecheck` in a new clone.
 
 Accounts, and the fights that signed-in players save, need a PostgreSQL database:
 
@@ -31,6 +33,7 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 | `npm run check`        | Lints and checks the formatting with Biome. `npm run check:write` fixes what it can.                 |
 | `npm run update-units` | Downloads the unit data. See [Unit data](#unit-data).                                                |
 | `npm run check-rules`  | Compares the core rules with the version that the simulation follows. See [Core rules](#core-rules). |
+| `npm run changelog`    | Links the new lines of `CHANGELOG.md` to their commits. See [Changelog](#changelog).                 |
 | `npm run preview`      | Builds the app and serves the build, which is the only way to try the service worker.                |
 | `npm run db:push`      | Creates or changes the tables of the database to match `src/server/db/schema.ts`.                    |
 
@@ -46,10 +49,10 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 | `src/components/results` | The charts and tables.                                                                                     |
 | `src/app`                | The pages and API routes of Next.js.                                                                       |
 | `src/server`             | Accounts, saved fights and the database.                                                                   |
-| `scripts`                | The unit data update and the core rules check.                                                             |
+| `scripts`                | The unit data update, the core rules check and the links of the changelog.                                 |
 | `public/sw.js`           | The service worker. See [Without a connection](#without-a-connection).                                     |
 
-Tests are in a `tests` folder next to the code that they're for.
+Tests are in a `tests` folder next to the code that they're for. How the parts work together is in [architecture.md](architecture.md).
 
 ## Unit data
 
@@ -71,6 +74,10 @@ The "Check core rules" workflow does the same every Monday and fails if anything
 
 How the simulation reads the rules is in [rules.md](rules.md).
 
+## Changelog
+
+`CHANGELOG.md` has a line for each change that players notice, under the day of its commit, and the [What's new](https://www.cogitator.pro/changelog) page shows it without the links and without the lines that start with "For developers:". The build reads it from the file. A line goes in with its change, and a commit can't name itself, so `npm run changelog` adds the links later: it finds the commit that wrote each line without one, with `git blame`, and says if that commit is from another day than the heading. Commit what it changes. The tests check that every link has a target.
+
 ## Without a connection
 
 Built apps register `public/sw.js`, a service worker that keeps the app working once it has been opened. It saves the pages, the unit data and every file that they need, and updates them whenever the network answers within 3 seconds. Phones can install the app from the browser's menu, with the manifest in `src/app/manifest.ts`. Offline, links to fights still open, and signed-in players see the fights that their account had when it was last reached, but can't change them.
@@ -81,4 +88,4 @@ Built apps register `public/sw.js`, a service worker that keeps the app working 
 
 The site runs on Vercel, where `vercel.json` downloads the unit data before each build. The "Update units" workflow redeploys every Monday, so that new rules arrive without a code change. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
 
-The "Tests" workflow runs the tests for every push to `main` and every pull request.
+The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request.

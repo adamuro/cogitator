@@ -24,9 +24,12 @@ export function LegalLinks({ isNewTab = false }: LegalLinksProps) {
 /** Every page of text, which the ends of pages link to. */
 export function PageLinks() {
 	return (
-		<div className="flex gap-x-4">
+		<div className="flex flex-wrap gap-x-4 gap-y-1">
 			<Link href="/how-it-works" className={TEXT_LINK}>
 				How it works
+			</Link>
+			<Link href="/changelog" className={TEXT_LINK}>
+				What's new
 			</Link>
 			<LegalLinks />
 		</div>

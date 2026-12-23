@@ -33,13 +33,7 @@ export function TextPage({ title, updated, children }: TextPageProps) {
 				</h1>
 				{updated && (
 					<p className="mt-2 text-sm">
-						Last updated{" "}
-						<time dateTime={updated}>
-							{new Date(updated).toLocaleDateString("en-GB", {
-								dateStyle: "long",
-								timeZone: "UTC",
-							})}
-						</time>
+						Last updated <Day date={updated} />
 					</p>
 				)}
 				{children}
@@ -58,7 +52,7 @@ export function TextSection({
 	title,
 	children,
 }: {
-	title: string;
+	title: ReactNode;
 	children: ReactNode;
 }) {
 	return (
@@ -74,5 +68,17 @@ export function ContactEmail() {
 		<a href={`mailto:${SITE_CONTACT}`} className={TEXT_LINK}>
 			{SITE_CONTACT}
 		</a>
+	);
+}
+
+/** A day, given as YYYY-MM-DD, as the pages of text write it: 23 December 2026. */
+export function Day({ date }: { date: string }) {
+	return (
+		<time dateTime={date}>
+			{new Date(date).toLocaleDateString("en-GB", {
+				dateStyle: "long",
+				timeZone: "UTC",
+			})}
+		</time>
 	);
 }

@@ -1,0 +1,111 @@
+# Architecture
+
+How Cogitator turns the datasheets into a fight and the fight into charts. For setting the app up and the commands, see [development.md](development.md); for how it reads the rules, see [rules.md](rules.md).
+
+Nearly all of the app runs in the browser. The server only prepares the previews of shared links, signs players in, keeps the fights that they save in their account, and passes lists on from Yellowscribe.
+
+```mermaid
+flowchart TD
+    export[("Wahapedia export")] -- "npm run update-units" --> importer["Import<br>src/catalogue/import"]
+    importer --> data[("public/units.json<br>public/details.json")]
+    data --> catalogue["Catalogue<br>src/catalogue"]
+    catalogue --> battle["Battle<br>src/battle"]
+    lists["Army lists<br>src/lists"] --> battle
+    panels["Panels<br>src/components/battle"] <--> battle
+    battle -- "getFight()" --> fight["Fight"]
+    fight --> worker["Simulation worker<br>src/simulation"]
+    worker -- "SimulationResult" --> results["Charts and tables<br>src/components/results"]
+    battle --> ranking["Best attackers<br>ranking workers"]
+    battle <-- "SharedFight" --> links["Links and saved fights<br>src/battle/share.ts"]
+    links <--> server["Server<br>previews, accounts"]
+```
+
+## From the export to the catalogue
+
+`npm run update-units` ([scripts/update-units.ts](../scripts/update-units.ts)) downloads the tables of the Wahapedia export, and `buildCatalogue()` in [src/catalogue/import](../src/catalogue/import/index.ts) combines them into units, stratagems, detachments and enhancements. Most of the work is reading text:
+
+- **Wargear options** ([options.ts](../src/catalogue/import/options.ts)) become limits on each weapon: who can take it, how many, and what it replaces or comes with.
+- **Abilities** ([abilities.ts](../src/catalogue/import/abilities.ts)) are read sentence by sentence. [phrases.ts](../src/catalogue/import/phrases.ts) has the phrases that it knows, such as a re-roll, a modifier or a condition. Each phrase that matches becomes part of an `Effect` and is removed, so that what's left shows what isn't understood. A rule with nothing that it can read changes nothing in fights.
+- **Stratagems, detachments and army rules** ([stratagems.ts](../src/catalogue/import/stratagems.ts), [detachments.ts](../src/catalogue/import/detachments.ts), [army-rules.ts](../src/catalogue/import/army-rules.ts)) are read the same way, together with the keywords of the units that they're for.
+
+Only the numbers, keywords and effects are saved, in `public/units.json`. `public/details.json` has what only the full profiles show: the names of the abilities and the faction keywords. Neither file has the text of the rules, and neither is in git. The types of the catalogue are in [src/catalogue/types.ts](../src/catalogue/types.ts), and the effects that the simulation knows in [src/simulation/effects.ts](../src/simulation/effects.ts).
+
+In the browser, `useCatalogue()` ([src/hooks/catalogue.ts](../src/hooks/catalogue.ts)) loads the units, and [src/catalogue/search.ts](../src/catalogue/search.ts) groups them by army and finds them by name.
+
+## A battle
+
+A `Battle` ([src/battle/types.ts](../src/battle/types.ts)) is everything that the player has set up: the attacker and the defender, shooting or fighting, the situation, a stratagem for each side, the detachments of each army, and the units that attack the same target afterwards.
+
+Each `BattleUnit` has its own copy of its datasheets, so that the player can change anything about it: the unit and the characters attached to it, its models, weapons, wargear, abilities and enhancement. [src/battle/unit.ts](../src/battle/unit.ts) creates units, attaches characters and changes their weapons and wargear within the limits of the options. Once the catalogue loads, [refresh.ts](../src/battle/refresh.ts) gives the units of a remembered or saved fight the latest rules of their datasheets, and keeps what the player chose.
+
+The panels in [src/components/battle](../src/components/battle/index.tsx) show the battle and change it. The browser remembers it between visits with `useStoredState()`.
+
+## From a battle to a fight
+
+`getFight()` in [src/battle/simulation.ts](../src/battle/simulation.ts) turns a battle into a `Fight` ([src/simulation/types.ts](../src/simulation/types.ts)), which is all that the simulation needs:
+
+- **The attack:** each weapon that the unit uses for this type of attack, with how many of it, its profile and its effects. The rules of the army, the detachments, the enhancement and the stratagem are added first, each to the models that it's for.
+- **The target:** its models in groups with the same characteristics, in the order in which the defender loses them, with their keywords and effects.
+
+The simulation knows nothing about datasheets, armies or the player's choices. A rule that only changes some models, such as a shield generator, makes a group of its own, so that it can't reach the rest of the unit.
+
+## Playing out a fight
+
+[useAnalysis()](../src/hooks/analysis.ts) sends each new fight to a web worker ([src/simulation/worker.ts](../src/simulation/worker.ts)), so that the page stays smooth. A newer fight stops the one before, and the page keeps showing the last result until the new one is ready.
+
+`simulate()` ([simulate.ts](../src/simulation/simulate.ts)) plays the fight out 10,000 times, or as few as 500 if it has a huge number of attacks:
+
+1. `resolveAttack()` ([resolve.ts](../src/simulation/resolve.ts)) works out everything about each weapon that doesn't need dice: what it hits on and its abilities, and against each group of the target what it wounds on, the save, Feel No Pain and the re-rolls.
+2. For each run, `attackWith()` ([attack.ts](../src/simulation/attack.ts)) rolls every attack of each weapon through the steps of the core rules, and `DefendingUnit` ([unit.ts](../src/simulation/unit.ts)) keeps track of the wounds of the target.
+3. `Activation` ([activation.ts](../src/simulation/activation.ts)) holds what a side can only use a few times, such as a Miracle dice or a Command Re-roll, and spends it where it's worth most. For the defender's last model, [survival.ts](../src/simulation/survival.ts) works out its exact chance to survive with and without it.
+4. `Recorder` ([recorder.ts](../src/simulation/recorder.ts)) counts each step of each weapon, and the chance of every result.
+
+The dice come from a fixed seed, so the same fight always gives the same numbers, in the browser and on the server. After the result, [repeats.ts](../src/simulation/repeats.ts) works out how many activations like this one it takes to destroy the unit. With several attackers, [sequence.ts](../src/simulation/sequence.ts) plays them out one after the other against the same target.
+
+The charts and tables of [src/components/results](../src/components/results/index.tsx) draw the result.
+
+## Best attackers
+
+[src/battle/ranking.ts](../src/battle/ranking.ts) ranks the units of an army or of an imported list against the defender. For an army, it looks for the weapons that do the most damage, one change at a time, and pairs units with their best characters. [src/hooks/ranking.ts](../src/hooks/ranking.ts) shares the units between up to six workers ([ranking-worker.ts](../src/battle/ranking-worker.ts)), and shows the list once all of them are ranked.
+
+## Army lists
+
+[src/lists](../src/lists/read.ts) reads lists in every format that it knows: rosters of BattleScribe and New Recruit (.ros, .rosz and JSON, with its own XML parser and zip reader), the text of the official app, New Recruit and ListForge, and lists that Yellowscribe keeps under a code. Browsers can't ask Yellowscribe themselves, so [src/app/api/yellowscribe](../src/app/api/yellowscribe/route.ts) does. [match.ts](../src/lists/match.ts) finds the army, the detachments and the units in the catalogue, and sets each unit up as the list has it, with what couldn't be found.
+
+The browser keeps up to 20 lists as they were read ([stored.ts](../src/lists/stored.ts)), and matches them again each time they open, so that they get the latest datasheets.
+
+## Links and saved fights
+
+A link carries a `SharedFight` ([src/battle/share.ts](../src/battle/share.ts)): the ids of the datasheets, stratagems, detachments and enhancements, and only what the player changed about them, so that it stays short. Opening `/fight/<code>` rebuilds the fight from the catalogue, with the latest rules.
+
+The page of a link plays the fight out on the server too, for the title and picture of its preview ([src/server/fight-preview.ts](../src/server/fight-preview.ts) and [opengraph-image.tsx](<../src/app/fight/[code]/opengraph-image.tsx>)). It uses the same simulation and seed, so the preview shows what the app does.
+
+Saved fights, attackers and defenders are kept the same way as links. Without an account they're in the browser. With one, they go through tRPC ([src/server/api/routers/fights.ts](../src/server/api/routers/fights.ts)) to PostgreSQL ([src/server/db/schema.ts](../src/server/db/schema.ts)). Better Auth signs players in with Google or Discord ([src/server/auth.ts](../src/server/auth.ts)), and is off without their credentials.
+
+## Pages
+
+| Route                    | What it is                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| `/`                      | The app, `BattleSimulator` in [src/components/battle](../src/components/battle/index.tsx). |
+| `/fight/<code>`          | The app with a shared fight, and its preview.                                              |
+| `/how-it-works`          | How a fight is played out, for players.                                                    |
+| `/changelog`             | What's new, read from [CHANGELOG.md](../CHANGELOG.md) when the app is built.               |
+| `/privacy`, `/terms`     | The small print.                                                                           |
+| `/api/auth`, `/api/trpc` | Signing in, and the saved fights of accounts.                                              |
+| `/api/yellowscribe`      | Lists from Yellowscribe.                                                                   |
+
+[public/sw.js](../public/sw.js) keeps every page and the unit data working without a connection, see [development.md](development.md#without-a-connection).
+
+## Where a change goes
+
+| To change                             | Look in                                                                                                   |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| How an ability or stratagem is read   | [phrases.ts](../src/catalogue/import/phrases.ts) and [abilities.ts](../src/catalogue/import/abilities.ts) |
+| Which weapons a unit can take         | [options.ts](../src/catalogue/import/options.ts) and [src/battle/unit.ts](../src/battle/unit.ts)          |
+| A core rule, such as a weapon ability | [resolve.ts](../src/simulation/resolve.ts) and [attack.ts](../src/simulation/attack.ts)                   |
+| What a rule adds to a fight           | [src/battle/simulation.ts](../src/battle/simulation.ts)                                                   |
+| How a rule is described to players    | [src/battle/describe.ts](../src/battle/describe.ts)                                                       |
+| A chart or table                      | [src/components/results](../src/components/results/index.tsx)                                             |
+| A format of army lists                | [src/lists/read.ts](../src/lists/read.ts)                                                                 |
+
+Each of these has tests in the `tests` folder next to it. A rule gets a test with the situation that it's for.

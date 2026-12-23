@@ -1,0 +1,14 @@
+{
+	// Biome formats, sorts the imports and fixes what it safely can on each save, as `npm run check:write` does.
+	"editor.formatOnSave": true,
+	"editor.codeActionsOnSave": {
+		"source.fixAll.biome": "explicit",
+		"source.organizeImports.biome": "explicit"
+	},
+	"[javascript][typescript][typescriptreact][json][jsonc][css][markdown]": {
+		"editor.defaultFormatter": "biomejs.biome"
+	},
+	// The project's own TypeScript, which is newer than the one that comes with VS Code.
+	"typescript.tsdk": "node_modules/typescript/lib",
+	"typescript.enablePromptUseWorkspaceTsdk": true
+}
