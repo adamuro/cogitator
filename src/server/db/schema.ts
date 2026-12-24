@@ -1,5 +1,6 @@
-import { index, pgTableCreator } from "drizzle-orm/pg-core";
+import { index, pgTableCreator, primaryKey } from "drizzle-orm/pg-core";
 import type { SharedFight } from "@/battle/share";
+import type { ReadList } from "@/lists/types";
 
 /**
  * Every table starts with "cogitator_", so that the database can be shared with other projects.
@@ -114,4 +115,29 @@ export const fights = createTable(
 		createdAt: d.timestamp({ withTimezone: true }).notNull().defaultNow(),
 	}),
 	(t) => [index("cogitator_fight_user_idx").on(t.userId, t.createdAt)],
+);
+
+/**
+ * The army lists that players imported, as they were read, so that their names are looked up in the catalogue again
+ * each time that they're opened. The browser gives each one its id, which only has to differ from the player's other
+ * lists.
+ */
+export const armyLists = createTable(
+	"army_list",
+	(d) => ({
+		userId: d
+			.text()
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		id: d.text().notNull(),
+		/** What the app calls it, as matching it named it when it was imported. */
+		name: d.text().notNull(),
+		/** The army that it's for, if that's known. */
+		army: d.text(),
+		/** How many units it has, attached characters counted with their units. */
+		size: d.integer().notNull(),
+		list: d.jsonb().$type<ReadList>().notNull(),
+		importedAt: d.timestamp({ withTimezone: true }).notNull(),
+	}),
+	(t) => [primaryKey({ columns: [t.userId, t.id] })],
 );

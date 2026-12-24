@@ -2,7 +2,7 @@
 
 How Cogitator turns the datasheets into a fight and the fight into charts. For setting the app up and the commands, see [development.md](development.md); for how it reads the rules, see [rules.md](rules.md).
 
-Nearly all of the app runs in the browser. The server only prepares the previews of shared links, signs players in, keeps the fights that they save in their account, and passes lists on from Yellowscribe.
+Nearly all of the app runs in the browser. The server only prepares the previews of shared links, signs players in, keeps the fights that they save and the lists that they import in their account, and passes lists on from Yellowscribe.
 
 ```mermaid
 flowchart TD
@@ -72,7 +72,7 @@ The charts and tables of [src/components/results](../src/components/results/inde
 
 [src/lists](../src/lists/read.ts) reads lists in every format that it knows: rosters of BattleScribe and New Recruit (.ros, .rosz and JSON, with its own XML parser and zip reader), the text of the official app, New Recruit and ListForge, and lists that Yellowscribe keeps under a code. Browsers can't ask Yellowscribe themselves, so [src/app/api/yellowscribe](../src/app/api/yellowscribe/route.ts) does. [match.ts](../src/lists/match.ts) finds the army, the detachments and the units in the catalogue, and sets each unit up as the list has it, with what couldn't be found.
 
-The browser keeps up to 20 lists as they were read ([stored.ts](../src/lists/stored.ts)), and matches them again each time they open, so that they get the latest datasheets.
+The browser keeps up to 20 lists as they were read ([stored.ts](../src/lists/stored.ts)), and matches them again each time they open, so that they get the latest datasheets. Once the player signs in, their account keeps them instead ([imported-lists.tsx](../src/hooks/imported-lists.tsx), [lists.ts](../src/server/api/routers/lists.ts)). Each list goes to the browser first and moves to the account as soon as it can be reached, so that importing works without a connection too.
 
 ## Links and saved fights
 
@@ -91,7 +91,7 @@ Saved fights, attackers and defenders are kept the same way as links. Without an
 | `/how-it-works`          | How a fight is played out, for players.                                                    |
 | `/changelog`             | What's new, read from [CHANGELOG.md](../CHANGELOG.md) when the app is built.               |
 | `/privacy`, `/terms`     | The small print.                                                                           |
-| `/api/auth`, `/api/trpc` | Signing in, and the saved fights of accounts.                                              |
+| `/api/auth`, `/api/trpc` | Signing in, and the saved fights and imported lists of accounts.                           |
 | `/api/yellowscribe`      | Lists from Yellowscribe.                                                                   |
 
 [public/sw.js](../public/sw.js) keeps every page and the unit data working without a connection, see [development.md](development.md#without-a-connection).

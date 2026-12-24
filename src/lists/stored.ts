@@ -1,8 +1,9 @@
+import { isEqual, type Json } from "@/lib/patch";
 import type { ReadItem, ReadList, ReadUnit } from "./types";
 
 /**
  * A list that the player imported, as it was read. Its names are looked up in the catalogue each time it opens, so that
- * it gets the latest datasheets, and the browser only keeps a little.
+ * it gets the latest datasheets, and the browser and the account only keep a little.
  */
 export interface StoredList {
 	id: string;
@@ -17,29 +18,43 @@ export interface StoredList {
 	list: ReadList;
 }
 
-/** The most lists that the browser keeps. Importing another one forgets the one imported longest ago. */
+/**
+ * The most lists that a player keeps, in the browser or in their account. Importing another one forgets the one
+ * imported longest ago.
+ */
 export const MAX_LISTS = 20;
 
-/** Puts a list first. One that's the same as it, imported again, moves there instead of being kept twice. */
-export function addList(lists: StoredList[], added: StoredList): StoredList[] {
-	const same = JSON.stringify(added.list);
-	return [
-		added,
-		...lists.filter(({ list }) => JSON.stringify(list) !== same),
-	].slice(0, MAX_LISTS);
+/**
+ * Puts lists among the others, newest first, such as one that the player imported, or deleted and took back, or those
+ * that their account takes over from the browser. One that's there already stays as it is. One that's the same as
+ * another, such as a list imported again, is kept once, as the one imported last, and only the newest MAX_LISTS stay.
+ */
+export function mergeLists(
+	lists: StoredList[],
+	added: StoredList[],
+): StoredList[] {
+	const ids = new Set(lists.map(({ id }) => id));
+	const newest = [...added.filter(({ id }) => !ids.has(id)), ...lists].sort(
+		(a, b) => getTime(b) - getTime(a),
+	);
+	const kept: StoredList[] = [];
+	for (const list of newest) {
+		if (kept.length === MAX_LISTS) break;
+		const isKept = kept.some(
+			(other) => other.id === list.id || isSameList(other.list, list.list),
+		);
+		if (!isKept) kept.push(list);
+	}
+	return kept;
 }
 
-/** Puts a list back where it was, as when the player takes back deleting it. */
-export function restoreList(
-	lists: StoredList[],
-	restored: StoredList,
-	index: number,
-): StoredList[] {
-	const others = lists.filter(({ id }) => id !== restored.id);
-	return [...others.slice(0, index), restored, ...others.slice(index)].slice(
-		0,
-		MAX_LISTS,
-	);
+/** Whether two lists were read the same, whatever the order of their keys, which the account can change. */
+function isSameList(a: ReadList, b: ReadList): boolean {
+	return isEqual(a as unknown as Json, b as unknown as Json);
+}
+
+function getTime({ importedAt }: StoredList): number {
+	return Date.parse(importedAt) || 0;
 }
 
 /** The lists that the browser kept, without anything that isn't one, which an earlier version could have left there. */
@@ -47,8 +62,6 @@ export function parseStoredLists(value: unknown): StoredList[] {
 	if (!Array.isArray(value)) return [];
 	return value.filter(isStoredList).slice(0, MAX_LISTS);
 }
-
-type Json = Record<string, unknown>;
 
 function isStoredList(value: unknown): value is StoredList {
 	return (
@@ -96,7 +109,7 @@ function isReadItem(value: unknown): value is ReadItem {
 	);
 }
 
-function isObject(value: unknown): value is Json {
+function isObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

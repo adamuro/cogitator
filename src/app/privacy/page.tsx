@@ -4,6 +4,7 @@ import { TEXT_LINK } from "@/components/ui/text-link";
 import { MAX_BROWSER_FIGHTS, MAX_SAVED_FIGHTS } from "@/lib/saved-fights";
 import { SIGNED_IN_DAYS } from "@/lib/sign-in";
 import { SITE_OWNER } from "@/lib/site";
+import { MAX_LISTS } from "@/lists/stored";
 
 export const metadata: Metadata = {
 	title: "Privacy – Cogitator",
@@ -30,8 +31,8 @@ export default function Privacy() {
 					clearing the site's data in your browser deletes it.
 				</p>
 				<p>
-					The army lists that you import stay in your browser too, also when
-					you're signed in. A Yellowscribe code goes to Yellowscribe through
+					The army lists that you import stay in your browser too, up to{" "}
+					{MAX_LISTS}. A Yellowscribe code goes to Yellowscribe through
 					Cogitator's server, which passes the list on to you and keeps nothing.
 				</p>
 				<p>
@@ -43,9 +44,9 @@ export default function Privacy() {
 			<TextSection title="With an account">
 				<p>
 					Signing in with Google or Discord keeps up to {MAX_SAVED_FIGHTS}{" "}
-					fights, {MAX_SAVED_FIGHTS} attackers and {MAX_SAVED_FIGHTS} defenders
-					in your account, on any device. Those saved in your browser move there
-					when you sign in. For that, Cogitator keeps:
+					fights, {MAX_SAVED_FIGHTS} attackers, {MAX_SAVED_FIGHTS} defenders and{" "}
+					{MAX_LISTS} army lists in your account, on any device. Those in your
+					browser move there when you sign in. For that, Cogitator keeps:
 				</p>
 				<ul className="list-disc space-y-2 pl-5">
 					<li>
@@ -54,6 +55,9 @@ export default function Privacy() {
 					</li>
 					<li>
 						the fights, attackers and defenders that you save, and their names
+					</li>
+					<li>
+						the army lists that you import, with their names, units and wargear
 					</li>
 					<li>
 						when you signed in on each browser, which browser it is, and its IP
@@ -72,9 +76,10 @@ export default function Privacy() {
 				</p>
 				<p>
 					While you're signed in, your browser also keeps your name, email
-					address and picture, and a copy of what you saved in your account, so
-					that Cogitator can show them without a connection. Signing out deletes
-					them from it.
+					address and picture, and a copy of what's in your account, so that
+					Cogitator can show them without a connection. Signing out deletes them
+					from it. A list that you import while your account can't be reached
+					waits in your browser until it can.
 				</p>
 			</TextSection>
 
@@ -122,9 +127,9 @@ export default function Privacy() {
 
 			<TextSection title="How long it's kept">
 				<p>
-					Your account and what you saved in it stay until you delete them. You
-					stay signed in until you sign out, or for {SIGNED_IN_DAYS} days after
-					your last visit.
+					Your account and what's in it stay until you delete them. You stay
+					signed in until you sign out, or for {SIGNED_IN_DAYS} days after your
+					last visit.
 				</p>
 			</TextSection>
 

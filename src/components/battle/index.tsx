@@ -98,6 +98,7 @@ import {
 } from "@/hooks/catalogue";
 import { useColors, useResultColors } from "@/hooks/colors";
 import { useHideOnScrollDown } from "@/hooks/hide-on-scroll";
+import { ImportedListsProvider } from "@/hooks/imported-lists";
 import {
 	SavedFightsProvider,
 	type ShownFight,
@@ -182,7 +183,9 @@ export function BattleSimulator(props: BattleSimulatorProps) {
 	return (
 		<ToastProvider>
 			<SavedFightsProvider canSignIn={props.providers.length > 0}>
-				<Simulator {...props} />
+				<ImportedListsProvider canSignIn={props.providers.length > 0}>
+					<Simulator {...props} />
+				</ImportedListsProvider>
 			</SavedFightsProvider>
 		</ToastProvider>
 	);

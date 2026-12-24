@@ -1,4 +1,5 @@
 import { fightRouter } from "@/server/api/routers/fights";
+import { listRouter } from "@/server/api/routers/lists";
 import { createCallerFactory, createTRPCRouter } from "@/server/api/trpc";
 
 /**
@@ -8,6 +9,7 @@ import { createCallerFactory, createTRPCRouter } from "@/server/api/trpc";
  */
 export const appRouter = createTRPCRouter({
 	fights: fightRouter,
+	lists: listRouter,
 });
 
 // export type definition of API

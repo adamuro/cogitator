@@ -96,7 +96,7 @@ export function UnitBrowser({
 	const [army, setArmy] = useState(initialArmy);
 	const [listId, setListId] = useState<string>();
 	const [query, setQuery] = useState("");
-	const { lists, add, remove, restore } = useImportedLists();
+	const { lists, add, remove, canRemove } = useImportedLists();
 	const list = lists.find(({ id }) => id === listId);
 	const toast = useToast();
 	const bar = useRef<HTMLDivElement>(null);
@@ -126,14 +126,13 @@ export function UnitBrowser({
 
 	/** Deletes a list at once, which the player can take back from the toast. */
 	function deleteList(deleted: StoredList) {
-		const index = lists.indexOf(deleted);
 		remove(deleted.id);
 		open();
 		toast({
 			icon: Trash2,
 			message: "Deleted",
 			name: deleted.name,
-			onUndo: () => restore(deleted, index),
+			onUndo: () => add(deleted),
 		});
 	}
 
@@ -163,7 +162,7 @@ export function UnitBrowser({
 							<ArrowLeft />
 							<span className="truncate">{title}</span>
 						</Button>
-						{list && (
+						{list && canRemove(list.id) && (
 							<Button
 								variant="ghost"
 								size="icon"

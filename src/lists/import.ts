@@ -78,7 +78,10 @@ export function toStoredList(
 	};
 }
 
-/** Lists are only kept in the browser, so a short random id is enough, also where crypto.randomUUID() is missing. */
+/**
+ * A list's id only has to differ from the player's other lists, in the browser and in their account, so a short random id
+ * is enough, also where crypto.randomUUID() is missing.
+ */
 function createId(): string {
 	return Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) =>
 		byte.toString(16).padStart(2, "0"),

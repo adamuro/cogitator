@@ -4,12 +4,13 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 ## 2026-12-24
 
-- A light page, with the cards a little darker than the page. It follows the device at first, and a switch with the sun and the moon at the top of the page changes between light and dark (in the menu on phones). The bar at the top of phones takes the colour of the page too.
-- New colours for the weapons that people with any kind of colour blindness can tell apart. The chance of at least a result is always in the colour of the text, so it never looks like one of the weapons.
-- On phones, a bar at the bottom of the screen shows the result while it's further down the page. Tapping it scrolls there.
-- Each unit in Best attackers has a bar that shows how close it comes to the best one.
-- On tablets, Swap sides and Share at the top of a fight show only their icons, which makes room for the switch between light and dark.
-- On desktops, the figures of the result fill their row evenly, and unit names such as Khorne Berzerkers fit on one line. Under Chance per model, a name that would run into the next one drops the words that it shares with the one before, such as "Champion" after "Khorne Berzerkers", and phones show the chances above the models too.
+- Imported army lists are kept in your account once you sign in, so they're on all your devices. Lists imported before move there, and one imported without a connection follows once there's one.
+- A light page, with the cards a little darker than the page. It follows the device at first, and a switch with the sun and the moon at the top of the page changes between light and dark (in the menu on phones). The bar at the top of phones takes the colour of the page too. ([bf37eff])
+- New colours for the weapons that people with any kind of colour blindness can tell apart. The chance of at least a result is always in the colour of the text, so it never looks like one of the weapons. ([bf37eff])
+- On phones, a bar at the bottom of the screen shows the result while it's further down the page. Tapping it scrolls there. ([bf37eff])
+- Each unit in Best attackers has a bar that shows how close it comes to the best one. ([bf37eff])
+- On tablets, Swap sides and Share at the top of a fight show only their icons, which makes room for the switch between light and dark. ([bf37eff])
+- On desktops, the figures of the result fill their row evenly, and unit names such as Khorne Berzerkers fit on one line. Under Chance per model, a name that would run into the next one drops the words that it shares with the one before, such as "Champion" after "Khorne Berzerkers", and phones show the chances above the models too. ([bf37eff])
 
 ## 2026-12-23
 
@@ -108,6 +109,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
 
+[bf37eff]: https://github.com/adamuro/cogitator/commit/bf37eff
 [902f79c]: https://github.com/adamuro/cogitator/commit/902f79c
 [ade0f3c]: https://github.com/adamuro/cogitator/commit/ade0f3c
 [4ad3fad]: https://github.com/adamuro/cogitator/commit/4ad3fad

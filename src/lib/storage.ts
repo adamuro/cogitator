@@ -20,7 +20,10 @@ export const LAST_SAVED_KEYS = {
 	defender: `${STORAGE_PREFIX}last-saved-defender`,
 };
 
-/** The army lists that the player imported, which are only kept in the browser. */
+/**
+ * The army lists that the player imported in the browser: all of them until they sign in, and then those on their way
+ * to their account.
+ */
 export const LISTS_KEY = `${STORAGE_PREFIX}lists`;
 
 /** The fight that the player wanted to save when they went to sign in, which their account saves once they're back. */
@@ -31,3 +34,6 @@ export const ACCOUNT_KEY = `${STORAGE_PREFIX}account`;
 
 /** The fights that the account had when it was last reached, which are shown while it can't be. */
 export const ACCOUNT_FIGHTS_KEY = `${STORAGE_PREFIX}account-fights`;
+
+/** The army lists that the account had when it was last reached, which are shown while it can't be. */
+export const ACCOUNT_LISTS_KEY = `${STORAGE_PREFIX}account-lists`;

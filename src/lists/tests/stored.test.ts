@@ -1,16 +1,19 @@
 import { describe, expect, it } from "@jest/globals";
 import {
-	addList,
 	MAX_LISTS,
+	mergeLists,
 	parseStoredLists,
-	restoreList,
 	type StoredList,
 } from "../stored";
 
-function createStored(id: string, name = "Intercessor Squad"): StoredList {
+function createStored(
+	id: string,
+	name = "Intercessor Squad",
+	importedAt = "2026-12-22T10:00:00.000Z",
+): StoredList {
 	return {
 		id,
-		importedAt: "2026-12-22T10:00:00.000Z",
+		importedAt,
 		name: `List ${id}`,
 		army: "Space Marines",
 		size: 1,
@@ -21,27 +24,47 @@ function createStored(id: string, name = "Intercessor Squad"): StoredList {
 	};
 }
 
+const ids = (lists: StoredList[]) => lists.map(({ id }) => id);
+
 describe("imported lists", () => {
 	it("come first", () => {
-		const lists = addList([createStored("a", "Captain")], createStored("b"));
+		const lists = mergeLists(
+			[createStored("a", "Captain")],
+			[createStored("b")],
+		);
 
-		expect(lists.map(({ id }) => id)).toEqual(["b", "a"]);
+		expect(ids(lists)).toEqual(["b", "a"]);
 	});
 
 	it("are kept once when they're imported again", () => {
-		const lists = addList(
+		const lists = mergeLists(
 			[createStored("a", "Captain"), createStored("b")],
-			createStored("c"),
+			[createStored("c")],
 		);
 
-		expect(lists.map(({ id }) => id)).toEqual(["c", "a"]);
+		expect(ids(lists)).toEqual(["c", "a"]);
+	});
+
+	it("are the same whatever the order of their keys", () => {
+		const old = createStored("a", "Captain", "2026-12-20T10:00:00.000Z");
+		const unit = old.list.units[0];
+		if (!unit) throw new Error("The unit is missing.");
+		const reordered = {
+			...createStored("b", "Captain"),
+			list: {
+				units: [{ items: unit.items, points: 80, name: "Captain" }],
+				about: old.list.about,
+			},
+		};
+
+		expect(ids(mergeLists([old], [reordered]))).toEqual(["b"]);
 	});
 
 	it("are only kept up to a limit", () => {
 		const many = Array.from({ length: MAX_LISTS }, (_, index) =>
 			createStored(`${index}`, `Unit ${index}`),
 		);
-		const lists = addList(many, createStored("new"));
+		const lists = mergeLists(many, [createStored("new")]);
 
 		expect(lists).toHaveLength(MAX_LISTS);
 		expect(lists[0]?.id).toBe("new");
@@ -49,11 +72,36 @@ describe("imported lists", () => {
 	});
 
 	it("go back where they were when deleting them is taken back", () => {
-		const [a, b, c] = ["a", "b", "c"].map((id) => createStored(id, id));
+		const [a, b, c] = ["12", "11", "10"].map((day) =>
+			createStored(day, day, `2026-12-${day}T10:00:00.000Z`),
+		);
 		if (!a || !b || !c) throw new Error("The lists are missing.");
 
-		expect(restoreList([a, c], b, 1)).toEqual([a, b, c]);
-		expect(restoreList([a, c], b, 5)).toEqual([a, c, b]);
+		expect(mergeLists([a, c], [b])).toEqual([a, b, c]);
+	});
+
+	it("stay as they are when they're there already", () => {
+		const kept = createStored("a");
+		const sent = { ...kept, name: "Sent again" };
+
+		expect(mergeLists([kept], [sent, sent])).toEqual([kept]);
+	});
+
+	it("are put in order when an account takes over those of a browser", () => {
+		const account = ["10", "12"].map((day) =>
+			createStored(`account ${day}`, day, `2026-12-${day}T10:00:00.000Z`),
+		);
+		const browser = [
+			createStored("browser 11", "11", "2026-12-11T10:00:00.000Z"),
+			// The same as one in the account, which it was imported after.
+			createStored("browser 13", "10", "2026-12-13T10:00:00.000Z"),
+		];
+
+		expect(ids(mergeLists(account, browser))).toEqual([
+			"browser 13",
+			"account 12",
+			"browser 11",
+		]);
 	});
 });
 
