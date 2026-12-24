@@ -54,6 +54,7 @@ export function Results({
 				result={result}
 				outcome={outcome}
 				onChoose={onChooseNoun}
+				isOutdated={isOutdated}
 			/>
 			<StepCard result={result} weapons={weapons} />
 			<AttackChart parts={weapons} />

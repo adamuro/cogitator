@@ -15,6 +15,8 @@ interface ShareButtonProps {
 	stratagems: ReadonlyMap<string, Stratagem>;
 	detachments: ReadonlyMap<string, Detachment>;
 	className?: string;
+	/** For a label that only screen readers read where there's little room. */
+	labelClassName?: string;
 }
 
 /** Copies a link to the fight, or opens the share sheet on phones, which reaches the apps players chat in. */
@@ -24,6 +26,7 @@ export function ShareButton({
 	stratagems,
 	detachments,
 	className,
+	labelClassName,
 }: ShareButtonProps) {
 	const [isCopied, setCopied] = useState(false);
 
@@ -62,7 +65,9 @@ export function ShareButton({
 			className={className}
 		>
 			{isCopied ? <Check /> : <Share2 />}
-			<span aria-live="polite">{isCopied ? "Link copied" : "Share"}</span>
+			<span aria-live="polite" className={labelClassName}>
+				{isCopied ? "Link copied" : "Share"}
+			</span>
 		</Button>
 	);
 }

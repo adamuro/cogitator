@@ -304,6 +304,7 @@ function RankedUnits({
 							>
 								<RankedUnit
 									ranking={ranking}
+									best={ranked.rankings[0]?.needed ?? null}
 									onChoose={() =>
 										onChoose({ ...battle, attacker: ranking.unit })
 									}
@@ -380,12 +381,18 @@ function ColumnNames() {
 
 interface RankedUnitProps {
 	ranking: Ranking;
+	/** The fewest points that any unit needs, which come first. */
+	best: number | null;
 	onChoose: () => void;
 }
 
-/** A unit, alone or with a character, with its weapons and numbers. Pressing it makes it the attacker. */
+/**
+ * A unit, alone or with a character, with its weapons and numbers. A bar below shows how it compares with the first
+ * one, which it fills. Pressing it makes it the attacker.
+ */
 function RankedUnit({
 	ranking: { unit, weapons, points, needed, destroyed },
+	best,
 	onChoose,
 }: RankedUnitProps) {
 	return (
@@ -406,6 +413,17 @@ function RankedUnit({
 			<Value label="points needed" isMain>
 				{needed === null ? NO_VALUE : formatPoints(needed)}
 			</Value>
+			{needed !== null && best !== null && (
+				<span
+					aria-hidden
+					className="col-span-full row-start-3 mt-2 h-0.75 overflow-hidden rounded-full bg-foreground/5"
+				>
+					<span
+						style={{ width: `${(best / needed) * 100}%` }}
+						className="block h-full rounded-full bg-primary"
+					/>
+				</span>
+			)}
 		</button>
 	);
 }

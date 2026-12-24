@@ -13,6 +13,9 @@ import { ChartOrTable, TableToggle } from "./table-toggle";
 /** Lines with more points than this only show them on hover. */
 export const MAX_DOTS = 12;
 
+/** Every line of the chance of at least a result: it stands apart from the results colour and from the colours of the weapons. */
+export const AT_LEAST_COLOR = "var(--foreground)";
+
 export interface Line {
 	id: string;
 	/** Lower case, unless it's a name. */

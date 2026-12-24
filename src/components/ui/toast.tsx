@@ -59,7 +59,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 				data-toast
 				role="status"
 				aria-live="polite"
-				className="pointer-events-none fixed inset-x-0 bottom-0 z-60 flex justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6"
+				// Above the bar with the result, while phones show it.
+				className="pointer-events-none fixed inset-x-0 bottom-0 z-60 flex justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-lg:in-data-result-bar:pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+5.25rem)] sm:p-6"
 			>
 				{shown && (
 					<ToastCard
@@ -188,7 +189,7 @@ function ToastCard({ id, toast, onClose }: ToastCardProps) {
 				if (isClosing && event.target === event.currentTarget) onClose(id);
 			}}
 			className={cn(
-				"pointer-events-auto relative flex min-h-14 w-full max-w-md items-center gap-3 overflow-hidden rounded-xl border border-foreground/10 bg-muted py-2 pr-2 pl-3 text-sm text-foreground shadow-xl ring-1 shadow-black/60 ring-black/40",
+				"pointer-events-auto relative flex min-h-14 w-full max-w-md items-center gap-3 overflow-hidden rounded-xl border border-foreground/10 bg-muted py-2 pr-2 pl-3 text-sm text-foreground shadow-(color:--shadow) shadow-xl ring-1 ring-(color:--edge)",
 				isClosing
 					? // It stays faded out until it's gone, instead of showing again for a moment.
 						"pointer-events-none animate-out duration-150 ease-in fade-out-0 fill-mode-forwards zoom-out-95 slide-out-to-bottom-2"

@@ -147,7 +147,7 @@ export function UnitSetup({
 					/>
 				</div>
 			)}
-			<div className="flex gap-2">
+			<div className="flex gap-1.5">
 				<UnitPicker
 					title={`Choose the ${side}`}
 					side={side}
@@ -158,7 +158,7 @@ export function UnitSetup({
 				>
 					<button
 						type="button"
-						className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg bg-muted px-4 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+						className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg bg-muted py-2.5 pr-3 pl-4 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 					>
 						{main.custom ? "Choose another unit" : main.name}
 						<ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
@@ -168,7 +168,7 @@ export function UnitSetup({
 				<SavedUnitsMenu {...saved} />
 			</div>
 			{attached.map((part) => (
-				<div key={part.id} className="flex gap-2">
+				<div key={part.id} className="flex gap-1.5">
 					<div className="min-w-0 flex-1 rounded-lg bg-muted px-4 py-2.5 leading-tight font-medium">
 						{part.name}
 					</div>

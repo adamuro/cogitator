@@ -11,12 +11,9 @@ import { useTitledTooltip, useTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { getTicks, XAxis, YAxis } from "./axis";
 import { Legend } from "./legend";
-import { MAX_DOTS, Path } from "./line-chart";
+import { AT_LEAST_COLOR, MAX_DOTS, Path } from "./line-chart";
 import { NumberTable } from "./number-table";
 import { ChartOrTable } from "./table-toggle";
-
-/** The line stands apart from the columns, and from the colours of the weapons. */
-const AT_LEAST_COLOR = "var(--foreground)";
 
 interface DistributionChartProps {
 	/** The chance of each exact result, indexed by that result. */

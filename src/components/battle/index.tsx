@@ -86,6 +86,7 @@ import { Results } from "@/components/results";
 import { getAttackerParts } from "@/components/results/attackers";
 import { PartChoice } from "@/components/results/part-choice";
 import { SequenceResults } from "@/components/results/sequence-results";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import { type Toast, ToastProvider, useToast } from "@/components/ui/toast";
 import { pickAttack, useAnalysis, useSequence } from "@/hooks/analysis";
@@ -137,9 +138,11 @@ function getFirstFolded(): Folded {
 	return matchMedia("(min-width: 64rem)").matches ? NOT_FOLDED : ALL_FOLDED;
 }
 
-/** The widths of the columns. The units share a column on smaller screens. */
-const PANEL_WIDTH = "clamp(18rem,22vw,28rem)";
-const SIDEBAR_WIDTH = "clamp(20rem,22vw,28rem)";
+/**
+ * The widths of the columns, with room for the name of a unit like "Khorne Berzerkers" on one line. The units share a
+ * column on smaller screens.
+ */
+const PANEL_WIDTH = "clamp(20.5rem,23vw,28rem)";
 const FOLDED_WIDTH = "3.5rem";
 
 /** Which of several attackers is on show. */
@@ -571,14 +574,22 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					{!isOpening && isComplete && (
 						<div className="hidden md:flex">
 							{onSwap && (
-								<Button variant="ghost" size="sm" onClick={onSwap}>
+								<Button
+									variant="ghost"
+									size="sm"
+									title="Swap sides"
+									onClick={onSwap}
+								>
 									<ArrowLeftRight />
-									Swap sides
+									{/* Only the icons on narrow screens, which leaves the logo room. */}
+									<span className="max-lg:sr-only">Swap sides</span>
 								</Button>
 							)}
-							<ShareButton {...shareProps} />
+							<ShareButton {...shareProps} labelClassName="max-lg:sr-only" />
 						</div>
 					)}
+					{/* Phones have it in the menu. Apart from the buttons, so that it isn't pressed for one of them. */}
+					<ThemeSwitch className="mr-4 ml-3 self-center max-md:hidden" />
 					<AccountMenu providers={providers} />
 				</div>
 			</header>
@@ -608,7 +619,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						{
 							"--attacker": folded.attacker ? FOLDED_WIDTH : PANEL_WIDTH,
 							"--defender": folded.defender ? FOLDED_WIDTH : PANEL_WIDTH,
-							"--sidebar": isAllFolded ? FOLDED_WIDTH : SIDEBAR_WIDTH,
+							"--sidebar": isAllFolded ? FOLDED_WIDTH : PANEL_WIDTH,
 						} as CSSProperties
 					}
 					className="transition-[grid-template-columns] duration-300 lg:grid lg:grid-cols-[var(--sidebar)_minmax(0,1fr)] wide:grid-cols-[var(--attacker)_minmax(0,1fr)_var(--defender)]"

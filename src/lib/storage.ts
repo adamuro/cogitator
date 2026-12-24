@@ -4,6 +4,9 @@ export const STORAGE_PREFIX = "cogitator-";
 /** The fight that the app shows again when it's opened. */
 export const BATTLE_KEY = `${STORAGE_PREFIX}battle`;
 
+/** The theme that the player switched to, while it isn't the one that their device is set to. */
+export const THEME_KEY = `${STORAGE_PREFIX}theme`;
+
 /** Where earlier versions remembered the fight that the player could go back to, which is now forgotten on reload. */
 export const OLD_ASIDE_KEY = `${STORAGE_PREFIX}aside`;
 

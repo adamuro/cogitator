@@ -16,6 +16,31 @@
 	}
 }
 
+/*
+ * The light page: on devices that are set to light, unless the player switched to dark, and wherever they switched to
+ * light. The dark one is the other way round.
+ */
+@custom-variant light {
+	&:where([data-theme="light"], [data-theme="light"] *) {
+		@slot;
+	}
+	@media (prefers-color-scheme: light) {
+		&:where(:not([data-theme="dark"], [data-theme="dark"] *)) {
+			@slot;
+		}
+	}
+}
+@custom-variant dark {
+	&:where([data-theme="dark"], [data-theme="dark"] *) {
+		@slot;
+	}
+	@media not all and (prefers-color-scheme: light) {
+		&:where(:not([data-theme="light"], [data-theme="light"] *)) {
+			@slot;
+		}
+	}
+}
+
 @theme inline {
 	--font-sans: var(--font-mona), ui-sans-serif, system-ui, sans-serif;
 
@@ -47,6 +72,8 @@
 	--color-selected: var(--selected);
 	--color-selected-hover: var(--selected-hover);
 	--color-selected-foreground: var(--selected-foreground);
+	--color-knob: var(--knob);
+	--shadow-knob: 0 1px 3px var(--knob-shadow);
 
 	/* A line that shrinks away while the time for something runs out, as long as its element sets the duration. */
 	--animate-countdown: countdown linear forwards;
@@ -69,6 +96,12 @@
 	--ring: #8d96a5;
 	--foreground: #f3f4f6;
 	--muted-foreground: #9aa2af;
+	/* What lifts floating parts, such as toasts, off the page. */
+	--shadow: rgb(0 0 0 / 0.6);
+	--edge: rgb(0 0 0 / 0.4);
+	/* The knob of a switch, which stands out from its track. */
+	--knob: #3a404b;
+	--knob-shadow: rgb(0 0 0 / 0.5);
 
 	/* The results, and everything that's switched on. */
 	--primary: #838eed;
@@ -77,18 +110,55 @@
 	--selected-foreground: color-mix(in oklab, var(--primary) 35%, white);
 
 	/*
-	 * Weapons, in a band of lightness that stays readable on the cards. Neighbours stay apart, also for
-	 * colour-blind players, and the first four stay apart from the colour of the results.
+	 * Weapons, in the order in which they get them. The first five stay apart from each other for every kind of
+	 * colour blindness, and so does each with the next. All of them stand out from the cards.
 	 */
-	--weapon-0: #c58e38;
-	--weapon-1: #05b3a5;
-	--weapon-2: #b65780;
-	--weapon-3: #588702;
-	--weapon-4: #19a6e3;
-	--weapon-5: #b95d2f;
-	--weapon-6: #ba7cc8;
-	--weapon-7: #30a471;
+	--weapon-0: #cc9b17;
+	--weapon-1: #19c3cb;
+	--weapon-2: #d86685;
+	--weapon-3: #6f802d;
+	--weapon-4: #1478c4;
+	--weapon-5: #ffa286;
+	--weapon-6: #8a58a5;
+	--weapon-7: #ada2ff;
 	--weapon-other: #7b828e;
+}
+
+/* The same page in light colours, where the cards are a little darker than the page. */
+:root {
+	@variant light {
+		color-scheme: light;
+
+		--background: #ffffff;
+		--card: #f4f5f7;
+		--popover: #ffffff;
+		--muted: #eaecf0;
+		--accent: #dfe2e7;
+		--border: #e1e4e9;
+		--ring: #737b88;
+		--foreground: #14161a;
+		--muted-foreground: #5d6573;
+		--shadow: rgb(20 22 26 / 0.12);
+		--edge: rgb(20 22 26 / 0.06);
+		--knob: #ffffff;
+		--knob-shadow: rgb(20 22 26 / 0.28);
+
+		--primary: #4f5bd3;
+		--selected-foreground: color-mix(in oklab, var(--primary) 60%, black);
+
+		/*
+		 * The same colours, darker. The sixth and the last stand out from the cards less than in the dark, which the
+		 * names beside the colours and the tables of the charts make up for.
+		 */
+		--weapon-0: #ac8206;
+		--weapon-1: #009ba1;
+		--weapon-2: #b04e69;
+		--weapon-3: #57651b;
+		--weapon-4: #0663a6;
+		--weapon-5: #e68568;
+		--weapon-6: #74488b;
+		--weapon-7: #9e95e8;
+	}
 }
 
 @layer base {

@@ -5,7 +5,7 @@ import {
 	NEGLIGIBLE_CHANCE,
 	type Outcome,
 } from "@/battle/outcome";
-import { type Line, LineChart } from "./line-chart";
+import { AT_LEAST_COLOR, type Line, LineChart } from "./line-chart";
 import type { PartSummary } from "./parts";
 
 /** Huge results only show every second number, or fewer. */
@@ -40,8 +40,7 @@ export function AtLeastChart({ outcome, all, parts }: AtLeastChartProps) {
 		{
 			id: "all",
 			name: all,
-			// Later parts can have a colour close to the one of the results.
-			color: isSplit ? "var(--foreground)" : "var(--primary)",
+			color: AT_LEAST_COLOR,
 			values: getValues(chances),
 			isFilled: true,
 		},

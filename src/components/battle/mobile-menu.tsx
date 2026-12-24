@@ -2,6 +2,7 @@
 
 import { ArrowLeftRight, Menu, Undo2, X } from "lucide-react";
 import { type ComponentProps, useState } from "react";
+import { ThemeRow } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import {
 	Sheet,
@@ -62,33 +63,33 @@ export function MobileMenu({
 					</SheetClose>
 					<SheetTitle className="sr-only">Menu</SheetTitle>
 				</div>
-				{(back || onSwap || share) && (
-					<div className="grid shrink-0 border-b p-2">
-						{back && (
-							<SheetClose asChild>
-								<Button
-									variant="ghost"
-									title={back.title}
-									onClick={back.onBack}
-									className={ITEM}
-								>
-									<Undo2 />
-									<span className="truncate">{back.label}</span>
-								</Button>
-							</SheetClose>
-						)}
-						{onSwap && (
-							<SheetClose asChild>
-								<Button variant="ghost" onClick={onSwap} className={ITEM}>
-									<ArrowLeftRight />
-									Swap sides
-								</Button>
-							</SheetClose>
-						)}
-						{/* It stays open, so that it can say that the link was copied. */}
-						{share && <ShareButton {...share} className={ITEM} />}
-					</div>
-				)}
+				<div className="grid shrink-0 border-b p-2">
+					{back && (
+						<SheetClose asChild>
+							<Button
+								variant="ghost"
+								title={back.title}
+								onClick={back.onBack}
+								className={ITEM}
+							>
+								<Undo2 />
+								<span className="truncate">{back.label}</span>
+							</Button>
+						</SheetClose>
+					)}
+					{onSwap && (
+						<SheetClose asChild>
+							<Button variant="ghost" onClick={onSwap} className={ITEM}>
+								<ArrowLeftRight />
+								Swap sides
+							</Button>
+						</SheetClose>
+					)}
+					{/* It stays open, so that it can say that the link was copied. */}
+					{share && <ShareButton {...share} className={ITEM} />}
+					{/* Here too, so that the player sees the colours change. */}
+					<ThemeRow className={ITEM} />
+				</div>
 				<h2 className="px-3 pt-4 text-sm font-medium">Saved fights</h2>
 				<SavedFights
 					{...savedFights}

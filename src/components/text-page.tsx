@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/logo";
 import { PageLinks } from "@/components/page-links";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { TEXT_LINK } from "@/components/ui/text-link";
 import { SITE_CONTACT } from "@/lib/site";
 
@@ -13,19 +14,21 @@ interface TextPageProps {
 }
 
 /**
- * A page of text: the logo back to the app, the text in a column that's easy to read, and the other pages. Its end
- * leaves out the date of the unit data, which would load all of the units.
+ * A page of text: the logo back to the app with the switch between light and dark, the text in a column that's easy to
+ * read, and the other pages. Its end leaves out the date of the unit data, which would load all of the units.
  */
 export function TextPage({ title, updated, children }: TextPageProps) {
 	return (
 		<>
-			<header className="flex h-14 items-center justify-center border-b px-5">
+			<header className="grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b px-2 md:px-5">
 				<Link
 					href="/"
-					className="flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+					className="col-start-2 flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
 				>
 					<Logo />
 				</Link>
+				{/* Where the account is in the app. */}
+				<ThemeSwitch className="col-start-3 justify-self-end max-md:mr-2" />
 			</header>
 			<main className="mx-auto max-w-2xl px-5 pt-10 pb-16 leading-relaxed text-pretty text-muted-foreground">
 				<h1 className="text-4xl font-bold text-foreground [font-stretch:115%]">

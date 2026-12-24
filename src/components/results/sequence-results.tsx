@@ -69,6 +69,7 @@ export function SequenceResults({
 				result={total}
 				outcome={outcome}
 				onChoose={onChooseNoun}
+				isOutdated={isOutdated}
 			/>
 			<AttackerTable
 				analysis={analysis}

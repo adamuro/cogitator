@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
 	formatChance,
 	formatMeasure,
@@ -16,6 +16,7 @@ import type { SimulationResult } from "@/simulation/types";
 import { Card } from "./card";
 import { DistributionChart } from "./distribution-chart";
 import { type Figure, Figures, getSpread } from "./figures";
+import { ResultBar } from "./result-bar";
 import { TableToggle } from "./table-toggle";
 
 interface ResultCardProps {
@@ -25,26 +26,36 @@ interface ResultCardProps {
 	outcome: Outcome;
 	/** Measures the whole result in models or in wounds. */
 	onChoose: (noun: Outcome["noun"]) => void;
+	/** Set while a newer result is simulated. */
+	isOutdated: boolean;
 }
 
-/** The result of the whole attack, which comes first. */
+/** The result of the whole attack, which comes first, and stays in view on phones while it's further down the page. */
 export function ResultCard({
 	title,
 	defender,
 	result,
 	outcome,
 	onChoose,
+	isOutdated,
 }: ResultCardProps) {
 	const [isTable, setIsTable] = useState(false);
+	const figuresRef = useRef<HTMLDivElement>(null);
 	const { noun, verb, total, mean, chances } = outcome;
 	const outcomes = getOutcomes(result);
 	const other = outcomes.find((each) => each.noun !== noun);
 	const points = getPoints(defender);
 	const pointsLost = getPointsLost(defender, result);
 
+	const main: Figure = {
+		label: `${formatMeasure(noun, verb)} on average`,
+		value: formatNumber(mean),
+		total,
+	};
+	const destroyed = formatChance(result.destroyed);
 	const figures: Figure[] = [
 		...getSpread(outcome),
-		{ label: "destroyed", value: formatChance(result.destroyed) },
+		{ label: "destroyed", value: destroyed },
 	];
 	if (other) {
 		figures.push({
@@ -82,13 +93,14 @@ export function ResultCard({
 				</div>
 			}
 		>
-			<Figures
-				main={{
-					label: `${formatMeasure(noun, verb)} on average`,
-					value: formatNumber(mean),
-					total,
-				}}
-				figures={figures}
+			<div ref={figuresRef}>
+				<Figures main={main} figures={figures} />
+			</div>
+			<ResultBar
+				target={figuresRef}
+				main={main}
+				destroyed={destroyed}
+				isOutdated={isOutdated}
 			/>
 			<div className="mt-6 flex grow flex-col">
 				<DistributionChart

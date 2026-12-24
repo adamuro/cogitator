@@ -9,8 +9,12 @@ export const SITE_TITLE =
 export const SITE_DESCRIPTION =
 	"Free Warhammer 40k damage calculator for 11th edition. Pick an attacker and a defender, add stratagems, and see how the fight usually ends.";
 
-/** The colour of the page, which phones give their address bars, and installed apps their windows. */
+/**
+ * The colour of the dark page, which phones give their address bars, and installed apps their windows. Devices set to
+ * light show the light page, with light address bars, and so do others once the player switches to it.
+ */
 export const SITE_BACKGROUND = "#0b0c0e";
+export const SITE_LIGHT_BACKGROUND = "#ffffff";
 
 /** Who runs the app, as its pages of small print name them. */
 export const SITE_OWNER = "Adam Turowski";

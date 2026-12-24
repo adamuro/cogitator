@@ -4,13 +4,14 @@ import type { Metadata, Viewport } from "next";
 import { Mona_Sans } from "next/font/google";
 
 import { OfflineSupport } from "@/components/offline-support";
-import {
-	SITE_BACKGROUND,
-	SITE_DESCRIPTION,
-	SITE_TITLE,
-	SITE_URL,
-} from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { BATTLE_KEY } from "@/lib/storage";
+import {
+	DARK_DEVICES,
+	LIGHT_DEVICES,
+	THEME_BACKGROUNDS,
+	THEME_SCRIPT,
+} from "@/lib/theme";
 import { TRPCReactProvider } from "@/trpc/react";
 
 export const metadata: Metadata = {
@@ -22,14 +23,20 @@ export const metadata: Metadata = {
 	alternates: { canonical: "./" },
 	openGraph: { type: "website", siteName: "Cogitator", url: "./" },
 	twitter: { card: "summary_large_image" },
-	// An app that's installed on an iPhone has a black bar at the top, like the page.
-	appleWebApp: { title: "Cogitator", statusBarStyle: "black" },
+	// An app that's installed on an iPhone colours the bar at the top like the page.
+	appleWebApp: { title: "Cogitator", statusBarStyle: "default" },
 };
 
-/** Phones colour their address bars like the page, which is always dark. */
+/**
+ * Phones colour their address bars like the page, which is light or dark as the device is set, unless the player
+ * switched to the other theme.
+ */
 export const viewport: Viewport = {
-	themeColor: SITE_BACKGROUND,
-	colorScheme: "dark",
+	themeColor: [
+		{ media: LIGHT_DEVICES, color: THEME_BACKGROUNDS.light },
+		{ media: DARK_DEVICES, color: THEME_BACKGROUNDS.dark },
+	],
+	colorScheme: "light dark",
 };
 
 /** Marks the page before it's shown when the app remembers a fight, which the page then waits for. */
@@ -45,12 +52,14 @@ export default function RootLayout({
 	children,
 }: Readonly<{ children: React.ReactNode }>) {
 	return (
-		// React doesn't know about the attribute that the script adds.
+		// React doesn't know about the attributes that the scripts add.
 		<html lang="en" className={mona.variable} suppressHydrationWarning>
 			<head>
 				<script
-					// biome-ignore lint/security/noDangerouslySetInnerHtml: a fixed script of our own
-					dangerouslySetInnerHTML={{ __html: SAVED_FIGHT_SCRIPT }}
+					// biome-ignore lint/security/noDangerouslySetInnerHtml: fixed scripts of our own
+					dangerouslySetInnerHTML={{
+						__html: SAVED_FIGHT_SCRIPT + THEME_SCRIPT,
+					}}
 				/>
 			</head>
 			<body className="min-h-screen">

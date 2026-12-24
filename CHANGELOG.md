@@ -2,13 +2,22 @@
 
 What changed in Cogitator, newest first. Each line links to the commits that made it. The units and their rules also update every Monday, and those updates aren't listed here. The [What's new](https://www.cogitator.pro/changelog) page of the site shows the same lines, apart from those for developers.
 
+## 2026-12-24
+
+- A light page, with the cards a little darker than the page. It follows the device at first, and a switch with the sun and the moon at the top of the page changes between light and dark (in the menu on phones). The bar at the top of phones takes the colour of the page too.
+- New colours for the weapons that people with any kind of colour blindness can tell apart. The chance of at least a result is always in the colour of the text, so it never looks like one of the weapons.
+- On phones, a bar at the bottom of the screen shows the result while it's further down the page. Tapping it scrolls there.
+- Each unit in Best attackers has a bar that shows how close it comes to the best one.
+- On tablets, Swap sides and Share at the top of a fight show only their icons, which makes room for the switch between light and dark.
+- On desktops, the figures of the result fill their row evenly, and unit names such as Khorne Berzerkers fit on one line. Under Chance per model, a name that would run into the next one drops the words that it shares with the one before, such as "Champion" after "Khorne Berzerkers", and phones show the chances above the models too.
+
 ## 2026-12-23
 
 - For developers: the repository has a README with screenshots, the MIT license, a guide for contributors, a code of conduct, a security policy and forms for issues. ([902f79c])
 - For developers: this changelog, in `CHANGELOG.md`. ([ade0f3c])
 - A What's new page shows this changelog on the site, linked at the end of every page. ([4ad3fad])
 - For developers: CI also runs Biome and the type check, `docs/architecture.md` explains how the parts fit together, and `npm run changelog` links these lines to their commits. ([4ad3fad])
-- A new logo in the colours and font of the page: the name in narrow capitals over an indigo blade, also in link previews, and an indigo skull in an iron cog on phones and as the icon.
+- A new logo in the colours and font of the page: the name in narrow capitals over an indigo blade, also in link previews, and an indigo skull in an iron cog on phones and as the icon. ([fba53c7])
 
 ## 2026-12-22
 
@@ -102,6 +111,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 [902f79c]: https://github.com/adamuro/cogitator/commit/902f79c
 [ade0f3c]: https://github.com/adamuro/cogitator/commit/ade0f3c
 [4ad3fad]: https://github.com/adamuro/cogitator/commit/4ad3fad
+[fba53c7]: https://github.com/adamuro/cogitator/commit/fba53c7
 [37c0d17]: https://github.com/adamuro/cogitator/commit/37c0d17
 [5ad0b8f]: https://github.com/adamuro/cogitator/commit/5ad0b8f
 [60f736e]: https://github.com/adamuro/cogitator/commit/60f736e
