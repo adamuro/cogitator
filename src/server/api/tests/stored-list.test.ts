@@ -1,6 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
-import type { StoredList } from "@/lists/stored";
-import { storedList } from "../stored-list";
+import { MAX_LIST_NAME_LENGTH, type StoredList } from "@/lists/stored";
+import { listName, storedList } from "../stored-list";
 
 const list: Required<StoredList> = {
 	id: "0123456789abcdef",
@@ -73,5 +73,19 @@ describe("An army list that a player keeps in their account", () => {
 				},
 			}),
 		).toBe(false);
+	});
+});
+
+describe("A name that a player gives a list", () => {
+	test("is kept without the spaces around it", () => {
+		expect(listName.parse("  Tuesday night ")).toBe("Tuesday night");
+	});
+
+	test("is refused if it has nothing in it, or is too long", () => {
+		const isAccepted = (value: unknown) => listName.safeParse(value).success;
+
+		expect(isAccepted("   ")).toBe(false);
+		expect(isAccepted("x".repeat(MAX_LIST_NAME_LENGTH))).toBe(true);
+		expect(isAccepted("x".repeat(MAX_LIST_NAME_LENGTH + 1))).toBe(false);
 	});
 });

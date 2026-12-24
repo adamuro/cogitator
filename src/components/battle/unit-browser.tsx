@@ -96,7 +96,7 @@ export function UnitBrowser({
 	const [army, setArmy] = useState(initialArmy);
 	const [listId, setListId] = useState<string>();
 	const [query, setQuery] = useState("");
-	const { lists, add, remove, canRemove } = useImportedLists();
+	const { lists, add, remove, canChange } = useImportedLists();
 	const list = lists.find(({ id }) => id === listId);
 	const toast = useToast();
 	const bar = useRef<HTMLDivElement>(null);
@@ -162,7 +162,7 @@ export function UnitBrowser({
 							<ArrowLeft />
 							<span className="truncate">{title}</span>
 						</Button>
-						{list && canRemove(list.id) && (
+						{list && canChange(list.id) && (
 							<Button
 								variant="ghost"
 								size="icon"

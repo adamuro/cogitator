@@ -62,12 +62,18 @@ export interface SavedFightsProps extends ShownFight {
 }
 
 /** The saved fights in a menu next to the logo, on screens that have room for it. */
-export function SavedFightsMenu(props: SavedFightsProps) {
+export function SavedFightsMenu({
+	labelClassName,
+	...props
+}: SavedFightsProps & {
+	/** For a label that only screen readers read where there's little room. */
+	labelClassName?: string;
+}) {
 	return (
 		<SavedMenu {...props} align="start">
-			<Button variant="ghost" size="sm">
+			<Button variant="ghost" size="sm" title="Saved fights">
 				<Bookmark className={cn(props.shown && "fill-current")} />
-				Saved fights
+				<span className={labelClassName}>Saved fights</span>
 			</Button>
 		</SavedMenu>
 	);

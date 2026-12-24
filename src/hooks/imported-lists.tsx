@@ -14,7 +14,13 @@ import {
 import type { Detachment } from "@/catalogue/types";
 import { ACCOUNT_LISTS_KEY, LISTS_KEY } from "@/lib/storage";
 import { type ImportedList, matchList } from "@/lists/match";
-import { mergeLists, parseStoredLists, type StoredList } from "@/lists/stored";
+import {
+	mergeLists,
+	parseStoredLists,
+	renameList,
+	type StoredList,
+	toListName,
+} from "@/lists/stored";
 import { useTRPC } from "@/trpc/react";
 import { useCatalogue, useDetachmentsById, useDetails } from "./catalogue";
 import { useOnline } from "./online";
@@ -26,9 +32,14 @@ interface ImportedLists {
 	lists: StoredList[];
 	/** Puts a list first, or back where it was if the player deleted it and took that back. */
 	add: (list: StoredList) => void;
+	/** Gives a list the name that the player typed. One with nothing in it leaves the list as it was. */
+	rename: (id: string, name: string) => void;
 	remove: (id: string) => void;
-	/** Whether the player can delete a list. Those in their account can't be deleted while it can't be reached. */
-	canRemove: (id: string) => boolean;
+	/**
+	 * Whether the player can rename or delete a list. Those in their account can't be changed while it can't be
+	 * reached.
+	 */
+	canChange: (id: string) => boolean;
 }
 
 const NO_LISTS: StoredList[] = [];
@@ -89,6 +100,12 @@ function addToBrowser(list: StoredList) {
 	setLists(mergeLists(getLists(), [list]));
 }
 
+function renameInBrowser(id: string, name: string) {
+	const lists = getLists();
+	const renamed = renameList(lists, id, name);
+	if (renamed !== lists) setLists(renamed);
+}
+
 function removeFromBrowser(ids: string[]) {
 	const lists = getLists();
 	const left = lists.filter(({ id }) => !ids.includes(id));
@@ -129,8 +146,9 @@ function BrowserLists({ children }: { children: ReactNode }) {
 		(): ImportedLists => ({
 			lists,
 			add: addToBrowser,
+			rename: renameInBrowser,
 			remove: (id) => removeFromBrowser([id]),
-			canRemove: () => true,
+			canChange: () => true,
 		}),
 		[lists],
 	);
@@ -165,6 +183,17 @@ function AccountLists({ children }: { children: ReactNode }) {
 	const waiting = useBrowserLists();
 	/** The lists that the player deleted on this page, which a change on its way to the account mustn't bring back. */
 	const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
+	/** The names on their way to the account, in the order that the player gave them. */
+	const [renames, setRenames] = useState<Pick<StoredList, "id" | "name">[]>([]);
+	/** The lists in the account, or those that it had when it was last reached, with the names on their way to it. */
+	const inAccount = useMemo(
+		() =>
+			renames.reduce(
+				(lists, { id, name }) => renameList(lists, id, name),
+				account ?? (isSignedIn || isPending ? kept : undefined) ?? NO_LISTS,
+			),
+		[account, kept, isSignedIn, isPending, renames],
+	);
 	const canChange =
 		isSignedIn && !isRemembered && isOnline && account !== undefined;
 	/** What was sent last, so that the same lists aren't sent again while the account's lists catch up. */
@@ -189,6 +218,24 @@ function AccountLists({ children }: { children: ReactNode }) {
 			},
 		}),
 	);
+	// A list has its new name at once, and gets the old one back if that didn't work. The name is kept apart from the
+	// account's lists until the account has it, as the answers to earlier changes still come with the old one.
+	const { mutate: renameInAccount } = useMutation(
+		trpc.lists.rename.mutationOptions({
+			scope: IN_TURN,
+			onMutate: (rename) => setRenames((all) => [...all, rename]),
+			onSuccess: async (_data, { id, name }) => {
+				const listKey = trpc.lists.list.queryKey();
+				await queryClient.cancelQueries({ queryKey: listKey });
+				queryClient.setQueryData(
+					listKey,
+					(lists) => lists && renameList(lists, id, name),
+				);
+			},
+			onSettled: (_data, _error, rename) =>
+				setRenames((all) => all.filter((other) => other !== rename)),
+		}),
+	);
 	// A list is gone as soon as the player deletes it, and back if that didn't work.
 	const { mutate: removeFromAccount } = useMutation(
 		trpc.lists.remove.mutationOptions({
@@ -211,14 +258,19 @@ function AccountLists({ children }: { children: ReactNode }) {
 	// The lists in the browser go to the account.
 	useEffect(() => {
 		if (!canChange) return;
-		const had = new Set(account.map(({ id }) => id));
+		const had = new Map(inAccount.map((list) => [list.id, list]));
+		// One that the player renamed on its way there gets the new name there too.
+		for (const { id, name } of waiting) {
+			const there = had.get(id);
+			if (there && there.name !== name) renameInAccount({ id, name });
+		}
 		removeFromBrowser(waiting.flatMap(({ id }) => (had.has(id) ? id : [])));
 		const sending = waiting.filter(({ id }) => !had.has(id));
 		const sent = sending.map(({ id }) => id).join();
 		if (sending.length === 0 || attempt.current === sent) return;
 		attempt.current = sent;
 		send({ lists: sending });
-	}, [canChange, account, waiting, send]);
+	}, [canChange, inAccount, waiting, send, renameInAccount]);
 
 	// Another tab may have moved lists to the account, which this one then doesn't have in the browser anymore.
 	useEffect(() => {
@@ -234,25 +286,39 @@ function AccountLists({ children }: { children: ReactNode }) {
 		return () => window.removeEventListener("storage", refetch);
 	}, [isSignedIn, queryClient, trpc]);
 
-	const inAccount =
-		account ?? (isSignedIn || isPending ? kept : undefined) ?? NO_LISTS;
+	// One that just got to the account still has its name from the browser, which the player can have changed since.
 	const lists = useMemo(() => {
 		const isShown = ({ id }: StoredList) => !deleted.has(id);
-		return mergeLists(inAccount.filter(isShown), waiting.filter(isShown));
+		return mergeLists(waiting.filter(isShown), inAccount.filter(isShown));
 	}, [inAccount, waiting, deleted]);
 
 	const value: ImportedLists = {
 		lists,
 		add: (list) => {
 			setDeleted((ids) => without(ids, list.id));
+			// The account can still be about to delete a list that the player takes back, so it's sent again even if the
+			// account has it.
+			attempt.current = null;
+			queryClient.setQueryData(trpc.lists.list.queryKey(), (lists) =>
+				lists?.filter(({ id }) => id !== list.id),
+			);
 			addToBrowser(list);
+		},
+		// One on its way to the account is renamed in the browser too, which the account then catches up with.
+		rename: (id, name) => {
+			renameInBrowser(id, name);
+			const renamed = toListName(name);
+			const there = inAccount.find((list) => list.id === id);
+			if (canChange && renamed && there && there.name !== renamed) {
+				renameInAccount({ id, name: renamed });
+			}
 		},
 		remove: (id) => {
 			setDeleted((ids) => new Set(ids).add(id));
 			removeFromBrowser([id]);
 			if (canChange) removeFromAccount({ id });
 		},
-		canRemove: (id) => canChange || !inAccount.some((list) => list.id === id),
+		canChange: (id) => canChange || !inAccount.some((list) => list.id === id),
 	};
 	return (
 		<ImportedListsContext.Provider value={value}>

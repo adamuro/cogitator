@@ -2,9 +2,13 @@
 
 What changed in Cogitator, newest first. Each line links to the commits that made it. The units and their rules also update every Monday, and those updates aren't listed here. The [What's new](https://www.cogitator.pro/changelog) page of the site shows the same lines, apart from those for developers.
 
+## 2026-12-25
+
+- My lists, at the top of the page (in the menu on phones), shows your imported lists with their units. A unit goes into the fight as the attacker or the defender, a list's units can be ranked against the defender, and lists can be renamed, deleted or imported there.
+
 ## 2026-12-24
 
-- Imported army lists are kept in your account once you sign in, so they're on all your devices. Lists imported before move there, and one imported without a connection follows once there's one.
+- Imported army lists are kept in your account once you sign in, so they're on all your devices. Lists imported before move there, and one imported without a connection follows once there's one. ([94f69c3])
 - A light page, with the cards a little darker than the page. It follows the device at first, and a switch with the sun and the moon at the top of the page changes between light and dark (in the menu on phones). The bar at the top of phones takes the colour of the page too. ([bf37eff])
 - New colours for the weapons that people with any kind of colour blindness can tell apart. The chance of at least a result is always in the colour of the text, so it never looks like one of the weapons. ([bf37eff])
 - On phones, a bar at the bottom of the screen shows the result while it's further down the page. Tapping it scrolls there. ([bf37eff])
@@ -109,6 +113,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
 
+[94f69c3]: https://github.com/adamuro/cogitator/commit/94f69c3
 [bf37eff]: https://github.com/adamuro/cogitator/commit/bf37eff
 [902f79c]: https://github.com/adamuro/cogitator/commit/902f79c
 [ade0f3c]: https://github.com/adamuro/cogitator/commit/ade0f3c

@@ -60,25 +60,13 @@ export function BestAttackers({ attack, onChoose }: BestAttackersProps) {
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<button
-					type="button"
-					className="flex w-full items-center gap-2.5 rounded-lg bg-muted px-4 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent"
-				>
+				<button type="button" className={RANKING_BUTTON}>
 					<Trophy className="size-4 shrink-0 text-primary" />
 					Best attackers
 					<ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
 				</button>
 			</DialogTrigger>
-			<DialogContent
-				showCloseButton={false}
-				onOpenAutoFocus={(event) => {
-					event.preventDefault();
-					if (event.currentTarget instanceof HTMLElement) {
-						event.currentTarget.focus();
-					}
-				}}
-				className="flex h-[min(60rem,90dvh)] flex-col gap-0 overflow-hidden bg-card p-0 outline-none sm:max-w-3xl"
-			>
+			<RankingContent>
 				<RankedUnits
 					attack={attack}
 					target={getUnitName(attack.defender)}
@@ -92,8 +80,85 @@ export function BestAttackers({ attack, onChoose }: BestAttackersProps) {
 						setIsOpen(false);
 					}}
 				/>
-			</DialogContent>
+			</RankingContent>
 		</Dialog>
+	);
+}
+
+/** What a button that opens a ranking looks like, here and wherever else one opens. */
+export const RANKING_BUTTON =
+	"flex w-full items-center gap-2.5 rounded-lg bg-muted px-4 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent";
+
+interface ListRankingProps extends BestAttackersProps {
+	/** The id of the list whose units are ranked, or null while they aren't. */
+	list: string | null;
+	onClose: () => void;
+	/** Puts the focus back where it belongs once it closes, since no button of its own opened it. */
+	onCloseAutoFocus: (event: Event) => void;
+}
+
+/** The same for the units of a list, opened from somewhere else, such as the lists that the player imported. */
+export function ListRanking({
+	attack,
+	list,
+	onChoose,
+	onClose,
+	onCloseAutoFocus,
+}: ListRankingProps) {
+	const { data: catalogue } = useCatalogue();
+	// The list stays on show while the dialog closes.
+	const [shown, setShown] = useState(list);
+	if (list !== null && list !== shown) setShown(list);
+	if (!catalogue || !attack.defender) return null;
+
+	return (
+		<Dialog
+			open={list !== null}
+			onOpenChange={(isOpen) => {
+				if (!isOpen) onClose();
+			}}
+		>
+			{shown !== null && (
+				<RankingContent onCloseAutoFocus={onCloseAutoFocus}>
+					<RankedUnits
+						key={shown}
+						attack={attack}
+						target={getUnitName(attack.defender)}
+						units={catalogue.units}
+						source={{ list: shown }}
+						onChoose={(chosen) => {
+							onChoose(chosen);
+							onClose();
+						}}
+					/>
+				</RankingContent>
+			)}
+		</Dialog>
+	);
+}
+
+/** The dialog that a ranking is in. It takes the focus itself, so that it doesn't start on one of its buttons. */
+function RankingContent({
+	children,
+	onCloseAutoFocus,
+}: {
+	children: ReactNode;
+	onCloseAutoFocus?: (event: Event) => void;
+}) {
+	return (
+		<DialogContent
+			showCloseButton={false}
+			onOpenAutoFocus={(event) => {
+				event.preventDefault();
+				if (event.currentTarget instanceof HTMLElement) {
+					event.currentTarget.focus();
+				}
+			}}
+			onCloseAutoFocus={onCloseAutoFocus}
+			className="flex h-[min(60rem,90dvh)] flex-col gap-0 overflow-hidden bg-card p-0 outline-none sm:max-w-3xl"
+		>
+			{children}
+		</DialogContent>
 	);
 }
 
@@ -104,24 +169,29 @@ interface RankedUnitsProps extends BestAttackersProps {
 	units: Unit[];
 	/** The id of the list that the player chose last time, if they did. */
 	lastList?: string;
-	onChangeSource: (source: Source) => void;
+	/** The units to rank first, in place of those of the attacker's army or of the list that the player chose last. */
+	source?: Source;
+	onChangeSource?: (source: Source) => void;
 }
 
 /**
- * The list, for the army or the imported list and the type of attack that the player chooses. It starts with the
- * attacker's army, or with the list that the player chose last time, if that's for the same army.
+ * The list, for the army or the imported list and the type of attack that the player chooses. It starts with the units
+ * that it's given, if it is, or else with the attacker's army, or with the list that the player chose last time, if
+ * that's for the same army.
  */
 function RankedUnits({
 	attack,
 	target,
 	units,
 	lastList,
+	source: first,
 	onChangeSource,
 	onChoose,
 }: RankedUnitsProps) {
 	const armies = useMemo(() => getRankedArmies(units), [units]);
 	const { lists } = useImportedLists();
 	const [source, setSource] = useState((): Source | undefined => {
+		if (first) return first;
 		const own = getAttackingArmy(attack, units);
 		const last = lists.find(({ id }) => id === lastList);
 		if (last && (!own || !last.army || last.army === own)) {
@@ -131,7 +201,7 @@ function RankedUnits({
 	});
 	const choose = (chosen: Source) => {
 		setSource(chosen);
-		onChangeSource(chosen);
+		onChangeSource?.(chosen);
 	};
 	const army = source && "army" in source ? source.army : undefined;
 	const stored =

@@ -1,7 +1,14 @@
 "use client";
 
-import { ArrowLeftRight, Menu, Undo2, X } from "lucide-react";
-import { type ComponentProps, useState } from "react";
+import {
+	ArrowLeftRight,
+	ChevronRight,
+	Menu,
+	ScrollText,
+	Undo2,
+	X,
+} from "lucide-react";
+import { type ComponentProps, type Ref, useState } from "react";
 import { ThemeRow } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +19,9 @@ import {
 	SheetTrigger,
 } from "@/components/ui/sheet";
 import { keepOpenForToasts } from "@/components/ui/toast";
+import { useImportedLists } from "@/hooks/imported-lists";
+import { cn } from "@/lib/utils";
+import { MyLists, type MyListsProps } from "./my-lists";
 import { keepOpenWhileRenaming, SavedFights } from "./saved-fights";
 import { ShareButton } from "./share-button";
 
@@ -19,6 +29,8 @@ import { ShareButton } from "./share-button";
 const ITEM = "h-11 w-full justify-start gap-3 px-3 text-base font-normal";
 
 interface MobileMenuProps {
+	/** The button that opens the menu. */
+	ref?: Ref<HTMLButtonElement>;
 	/** The way back to the fight that a link put aside, if there's one. */
 	back: { label: string; title: string; onBack: () => void } | null;
 	/** Swaps the attacker and the defender, once there are both. */
@@ -26,6 +38,8 @@ interface MobileMenuProps {
 	/** What a link to the fight needs, once there's a fight to share. */
 	share: ComponentProps<typeof ShareButton> | null;
 	savedFights: Omit<ComponentProps<typeof SavedFights>, "onDone">;
+	/** What the lists that the player imported need, which open from the menu. */
+	lists: MyListsProps;
 }
 
 /**
@@ -33,17 +47,20 @@ interface MobileMenuProps {
  * it. The saved fights are in it too, where they have more room than in a menu of their own.
  */
 export function MobileMenu({
+	ref,
 	back,
 	onSwap,
 	share,
 	savedFights,
+	lists,
 }: MobileMenuProps) {
 	const [isOpen, setOpen] = useState(false);
+	const count = useImportedLists().lists.length;
 
 	return (
 		<Sheet open={isOpen} onOpenChange={setOpen}>
 			<SheetTrigger asChild>
-				<Button variant="ghost" size="icon-lg" aria-label="Menu">
+				<Button ref={ref} variant="ghost" size="icon-lg" aria-label="Menu">
 					<Menu className="size-5" />
 				</Button>
 			</SheetTrigger>
@@ -89,6 +106,24 @@ export function MobileMenu({
 					{share && <ShareButton {...share} className={ITEM} />}
 					{/* Here too, so that the player sees the colours change. */}
 					<ThemeRow className={ITEM} />
+					{/* The lists open in a window of their own, which has more room for their units. */}
+					<MyLists {...lists} onDone={() => setOpen(false)}>
+						<Button variant="ghost" className={ITEM}>
+							<ScrollText />
+							My lists
+							{count > 0 && (
+								<span className="ml-auto text-sm text-muted-foreground">
+									{count}
+								</span>
+							)}
+							<ChevronRight
+								className={cn(
+									"text-muted-foreground",
+									count === 0 && "ml-auto",
+								)}
+							/>
+						</Button>
+					</MyLists>
 				</div>
 				<h2 className="px-3 pt-4 text-sm font-medium">Saved fights</h2>
 				<SavedFights

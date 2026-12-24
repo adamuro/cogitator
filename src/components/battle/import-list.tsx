@@ -1,7 +1,13 @@
 "use client";
 
 import { FileUp, Import, LoaderCircle } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useEffectEvent,
+	useRef,
+	useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -26,13 +32,15 @@ const FILE_TYPES = ".ros,.rosz,.json,.txt";
 
 interface ImportListProps {
 	onImport: (list: StoredList) => void;
+	/** The button that opens it, where it isn't the one of the unit browser. */
+	children?: ReactNode;
 }
 
 /**
  * The button that imports an army list: pasted, by a code of Yellowscribe, or from a file that the player chooses or
  * drops anywhere on the page. A list that's pasted into the empty box is imported at once.
  */
-export function ImportList({ onImport }: ImportListProps) {
+export function ImportList({ onImport, children }: ImportListProps) {
 	const { data: catalogue } = useCatalogue();
 	const [isOpen, setIsOpen] = useState(false);
 	const [text, setText] = useState("");
@@ -102,10 +110,12 @@ export function ImportList({ onImport }: ImportListProps) {
 			}}
 		>
 			<DialogTrigger asChild>
-				<Button variant="ghost" aria-label="Import an army list">
-					<Import />
-					<span className="hidden sm:block">Import list</span>
-				</Button>
+				{children ?? (
+					<Button variant="ghost" aria-label="Import an army list">
+						<Import />
+						<span className="hidden sm:block">Import list</span>
+					</Button>
+				)}
 			</DialogTrigger>
 			<DialogContent className="gap-3 bg-card sm:max-w-xl">
 				<DialogTitle>Import a list</DialogTitle>

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@jest/globals";
 import {
+	MAX_LIST_NAME_LENGTH,
 	MAX_LISTS,
 	mergeLists,
 	parseStoredLists,
+	renameList,
 	type StoredList,
 } from "../stored";
 
@@ -102,6 +104,30 @@ describe("imported lists", () => {
 			"account 12",
 			"browser 11",
 		]);
+	});
+});
+
+describe("renamed lists", () => {
+	const lists = [createStored("a"), createStored("b")];
+	const names = (renamed: StoredList[]) => renamed.map(({ name }) => name);
+
+	it("have the name that the player typed, without the spaces around it", () => {
+		expect(names(renameList(lists, "b", "  Tuesday night "))).toEqual([
+			"List a",
+			"Tuesday night",
+		]);
+	});
+
+	it("have names no longer than the account takes", () => {
+		const [, renamed] = renameList(lists, "b", "x".repeat(500));
+
+		expect(renamed?.name).toHaveLength(MAX_LIST_NAME_LENGTH);
+	});
+
+	it("stay as they were with a name that has nothing in it, or the one that they have", () => {
+		expect(renameList(lists, "b", "   ")).toBe(lists);
+		expect(renameList(lists, "b", " List b ")).toBe(lists);
+		expect(renameList(lists, "c", "Tuesday night")).toBe(lists);
 	});
 });
 

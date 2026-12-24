@@ -24,6 +24,9 @@ export interface StoredList {
  */
 export const MAX_LISTS = 20;
 
+/** The longest name that the player can give a list. Those that come with lists can be longer. */
+export const MAX_LIST_NAME_LENGTH = 200;
+
 /**
  * Puts lists among the others, newest first, such as one that the player imported, or deleted and took back, or those
  * that their account takes over from the browser. One that's there already stays as it is. One that's the same as
@@ -46,6 +49,28 @@ export function mergeLists(
 		if (!isKept) kept.push(list);
 	}
 	return kept;
+}
+
+/**
+ * Gives a list the name that the player typed, without the spaces around it. A name with nothing in it leaves the list
+ * as it was, and so does one that it has already: the same lists come back then.
+ */
+export function renameList(
+	lists: StoredList[],
+	id: string,
+	name: string,
+): StoredList[] {
+	const renamed = toListName(name);
+	const list = lists.find((other) => other.id === id);
+	if (!renamed || !list || list.name === renamed) return lists;
+	return lists.map((other) =>
+		other === list ? { ...list, name: renamed } : other,
+	);
+}
+
+/** A name that the account takes: without spaces around it, and no longer than it allows. */
+export function toListName(name: string): string {
+	return name.trim().slice(0, MAX_LIST_NAME_LENGTH).trim();
 }
 
 /** Whether two lists were read the same, whatever the order of their keys, which the account can change. */

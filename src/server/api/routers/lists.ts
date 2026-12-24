@@ -2,7 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { MAX_LISTS, mergeLists, type StoredList } from "@/lists/stored";
-import { listId, storedList } from "@/server/api/stored-list";
+import { listId, listName, storedList } from "@/server/api/stored-list";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import { armyLists, users } from "@/server/db/schema";
 
@@ -87,6 +87,17 @@ export const listRouter = createTRPCRouter({
 				return kept;
 			}),
 		),
+
+	rename: protectedProcedure
+		.input(z.object({ id: listId, name: listName }))
+		.mutation(async ({ ctx, input }) => {
+			await ctx.db
+				.update(armyLists)
+				.set({ name: input.name })
+				.where(
+					and(eq(armyLists.userId, ctx.user.id), eq(armyLists.id, input.id)),
+				);
+		}),
 
 	remove: protectedProcedure
 		.input(z.object({ id: listId }))

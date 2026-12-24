@@ -4,6 +4,8 @@ import {
 	ArrowLeft,
 	ArrowLeftRight,
 	Bookmark,
+	ScrollText,
+	Shield,
 	Swords,
 	Undo2,
 	X,
@@ -113,9 +115,10 @@ import { About } from "./about";
 import { AddAttacker } from "./add-attacker";
 import { Attacker } from "./attacker";
 import { AttackerList } from "./attacker-list";
-import { BestAttackers } from "./best-attackers";
+import { BestAttackers, ListRanking } from "./best-attackers";
 import { Defender } from "./defender";
 import { MobileMenu } from "./mobile-menu";
+import { MyLists, type MyListsProps } from "./my-lists";
 import { Panel } from "./panel";
 import { PanelSections } from "./panel-section";
 import { SavedFightsMenu } from "./saved-fights";
@@ -422,6 +425,36 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			},
 		);
 	/**
+	 * Puts a unit of a list on a side, in the detachments of the list. In the place of another one, the player can get
+	 * that one back from a toast. One that's the first on its side starts the next page at its top.
+	 */
+	const chooseFromList = (
+		side: Side,
+		unit: BattleUnit,
+		detachments: BattleDetachment[],
+	) => {
+		if (!attack[side]) {
+			changeUnit(side, unit, detachments);
+			window.scrollTo({ top: 0 });
+			return;
+		}
+		changeUndoably(
+			{
+				icon: side === "attacker" ? Swords : Shield,
+				message: side === "attacker" ? "New attacker" : "New defender",
+				name: getUnitName(unit),
+			},
+			() => changeUnit(side, unit, detachments),
+		);
+	};
+	/** Makes a unit of a list that was ranked the attacker, in the place of the one in the panel if there's one. */
+	const chooseRanked = (changed: Battle) => {
+		if (attacker) return replaceAttacker(changed);
+		change("attacker", changed);
+		changeSections("attacker", {});
+		window.scrollTo({ top: 0 });
+	};
+	/**
 	 * The armies go with their units, but the stratagems are for the other side of the fight. Since they're gone, and so
 	 * is the situation, the player can take it back from a toast.
 	 */
@@ -448,6 +481,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const backLabel = aside.isShared
 		? "Back to shared fight"
 		: "Back to your fight";
+	const backLabelRoom = aside.battle ? "max-lg:sr-only" : undefined;
 	const shareProps = { battle, datasheets, stratagems, detachments };
 	/** What a list of saved fights needs, or one of saved units, for the part of the fight on show that it's about. */
 	const getSavedProps = <T extends SavedKind>(kind: T, part: Battle) => ({
@@ -511,6 +545,16 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const choosing = attacker ? "defender" : "attacker";
 	const header = useRef<HTMLElement>(null);
 	useHideOnScrollDown(header);
+	/** The list whose units are ranked against the defender, by its id, while they are. */
+	const [rankedList, setRankedList] = useState<string | null>(null);
+	// The buttons that open the lists, in the header or in the menu on phones, which get the focus back from the ranking.
+	const listsButton = useRef<HTMLButtonElement>(null);
+	const menuButton = useRef<HTMLButtonElement>(null);
+	const myListsProps: MyListsProps = {
+		target: defender ? getUnitName(defender) : null,
+		onChoose: chooseFromList,
+		onRank: setRankedList,
+	};
 
 	return (
 		// The script in the layout marks a remembered fight before the page is shown. The page then waits for the fight
@@ -534,6 +578,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					<>
 						<div className="col-start-1 row-start-1 justify-self-start md:hidden">
 							<MobileMenu
+								ref={menuButton}
 								back={
 									aside.battle && {
 										label: backLabel,
@@ -544,10 +589,26 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								onSwap={onSwap}
 								share={isComplete ? shareProps : null}
 								savedFights={savedFightsProps}
+								lists={myListsProps}
 							/>
 						</div>
 						<div className="col-start-1 row-start-1 hidden max-w-full min-w-0 justify-self-start md:flex">
-							<SavedFightsMenu {...savedFightsProps} />
+							{/* Only their icons on tablets while the way back is there, which leaves it room. */}
+							<SavedFightsMenu
+								{...savedFightsProps}
+								labelClassName={backLabelRoom}
+							/>
+							<MyLists {...myListsProps}>
+								<Button
+									ref={listsButton}
+									variant="ghost"
+									size="sm"
+									title="My lists"
+								>
+									<ScrollText />
+									<span className={backLabelRoom}>My lists</span>
+								</Button>
+							</MyLists>
 							{aside.battle && (
 								<Button
 									variant="ghost"
@@ -596,6 +657,18 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					<AccountMenu providers={providers} />
 				</div>
 			</header>
+			<ListRanking
+				attack={attack}
+				list={rankedList}
+				onChoose={chooseRanked}
+				onClose={() => setRankedList(null)}
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					[listsButton.current, menuButton.current]
+						.find((button) => button && button.getClientRects().length > 0)
+						?.focus();
+				}}
+			/>
 			{sharing === "failed" && (
 				<div
 					role="alert"
@@ -806,6 +879,21 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									Change the attacker
 								</Button>
 							</>
+						) : defender ? (
+							<>
+								<h1 className="text-4xl font-bold [font-stretch:115%]">
+									Who attacks {defender.parts[0]?.name}?
+								</h1>
+								<Button
+									variant="ghost"
+									size="sm"
+									onClick={() => setBattle(EMPTY_BATTLE)}
+									className="-ml-2.5 text-muted-foreground"
+								>
+									<ArrowLeft />
+									Change the defender
+								</Button>
+							</>
 						) : (
 							<>
 								<h1 className="text-sm font-medium text-muted-foreground">
@@ -835,7 +923,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						}}
 						className="rounded-xl bg-card"
 					/>
-					{!attacker && <About className="mt-16" />}
+					{!attacker && !defender && <About className="mt-16" />}
 					<Footer className="mt-auto border-t-0 pt-16" />
 				</main>
 			)}
