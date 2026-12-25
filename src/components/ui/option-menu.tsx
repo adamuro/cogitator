@@ -124,7 +124,7 @@ function OptionItem({
 		>
 			{label}
 			{detail && (
-				<span className="ml-auto text-muted-foreground">{detail}</span>
+				<span className="ml-auto shrink-0 text-muted-foreground">{detail}</span>
 			)}
 			{isSelected && !multiple && (
 				<Check className={cn(!detail && "ml-auto")} />

@@ -34,15 +34,25 @@ interface ImportListProps {
 	onImport: (list: StoredList) => void;
 	/** The button that opens it, where it isn't the one of the unit browser. */
 	children?: ReactNode;
+	/** Whether it's open, where something else than a button of its own opens it, such as an option of a menu. */
+	isOpen?: boolean;
+	onOpenChange?: (isOpen: boolean) => void;
 }
 
 /**
  * The button that imports an army list: pasted, by a code of Yellowscribe, or from a file that the player chooses or
  * drops anywhere on the page. A list that's pasted into the empty box is imported at once.
  */
-export function ImportList({ onImport, children }: ImportListProps) {
+export function ImportList({
+	onImport,
+	children,
+	isOpen: isOpenElsewhere,
+	onOpenChange,
+}: ImportListProps) {
 	const { data: catalogue } = useCatalogue();
-	const [isOpen, setIsOpen] = useState(false);
+	const [isOpenHere, setIsOpenHere] = useState(false);
+	const isOpen = isOpenElsewhere ?? isOpenHere;
+	const setIsOpen = onOpenChange ?? setIsOpenHere;
 	const [text, setText] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [isReading, setIsReading] = useState(false);
@@ -109,14 +119,16 @@ export function ImportList({ onImport, children }: ImportListProps) {
 				setError(null);
 			}}
 		>
-			<DialogTrigger asChild>
-				{children ?? (
-					<Button variant="ghost" aria-label="Import an army list">
-						<Import />
-						<span className="hidden sm:block">Import list</span>
-					</Button>
-				)}
-			</DialogTrigger>
+			{isOpenElsewhere === undefined && (
+				<DialogTrigger asChild>
+					{children ?? (
+						<Button variant="ghost" aria-label="Import an army list">
+							<Import />
+							<span className="hidden sm:block">Import list</span>
+						</Button>
+					)}
+				</DialogTrigger>
+			)}
 			<DialogContent className="gap-3 bg-card sm:max-w-xl">
 				<DialogTitle>Import a list</DialogTitle>
 				<DialogDescription>

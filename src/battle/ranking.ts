@@ -136,6 +136,23 @@ function getFactions(units: Unit[], army: string): string[] {
 	);
 }
 
+/** A unit of a list, and how many the list has that are set up the same. */
+export interface ListedUnit {
+	unit: BattleUnit;
+	count: number;
+}
+
+/** Puts the units of a list that are set up the same together, in the order of the list. */
+export function groupListed(listed: BattleUnit[]): ListedUnit[] {
+	const groups = new Map<string, ListedUnit>();
+	for (const unit of listed) {
+		const key = JSON.stringify(unit);
+		const count = groups.get(key)?.count ?? 0;
+		groups.set(key, { unit, count: count + 1 });
+	}
+	return [...groups.values()];
+}
+
 /**
  * Returns the units of a list to rank, as the list has them, and those that are set up the same just once. Characters
  * that the list doesn't attach to a unit are ranked on their own, and with those of its units that they can join and
@@ -149,9 +166,7 @@ export function getListCandidates(
 	const leads = new Map(units.map(({ id, leads }) => [id, leads]));
 	const getLed = ({ parts: [main, ...attached] }: BattleUnit) =>
 		main && attached.length === 0 ? (leads.get(main.id) ?? []) : [];
-	const distinct = [
-		...new Map(listed.map((unit) => [JSON.stringify(unit), unit])).values(),
-	];
+	const distinct = groupListed(listed).map(({ unit }) => unit);
 	const characters = distinct.filter((unit) => getLed(unit).length > 0);
 	return distinct.map((unit) => {
 		const [main, ...attached] = unit.parts;

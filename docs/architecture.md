@@ -15,7 +15,7 @@ flowchart TD
     battle -- "getFight()" --> fight["Fight"]
     fight --> worker["Simulation worker<br>src/simulation"]
     worker -- "SimulationResult" --> results["Charts and tables<br>src/components/results"]
-    battle --> ranking["Best attackers<br>ranking workers"]
+    battle --> ranking["Best attackers and matchups<br>their own workers"]
     battle <-- "SharedFight" --> links["Links and saved fights<br>src/battle/share.ts"]
     links <--> server["Server<br>previews, accounts"]
 ```
@@ -66,13 +66,19 @@ The charts and tables of [src/components/results](../src/components/results/inde
 
 ## Best attackers
 
-[src/battle/ranking.ts](../src/battle/ranking.ts) ranks the units of an army or of an imported list against the defender. For an army, it looks for the weapons that do the most damage, one change at a time, and pairs units with their best characters. The attackers that the player saved for the army are ranked too, each by the attack that it was saved with. [src/hooks/ranking.ts](../src/hooks/ranking.ts) shares the units between up to six workers ([ranking-worker.ts](../src/battle/ranking-worker.ts)), and shows the list once all of them are ranked. It remembers an army apart from its saved attackers, so that saving another one doesn't rank the whole army again.
+[src/battle/ranking.ts](../src/battle/ranking.ts) ranks the units of an army or of an imported list against the defender. For an army, it looks for the weapons that do the most damage, one change at a time, and pairs units with their best characters. The attackers that the player saved for the army are ranked too, each by the attack that it was saved with. [src/hooks/ranking.ts](../src/hooks/ranking.ts) has the units ranked by [ranking-worker.ts](../src/battle/ranking-worker.ts), and shows the list once all of them are. It remembers an army apart from its saved attackers, so that saving another one doesn't rank the whole army again.
+
+## Matchups
+
+[src/battle/matchups.ts](../src/battle/matchups.ts) has each unit of an imported list attack each unit of another one, and picks those that do the most to each target. [matchups.tsx](../src/components/battle/matchups.tsx) shows them. The battle that it opens for one of them is the one that was played out, so the page shows the same numbers, only more exact.
+
+[useWork()](../src/hooks/work.ts) plays out what both this and the best attackers need: it shares the requests between up to six workers, says how many are done, and remembers the last answers, so that opening the window again shows them at once.
 
 ## Army lists
 
 [src/lists](../src/lists/read.ts) reads lists in every format that it knows: rosters of BattleScribe and New Recruit (.ros, .rosz and JSON, with its own XML parser and zip reader), the text of the official app, New Recruit and ListForge, and lists that Yellowscribe keeps under a code. Browsers can't ask Yellowscribe themselves, so [src/app/api/yellowscribe](../src/app/api/yellowscribe/route.ts) does. [match.ts](../src/lists/match.ts) finds the army, the detachments and the units in the catalogue, and sets each unit up as the list has it, with what couldn't be found.
 
-The browser keeps up to 20 lists as they were read ([stored.ts](../src/lists/stored.ts)), and matches them again each time they open, so that they get the latest datasheets. Once the player signs in, their account keeps them instead ([imported-lists.tsx](../src/hooks/imported-lists.tsx), [lists.ts](../src/server/api/routers/lists.ts)). Each list goes to the browser first and moves to the account as soon as it can be reached, so that importing works without a connection too. Their units show above the armies when the player picks a unit, and in My lists ([my-lists.tsx](../src/components/battle/my-lists.tsx)), which puts one on either side of the fight or ranks a list against the defender.
+The browser keeps up to 20 lists as they were read ([stored.ts](../src/lists/stored.ts)), and matches them again each time they open, so that they get the latest datasheets. Once the player signs in, their account keeps them instead ([imported-lists.tsx](../src/hooks/imported-lists.tsx), [lists.ts](../src/server/api/routers/lists.ts)). Each list goes to the browser first and moves to the account as soon as it can be reached, so that importing works without a connection too. Their units show above the armies when the player picks a unit, and in My lists ([my-lists.tsx](../src/components/battle/my-lists.tsx)), which puts one on either side of the fight, ranks a list against the defender or compares two lists.
 
 ## Links and saved fights
 

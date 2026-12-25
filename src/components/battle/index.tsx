@@ -118,6 +118,7 @@ import { Attacker } from "./attacker";
 import { AttackerList } from "./attacker-list";
 import { BestAttackers, ListRanking } from "./best-attackers";
 import { Defender } from "./defender";
+import { Matchups } from "./matchups";
 import { MobileMenu } from "./mobile-menu";
 import { MyLists, type MyListsProps } from "./my-lists";
 import { Panel } from "./panel";
@@ -312,22 +313,35 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			return null;
 		}
 	};
-	/** Shows a saved fight in place of the one on show, which the player can get back from a toast. */
-	const openSavedFight = (saved: SavedFight) => {
-		const opened = stored && rebuildSaved(saved);
-		if (!opened) return false;
+	/** Shows a fight in place of the one on show, which the player can get back from a toast. */
+	const replaceFight = (opened: Battle, said: Omit<Toast, "onUndo">) => {
+		if (!stored) return;
 		const open = () => {
 			setAside(openSaved(stored, aside));
 			showFight(opened);
 		};
 		// Without units, there's nothing to get back.
 		if (isEmpty(stored)) open();
-		else
-			changeUndoably(
-				{ icon: Bookmark, message: "Opened", name: saved.name },
-				open,
-			);
+		else changeUndoably(said, open);
+	};
+	const openSavedFight = (saved: SavedFight) => {
+		const opened = stored && rebuildSaved(saved);
+		if (!opened) return false;
+		replaceFight(opened, {
+			icon: Bookmark,
+			message: "Opened",
+			name: saved.name,
+		});
 		return true;
+	};
+	/** Shows the fight of two units of lists, from its top. */
+	const openMatchup = (opened: Battle) => {
+		replaceFight(opened, {
+			icon: Swords,
+			message: "Opened",
+			name: getFightName(opened),
+		});
+		window.scrollTo({ top: 0 });
 	};
 	/** Changes the attackers, of which the one at the index is in the panel from now on. */
 	const changeAttacks = (changed: ChangedAttacks) => {
@@ -558,13 +572,22 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	useHideOnScrollDown(header);
 	/** The list whose units are ranked against the defender, by its id, while they are. */
 	const [rankedList, setRankedList] = useState<string | null>(null);
-	// The buttons that open the lists, in the header or in the menu on phones, which get the focus back from the ranking.
+	/** The list whose units are compared with those of another one, by its id, while they are. */
+	const [comparedList, setComparedList] = useState<string | null>(null);
 	const listsButton = useRef<HTMLButtonElement>(null);
 	const menuButton = useRef<HTMLButtonElement>(null);
+	/** Gives the focus back to the button that the lists were opened with, in the header or in the menu on phones. */
+	const focusLists = (event: Event) => {
+		event.preventDefault();
+		[listsButton.current, menuButton.current]
+			.find((button) => button && button.getClientRects().length > 0)
+			?.focus();
+	};
 	const myListsProps: MyListsProps = {
 		target: defender ? getUnitName(defender) : null,
 		onChoose: chooseFromList,
 		onRank: setRankedList,
+		onCompare: setComparedList,
 	};
 
 	return (
@@ -673,12 +696,13 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 				list={rankedList}
 				onChoose={chooseRanked}
 				onClose={() => setRankedList(null)}
-				onCloseAutoFocus={(event) => {
-					event.preventDefault();
-					[listsButton.current, menuButton.current]
-						.find((button) => button && button.getClientRects().length > 0)
-						?.focus();
-				}}
+				onCloseAutoFocus={focusLists}
+			/>
+			<Matchups
+				list={comparedList}
+				onChoose={openMatchup}
+				onClose={() => setComparedList(null)}
+				onCloseAutoFocus={focusLists}
 			/>
 			{sharing === "failed" && (
 				<div

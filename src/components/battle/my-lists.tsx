@@ -9,6 +9,7 @@ import {
 	ScrollText,
 	Shield,
 	Swords,
+	Target,
 	Trash2,
 	TriangleAlert,
 	Trophy,
@@ -26,6 +27,7 @@ import {
 	DialogContent,
 	DialogTitle,
 	DialogTrigger,
+	focusDialog,
 } from "@/components/ui/dialog";
 import { NameField } from "@/components/ui/name-field";
 import { keepOpenForToasts, useToast } from "@/components/ui/toast";
@@ -33,7 +35,7 @@ import { useImportedLists, useMatchedList } from "@/hooks/imported-lists";
 import { cn } from "@/lib/utils";
 import { describeProblems, getLoadout } from "@/lists/describe";
 import { MAX_LIST_NAME_LENGTH, type StoredList } from "@/lists/stored";
-import { RANKING_BUTTON } from "./best-attackers";
+import { COMPARISON_BUTTON } from "./comparison";
 import { ImportList } from "./import-list";
 import { LoadoutLines } from "./loadout";
 import { formatDate, keepOpenWhileRenaming } from "./saved-fights";
@@ -49,6 +51,8 @@ export interface MyListsProps {
 	) => void;
 	/** Ranks the units of a list against the defender, by the id of the list. */
 	onRank: (list: string) => void;
+	/** Compares the units of a list with those of another one, by the id of the list. */
+	onCompare: (list: string) => void;
 }
 
 interface MyListsDialogProps extends MyListsProps {
@@ -60,17 +64,22 @@ interface MyListsDialogProps extends MyListsProps {
 
 /**
  * The lists that the player imported, with the units of the one that they chose, which they can put on either side of
- * the fight, or rank against the defender. Wider screens show the lists next to the units, phones one or the other.
+ * the fight, rank against the defender, or compare with those of another list. Wider screens show the lists next to the units, phones one or the other.
  */
 export function MyLists({ children, onDone, ...props }: MyListsDialogProps) {
 	const [isOpen, setOpen] = useState(false);
 	// The same list is on show when the player opens it again.
 	const [chosen, setChosen] = useState<string>();
-	// The ranking takes the focus once this closes, and gives it back itself.
-	const isRanking = useRef(false);
+	// The window that a list opens in takes the focus once this closes, and gives it back itself.
+	const isMovingOn = useRef(false);
 	const done = () => {
 		setOpen(false);
 		onDone?.();
+	};
+	const moveOn = (openList: () => void) => {
+		isMovingOn.current = true;
+		done();
+		openList();
 	};
 
 	return (
@@ -81,16 +90,10 @@ export function MyLists({ children, onDone, ...props }: MyListsDialogProps) {
 				showCloseButton={false}
 				onEscapeKeyDown={keepOpenWhileRenaming}
 				onInteractOutside={keepOpenForToasts}
-				// It takes the focus itself, so that it doesn't start on one of its buttons.
-				onOpenAutoFocus={(event) => {
-					event.preventDefault();
-					if (event.currentTarget instanceof HTMLElement) {
-						event.currentTarget.focus();
-					}
-				}}
+				onOpenAutoFocus={focusDialog}
 				onCloseAutoFocus={(event) => {
-					if (isRanking.current) event.preventDefault();
-					isRanking.current = false;
+					if (isMovingOn.current) event.preventDefault();
+					isMovingOn.current = false;
 				}}
 				className="flex h-[min(44rem,90dvh)] flex-col gap-0 overflow-hidden bg-card p-0 outline-none sm:grid sm:max-w-5xl sm:grid-cols-[18rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
 			>
@@ -102,11 +105,8 @@ export function MyLists({ children, onDone, ...props }: MyListsDialogProps) {
 						props.onChoose(...unit);
 						done();
 					}}
-					onRank={(list) => {
-						isRanking.current = true;
-						done();
-						props.onRank(list);
-					}}
+					onRank={(list) => moveOn(() => props.onRank(list))}
+					onCompare={(list) => moveOn(() => props.onCompare(list))}
 				/>
 			</DialogContent>
 		</Dialog>
@@ -119,7 +119,14 @@ interface ListsProps extends MyListsProps {
 	onChooseList: (id: string | undefined) => void;
 }
 
-function Lists({ target, chosen, onChooseList, onChoose, onRank }: ListsProps) {
+function Lists({
+	target,
+	chosen,
+	onChooseList,
+	onChoose,
+	onRank,
+	onCompare,
+}: ListsProps) {
 	const { lists, add, rename, remove, canChange } = useImportedLists();
 	const list = lists.find(({ id }) => id === chosen) ?? lists[0];
 	// Phones show the lists until the player opens one.
@@ -182,7 +189,7 @@ function Lists({ target, chosen, onChooseList, onChoose, onRank }: ListsProps) {
 					</ImportList>
 				</div>
 				{lists.length > 0 ? (
-					<ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pt-1 pb-2 sm:px-3">
+					<ul className="relative min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pt-1 pb-2 sm:px-3">
 						{lists.map((shown) => (
 							<li key={shown.id}>
 								<ListRow
@@ -212,6 +219,7 @@ function Lists({ target, chosen, onChooseList, onChoose, onRank }: ListsProps) {
 						onDelete={canChange(list.id) ? () => deleteList(list) : null}
 						onChoose={onChoose}
 						onRank={() => onRank(list.id)}
+						onCompare={() => onCompare(list.id)}
 					/>
 				) : (
 					<>
@@ -281,10 +289,20 @@ interface ListUnitsProps extends ListHeaderProps {
 	target: string | null;
 	onChoose: MyListsProps["onChoose"];
 	onRank: () => void;
+	onCompare: () => void;
 }
 
-/** The units of a list, each of which can attack or defend, below a button that ranks them against the defender. */
-function ListUnits({ target, onChoose, onRank, ...header }: ListUnitsProps) {
+/**
+ * The units of a list, each of which can attack or defend, below the buttons that rank them against the defender and
+ * compare them with those of another list.
+ */
+function ListUnits({
+	target,
+	onChoose,
+	onRank,
+	onCompare,
+	...header
+}: ListUnitsProps) {
 	const { list } = header;
 	// The full profiles say which wargear changes no fight, which lists can name without a problem.
 	const found = useMatchedList(list);
@@ -305,7 +323,8 @@ function ListUnits({ target, onChoose, onRank, ...header }: ListUnitsProps) {
 			<div
 				// Another list starts at its top.
 				key={list.id}
-				className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4"
+				// What only screen readers read is positioned, and would make the dialog itself scroll if it weren't in here.
+				className="relative min-h-0 flex-1 overflow-y-auto p-3 sm:p-4"
 			>
 				{!found ? (
 					<p className="p-6 text-center text-muted-foreground">
@@ -313,16 +332,33 @@ function ListUnits({ target, onChoose, onRank, ...header }: ListUnitsProps) {
 					</p>
 				) : (
 					<>
-						{target && found.list.units.length > 0 && (
-							<button
-								type="button"
-								onClick={onRank}
-								className={cn(RANKING_BUTTON, "mb-3")}
+						{found.list.units.length > 0 && (
+							<div
+								className={cn("mb-3 grid gap-2", target && "@2xl:grid-cols-2")}
 							>
-								<Trophy className="size-4 shrink-0 text-primary" />
-								<span className="min-w-0 truncate">Best against {target}</span>
-								<ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
-							</button>
+								{target && (
+									<button
+										type="button"
+										onClick={onRank}
+										className={COMPARISON_BUTTON}
+									>
+										<Trophy className="size-4 shrink-0 text-primary" />
+										<span className="min-w-0 truncate">
+											Best against {target}
+										</span>
+										<ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
+									</button>
+								)}
+								<button
+									type="button"
+									onClick={onCompare}
+									className={COMPARISON_BUTTON}
+								>
+									<Target className="size-4 shrink-0 text-primary" />
+									Against another list
+									<ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
+								</button>
+							</div>
 						)}
 						<ul className="grid gap-2 @2xl:grid-cols-2">
 							{found.list.units.map(({ unit, problems }, index) => (

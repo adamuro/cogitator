@@ -171,6 +171,28 @@ export default function HowItWorks() {
 				</p>
 			</TextSection>
 
+			<TextSection title="How two lists are compared">
+				<p>
+					<Term>Against another list</Term>, in <Term>My lists</Term>, has every
+					unit of one list attack every unit of the other, 2,000 times each. For
+					each target, it shows the three units that do the most to it. Pressing
+					one opens the fight.
+				</p>
+				<p>
+					<Term>Wounds</Term> is the share of its wounds that the target loses
+					on average, and <Term>Points</Term> is what it loses in points. A
+					quarter of a target of 300 points is worth more than all of a target
+					of 60.
+				</p>
+				<p>
+					Both sides have the weapons, enhancements, characters and detachments
+					of their lists. Stratagems and the situation, such as cover or
+					charging, are left out, and you can add them once the fight is open.
+					If a list doesn't say which units its characters are attached to, each
+					unit attacks with the one that helps it most.
+				</p>
+			</TextSection>
+
 			<TextSection title="Common questions">
 				<Question title="Is Cogitator free?">
 					Yes, and it has no ads. You don't need an account either. Signing in

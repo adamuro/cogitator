@@ -7,7 +7,7 @@ import {
 	Trophy,
 	X,
 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ATTACK_TYPES } from "@/battle/describe";
 import { formatChance, formatCount } from "@/battle/outcome";
 import {
@@ -28,7 +28,6 @@ import { Button } from "@/components/ui/button";
 import {
 	Dialog,
 	DialogClose,
-	DialogContent,
 	DialogDescription,
 	DialogTitle,
 	DialogTrigger,
@@ -38,6 +37,13 @@ import { Choice } from "@/components/ui/toggle";
 import { useCatalogue } from "@/hooks/catalogue";
 import { useImportedLists, useMatchedList } from "@/hooks/imported-lists";
 import { type RankedArmy, useRanking, useSavedAttacks } from "@/hooks/ranking";
+import {
+	COMPARISON_BUTTON,
+	ComparisonContent,
+	Loading,
+	Message,
+	useWhileOpen,
+} from "./comparison";
 import { ItemList } from "./loadout";
 
 /** What stands in for a value that there isn't. */
@@ -74,13 +80,13 @@ export function BestAttackers({
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
 			<DialogTrigger asChild>
-				<button type="button" className={RANKING_BUTTON}>
+				<button type="button" className={COMPARISON_BUTTON}>
 					<Trophy className="size-4 shrink-0 text-primary" />
 					Best attackers
 					<ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />
 				</button>
 			</DialogTrigger>
-			<RankingContent>
+			<ComparisonContent className="sm:max-w-3xl">
 				<RankedUnits
 					attack={attack}
 					target={getUnitName(attack.defender)}
@@ -94,14 +100,10 @@ export function BestAttackers({
 						setIsOpen(false);
 					}}
 				/>
-			</RankingContent>
+			</ComparisonContent>
 		</Dialog>
 	);
 }
-
-/** What a button that opens a ranking looks like, here and wherever else one opens. */
-export const RANKING_BUTTON =
-	"flex w-full items-center gap-2.5 rounded-lg bg-muted px-4 py-2.5 text-left leading-tight font-medium transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent";
 
 interface ListRankingProps extends BestAttackersProps {
 	/** The id of the list whose units are ranked, or null while they aren't. */
@@ -133,7 +135,10 @@ export function ListRanking({
 			}}
 		>
 			{shown !== null && (
-				<RankingContent onCloseAutoFocus={onCloseAutoFocus}>
+				<ComparisonContent
+					className="sm:max-w-3xl"
+					onCloseAutoFocus={onCloseAutoFocus}
+				>
 					<RankedUnits
 						key={shown}
 						attack={attack}
@@ -145,44 +150,9 @@ export function ListRanking({
 							onClose();
 						}}
 					/>
-				</RankingContent>
+				</ComparisonContent>
 			)}
 		</Dialog>
-	);
-}
-
-/**
- * Follows a value while a dialog is open. While it closes, the value stays what it was, so that the ranking doesn't start
- * again for the attacker that the player chose from it.
- */
-function useWhileOpen<T>(value: T, isOpen: boolean): T {
-	const [last, setLast] = useState(value);
-	if (isOpen && value !== last) setLast(value);
-	return isOpen ? value : last;
-}
-
-/** The dialog that a ranking is in. It takes the focus itself, so that it doesn't start on one of its buttons. */
-function RankingContent({
-	children,
-	onCloseAutoFocus,
-}: {
-	children: ReactNode;
-	onCloseAutoFocus?: (event: Event) => void;
-}) {
-	return (
-		<DialogContent
-			showCloseButton={false}
-			onOpenAutoFocus={(event) => {
-				event.preventDefault();
-				if (event.currentTarget instanceof HTMLElement) {
-					event.currentTarget.focus();
-				}
-			}}
-			onCloseAutoFocus={onCloseAutoFocus}
-			className="flex h-[min(60rem,90dvh)] flex-col gap-0 overflow-hidden bg-card p-0 outline-none sm:max-w-3xl"
-		>
-			{children}
-		</DialogContent>
 	);
 }
 
@@ -565,39 +535,5 @@ function Value({ label, isMain, children }: ValueProps) {
 			{children}
 			<span className="sr-only"> {label}</span>
 		</span>
-	);
-}
-
-interface LoadingProps {
-	/** What's being done. */
-	text: string;
-	done: number;
-	total: number;
-}
-
-/** How far the units are compared, in the place of the list. */
-function Loading({ text, done, total }: LoadingProps) {
-	return (
-		<div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-sm text-muted-foreground">
-			<p>{text}</p>
-			<progress value={done} max={total} className="sr-only" />
-			<span
-				aria-hidden
-				className="h-1 w-48 overflow-hidden rounded-full bg-muted"
-			>
-				<span
-					style={{ transform: `scaleX(${total > 0 ? done / total : 0})` }}
-					className="block h-full origin-left bg-primary transition-transform duration-200 motion-reduce:transition-none"
-				/>
-			</span>
-		</div>
-	);
-}
-
-function Message({ children }: { children: ReactNode }) {
-	return (
-		<p className="flex flex-1 items-center justify-center p-6 text-center text-muted-foreground">
-			{children}
-		</p>
 	);
 }

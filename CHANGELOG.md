@@ -5,7 +5,9 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 ## 2026-12-25
 
 - My lists, at the top of the page (in the menu on phones), shows your imported lists with their units. A unit goes into the fight as the attacker or the defender, a list's units can be ranked against the defender, and lists can be renamed, deleted or imported there. ([02cceb5])
-- Best attackers also ranks the attackers that you saved for the army, the way that you saved them: with their weapons, rules, modifiers, stratagem and situation. They have a bookmark in the list, and choosing one opens it.
+- Best attackers also ranks the attackers that you saved for the army, the way that you saved them: with their weapons, rules, modifiers, stratagem and situation. They have a bookmark in the list, and choosing one opens it. ([7627601])
+- Compare two imported lists: Against another list, in My lists, shows the three units that do the most to each unit of the other list, shooting or fighting, by the share of its wounds or by points. Pressing one opens the fight, and the lists can swap sides.
+- The My lists window no longer slips up under its own edge.
 
 ## 2026-12-24
 
@@ -115,6 +117,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
 
 [02cceb5]: https://github.com/adamuro/cogitator/commit/02cceb5
+[7627601]: https://github.com/adamuro/cogitator/commit/7627601
 [94f69c3]: https://github.com/adamuro/cogitator/commit/94f69c3
 [bf37eff]: https://github.com/adamuro/cogitator/commit/bf37eff
 [902f79c]: https://github.com/adamuro/cogitator/commit/902f79c

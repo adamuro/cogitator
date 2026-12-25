@@ -12,6 +12,7 @@ import {
 	getRankedArmies,
 	getRankedBattle,
 	getSavedAttacks,
+	groupListed,
 	type Ranking,
 	rankCandidate,
 	rankListCandidate,
@@ -716,6 +717,17 @@ describe("the units of a list", () => {
 			["Squad", ["Good"]],
 			["Good", []],
 			["Loner", []],
+		]);
+	});
+
+	test("are counted if they're set up the same", () => {
+		const other = setWeaponCount(squad, getWeapon(squad, "Plasma"), 1);
+		const copy = structuredClone(squad);
+
+		expect(groupListed([squad, hero, other, copy])).toEqual([
+			{ unit: squad, count: 2 },
+			{ unit: hero, count: 1 },
+			{ unit: other, count: 1 },
 		]);
 	});
 

@@ -1,5 +1,6 @@
+import { formatCount } from "@/battle/outcome";
 import type { BattleUnit } from "@/battle/types";
-import { getWeaponCount } from "@/battle/unit";
+import { getUnitName, getWeaponCount } from "@/battle/unit";
 import { getWargearCount } from "@/battle/wargear";
 import type { Problem } from "./match";
 
@@ -47,6 +48,54 @@ function add(counts: Map<string, number>, name: string, count: number) {
 
 function toItems(counts: Map<string, number>): LoadoutItem[] {
 	return [...counts].map(([name, count]) => ({ name, count }));
+}
+
+/** This many names are enough to tell units apart. */
+const MAX_DIFFERENCES = 2;
+
+/**
+ * What tells each unit of a list apart from others with the same name: how many models it has, as in "10 models", or
+ * else what it has more of than they do, as in "Plasma pistol". Empty if the name is enough, or if it only has less.
+ */
+export function describeDifferences(units: BattleUnit[]): string[] {
+	const sizes = units.map(({ models }) =>
+		models.reduce((sum, { count }) => sum + count, 0),
+	);
+	return units.map((unit, index) => {
+		const size = sizes[index] ?? 0;
+		const same = units.filter(
+			(other) => other !== unit && getUnitName(other) === getUnitName(unit),
+		);
+		if (same.length === 0) return "";
+		const alike = same.filter((other) => sizes[units.indexOf(other)] === size);
+		if (alike.length === 0) return formatCount(size, "model");
+
+		const others = alike.map(countItems);
+		const more = [...countItems(unit)].map(([name, count]) => ({
+			name,
+			// How many of the others have fewer.
+			fewer: others.filter((items) => (items.get(name) ?? 0) < count).length,
+		}));
+		const unique = more.filter(({ fewer }) => fewer === others.length);
+		return (
+			unique.length > 0
+				? unique.slice(0, 1)
+				: more.filter(({ fewer }) => fewer > 0).slice(0, MAX_DIFFERENCES)
+		)
+			.map(({ name }) => name)
+			.join(", ");
+	});
+}
+
+/** Everything that a unit has, by name. */
+function countItems(unit: BattleUnit): Map<string, number> {
+	const { ranged, melee, wargear, enhancement } = getLoadout(unit);
+	return new Map([
+		...[...ranged, ...melee, ...wargear].map(
+			({ name, count }): [string, number] => [name, count],
+		),
+		...(enhancement ? [[enhancement, 1] as [string, number]] : []),
+	]);
 }
 
 /**

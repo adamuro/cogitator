@@ -9,11 +9,12 @@ import type { BattleUnit, BattleWargear } from "@/battle/types";
 import {
 	attachUnit,
 	createUnit,
+	setModelCount,
 	setWargearCount,
 	setWeaponCount,
 } from "@/battle/unit";
 import type { Wargear } from "@/catalogue/types";
-import { describeProblems, getLoadout } from "../describe";
+import { describeDifferences, describeProblems, getLoadout } from "../describe";
 
 describe("loadouts", () => {
 	it("list the weapons that the models attack with by the type of attack, and how many", () => {
@@ -119,6 +120,78 @@ describe("loadouts", () => {
 		};
 
 		expect(getLoadout(unit).enhancement).toBe("Relic Armour");
+	});
+});
+
+describe("units with the same name", () => {
+	const squad = createUnit(
+		createSquad({
+			weapons: [
+				createWeapon(),
+				...["Plasma gun", "Meltagun", "Flamer"].map((name) =>
+					createWeapon({ name, used: [0], replaces: ["Rifle"] }),
+				),
+			],
+		}),
+	);
+	const arm = (...names: string[]) =>
+		names.reduce(
+			(unit, name) => setWeaponCount(unit, getWeapon(unit, name), 1),
+			squad,
+		);
+	const setSize = (unit: BattleUnit, size: number) => {
+		const [model] = unit.models;
+		return model ? setModelCount(unit, model, size) : unit;
+	};
+
+	it("are told apart by their sizes", () => {
+		const leader = createUnit(createLeader());
+
+		expect(
+			describeDifferences([squad, leader, setSize(arm("Meltagun"), 10)]),
+		).toEqual(["5 models", "", "10 models"]);
+	});
+
+	it("are told apart by what they have more of if they're the same size", () => {
+		expect(
+			describeDifferences([
+				squad,
+				arm("Plasma gun"),
+				arm("Meltagun"),
+				setSize(squad, 10),
+			]),
+		).toEqual(["Rifle", "Plasma gun", "Meltagun", "10 models"]);
+	});
+
+	it("are told apart by two things if none has one of its own", () => {
+		expect(
+			describeDifferences([
+				arm("Plasma gun", "Meltagun"),
+				arm("Meltagun", "Flamer"),
+				arm("Plasma gun", "Flamer"),
+			]),
+		).toEqual([
+			"Plasma gun, Meltagun",
+			"Meltagun, Flamer",
+			"Plasma gun, Flamer",
+		]);
+	});
+
+	it("have nothing to say if they only have less", () => {
+		const relic = {
+			id: "relic",
+			name: "Relic Armour",
+			cost: 10,
+			keywords: [],
+			models: true,
+			abilities: [],
+			detachment: "host",
+			bearer: "squad",
+		};
+
+		expect(
+			describeDifferences([squad, { ...squad, enhancement: relic }]),
+		).toEqual(["", "Relic Armour"]);
 	});
 });
 

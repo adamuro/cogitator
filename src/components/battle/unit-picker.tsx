@@ -8,6 +8,7 @@ import {
 	DialogContent,
 	DialogTitle,
 	DialogTrigger,
+	focusDialog,
 } from "@/components/ui/dialog";
 import { keepOpenForToasts } from "@/components/ui/toast";
 import { type FightingUnit, UnitBrowser } from "./unit-browser";
@@ -49,12 +50,7 @@ export function UnitPicker({
 				// Such as when the player takes back deleting a list.
 				onInteractOutside={keepOpenForToasts}
 				// The search takes the focus, except on touch screens.
-				onOpenAutoFocus={(event) => {
-					event.preventDefault();
-					if (event.currentTarget instanceof HTMLElement) {
-						event.currentTarget.focus();
-					}
-				}}
+				onOpenAutoFocus={focusDialog}
 				className="flex h-[min(60rem,90dvh)] flex-col gap-0 overflow-hidden bg-card p-0 outline-none sm:max-w-[min(100rem,100%-4rem)]"
 			>
 				<DialogTitle className="sr-only">{title}</DialogTitle>

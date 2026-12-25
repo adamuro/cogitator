@@ -80,6 +80,15 @@ function DialogContent({
 	);
 }
 
+/**
+ * Has a dialog take the focus itself, so that it doesn't start on one of its buttons. For its onOpenAutoFocus. The dialog
+ * needs outline-none.
+ */
+function focusDialog(event: Event) {
+	event.preventDefault();
+	if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+}
+
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -140,4 +149,5 @@ export {
 	DialogPortal,
 	DialogTitle,
 	DialogTrigger,
+	focusDialog,
 };
