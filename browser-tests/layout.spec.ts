@@ -68,6 +68,10 @@ async function openParts(parent: Page | Locator) {
 /** What the app can show, by names that complete "… fits every screen", each with how to get there. */
 const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 	"the first page": openApp,
+	"the example": async (page) => {
+		await openApp(page);
+		await page.getByRole("button", { name: "See an example" }).click();
+	},
 	"a fight": openFight,
 	"a fight with all of its settings": async (page) => {
 		await openApp(page);

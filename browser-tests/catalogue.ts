@@ -1,3 +1,4 @@
+import { EXAMPLE_IDS } from "@/battle/example";
 import {
 	createLeader,
 	createSquad,
@@ -15,6 +16,7 @@ const UPDATED = "2026-01-05";
 
 const MARINES = { faction: "Space Marines", armies: ["Space Marines"] };
 const ORKS = { faction: "Orks", armies: ["Orks"] };
+const WORLD_EATERS = { faction: "World Eaters", armies: ["World Eaters"] };
 
 /** A weapon that every model of a unit has. */
 function arm(
@@ -71,7 +73,7 @@ const INTERCESSORS = createSquad({
 
 const HELLBLASTERS = createSquad({
 	...MARINES,
-	id: "hellblasters",
+	id: EXAMPLE_IDS.attacker,
 	name: "Hellblaster Squad",
 	keywords: ["INFANTRY", "HELLBLASTER SQUAD"],
 	points: [
@@ -289,6 +291,31 @@ const DEFF_DREAD = createSquad({
 	],
 });
 
+const BERZERKERS = createSquad({
+	...WORLD_EATERS,
+	id: EXAMPLE_IDS.defender,
+	name: "Khorne Berzerkers",
+	keywords: ["INFANTRY", "BATTLELINE", "KHORNE BERZERKERS"],
+	points: [
+		{ models: 10, cost: 180 },
+		{ models: 20, cost: 340 },
+	],
+	models: [
+		{
+			name: "Khorne Berzerker",
+			count: 10,
+			maxCount: 20,
+			toughness: 5,
+			wounds: 2,
+			save: 3,
+		},
+	],
+	weapons: [
+		arm("Bolt pistol", "ranged", { attacks: "1", keywords: ["PISTOL"] }),
+		arm("Chainblade", "melee", { attacks: "3", strength: 5, ap: 1 }),
+	],
+});
+
 const UNITS: Unit[] = [
 	INTERCESSORS,
 	HELLBLASTERS,
@@ -299,6 +326,7 @@ const UNITS: Unit[] = [
 	WARBOSS,
 	BIG_MEK,
 	DEFF_DREAD,
+	BERZERKERS,
 ];
 
 /**

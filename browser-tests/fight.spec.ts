@@ -35,6 +35,31 @@ test("two units fight, and the fight is still there the next time", async ({
 	await expect(getFigure(page, "destroyed")).toHaveText(destroyed);
 });
 
+test("the example is one press away, and leads to the player's own units", async ({
+	page,
+}) => {
+	const note = page.getByText("This is an example.");
+	await openApp(page);
+	await page.getByRole("button", { name: "See an example" }).click();
+	await expect(getFight(page)).toHaveText(
+		"Hellblaster Squad vs Khorne Berzerkers",
+	);
+	await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
+	await expect(note).toBeVisible();
+
+	// It's still the example the next time, until other units fight.
+	await page.reload();
+	await expect(note).toBeVisible();
+	await page.getByRole("button", { name: "Pick your own units" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Who attacks?" }),
+	).toBeVisible();
+	await chooseUnit(page, "Space Marines", "Hellblaster Squad");
+	await chooseUnit(page, "World Eaters", "Khorne Berzerkers");
+	await expect(getFigure(page, "destroyed")).toBeVisible();
+	await expect(note).toBeHidden();
+});
+
 test("the sides swap, and swap back from a toast", async ({ page }) => {
 	await openFight(page);
 	await pressInHeader(page, "Swap sides");

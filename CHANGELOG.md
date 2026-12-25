@@ -10,9 +10,10 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - Compared lists can be seen from both sides: next to Best attackers, a switch has Best targets, with the three units of the other list that each of your units does the most to, by points at first. ([0c387bb])
 - Several units of a list can attack the same target together: the plus sign on each row of the compared lists picks them, a bar at the bottom shows how likely they are to destroy it, and all of them open as one fight. ([17ada20])
 - The My lists window no longer slips up under its own edge. ([5fb0ef1])
-- The full profile of a unit no longer slips up under its own edge on phones.
-- In Weapon results, the small print of each step, such as "67% of attacks", no longer runs into the next step on laptops. Where there's too little room, only the percentage shows.
-- For developers: tests in a browser (`npm run test:browser`) use the app like players do, on a computer and on a phone, and check that every page and window fits eight sizes of screens. CI runs them too.
+- The full profile of a unit no longer slips up under its own edge on phones. ([e653e70])
+- In Weapon results, the small print of each step, such as "67% of attacks", no longer runs into the next step on laptops. Where there's too little room, only the percentage shows. ([e653e70])
+- New players can start with a fight that's already set up: See an example, on the start page, shows a Hellblaster Squad shooting at Khorne Berzerkers.
+- For developers: tests in a browser (`npm run test:browser`) use the app like players do, on a computer and on a phone, and check that every page and window fits eight sizes of screens. CI runs them too. ([e653e70])
 
 ## 2026-12-24
 
@@ -126,6 +127,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 [5fb0ef1]: https://github.com/adamuro/cogitator/commit/5fb0ef1
 [0c387bb]: https://github.com/adamuro/cogitator/commit/0c387bb
 [17ada20]: https://github.com/adamuro/cogitator/commit/17ada20
+[e653e70]: https://github.com/adamuro/cogitator/commit/e653e70
 [94f69c3]: https://github.com/adamuro/cogitator/commit/94f69c3
 [bf37eff]: https://github.com/adamuro/cogitator/commit/bf37eff
 [902f79c]: https://github.com/adamuro/cogitator/commit/902f79c

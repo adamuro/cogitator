@@ -3,7 +3,9 @@
 import {
 	ArrowLeft,
 	ArrowLeftRight,
+	ArrowRight,
 	Bookmark,
+	Play,
 	ScrollText,
 	Shield,
 	Swords,
@@ -42,6 +44,7 @@ import {
 	setAttacks,
 } from "@/battle/attackers";
 import { listAttacking } from "@/battle/colors";
+import { createExample, isExample } from "@/battle/example";
 import type { Outcome } from "@/battle/outcome";
 import { getPoints } from "@/battle/points";
 import { fitBattle } from "@/battle/refresh";
@@ -130,6 +133,7 @@ import { UnitSetup } from "./unit-header";
 
 const FOLDED_KEY = `${STORAGE_PREFIX}folded`;
 const SECTIONS_KEY = `${STORAGE_PREFIX}sections`;
+const EXAMPLE_KEY = `${STORAGE_PREFIX}example`;
 
 /** Which panels the player has folded away. */
 type Folded = Record<"attacker" | "defender", boolean>;
@@ -248,8 +252,15 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const sections = storedSections ?? FIRST_SECTIONS;
 	const changeSections = (side: Side, changed: Sections) =>
 		setSections({ ...sections, [side]: changed });
+	const example = useMemo(() => createExample(datasheets), [datasheets]);
+	/** Whether the player opened the example, and hasn't put other units in it or opened another fight since. */
+	const [isExampleOpen, setExampleOpen] = useStoredState(EXAMPLE_KEY, false);
+	useEffect(() => {
+		if (isExampleOpen && stored && !isExample(stored)) setExampleOpen(false);
+	});
 	/** Shows another fight than the one that the player was changing. */
 	const showFight = (opened: Battle) => {
+		setExampleOpen(false);
 		setBattle(opened);
 		setSections(FIRST_SECTIONS);
 		setShown(FIRST_SHOWN);
@@ -334,8 +345,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		});
 		return true;
 	};
-	/** Shows the fight of two units of lists, from its top. */
-	const openMatchup = (opened: Battle) => {
+	/** Shows a fight that isn't a saved one, from its top. */
+	const openFromTop = (opened: Battle) => {
 		replaceFight(opened, {
 			icon: Swords,
 			message: "Opened",
@@ -700,7 +711,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			/>
 			<Matchups
 				list={comparedList}
-				onChoose={openMatchup}
+				onChoose={openFromTop}
 				onClose={() => setComparedList(null)}
 				onCloseAutoFocus={focusLists}
 			/>
@@ -717,6 +728,24 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						onClick={() => setSharing("opened")}
 					>
 						<X />
+					</Button>
+				</div>
+			)}
+			{!isOpening && isExampleOpen && isExample(battle) && (
+				<div className="flex items-center justify-between gap-2 border-b py-1 pr-2.5 pl-5 text-sm text-muted-foreground md:justify-center md:pl-2.5">
+					This is an example.
+					<Button
+						variant="ghost"
+						size="sm"
+						onClick={() => {
+							setBattle(EMPTY_BATTLE);
+							window.scrollTo({ top: 0 });
+						}}
+						className="text-foreground"
+					>
+						Pick your own units
+						{/* The smallest phones only have room for the words. */}
+						<ArrowRight className="max-[22rem]:hidden" />
 					</Button>
 				</div>
 			)}
@@ -941,6 +970,22 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									Pick two Warhammer 40,000 units, and Cogitator plays out their
 									fight 10,000 times to show how it usually ends.
 								</p>
+								{/* It's there at once, so that nothing moves once the units have loaded. */}
+								{(example || datasheets.size === 0) && (
+									<Button
+										variant="secondary"
+										size="sm"
+										disabled={!example}
+										onClick={() => {
+											if (!example) return;
+											openFromTop(example);
+											setExampleOpen(true);
+										}}
+									>
+										<Play />
+										See an example
+									</Button>
+								)}
 							</>
 						)}
 					</div>
