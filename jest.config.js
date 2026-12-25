@@ -11,4 +11,6 @@ export default {
 	moduleNameMapper: {
 		"^@/(.*)$": "<rootDir>/src/$1",
 	},
+	// The tests in a browser run with Playwright.
+	testPathIgnorePatterns: ["/node_modules/", "<rootDir>/browser-tests/"],
 };

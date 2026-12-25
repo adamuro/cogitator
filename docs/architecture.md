@@ -114,4 +114,4 @@ Saved fights, attackers and defenders are kept the same way as links. Without an
 | A chart or table                      | [src/components/results](../src/components/results/index.tsx)                                             |
 | A format of army lists                | [src/lists/read.ts](../src/lists/read.ts)                                                                 |
 
-Each of these has tests in the `tests` folder next to it. A rule gets a test with the situation that it's for.
+Each of these has tests in the `tests` folder next to it. A rule gets a test with the situation that it's for. What players do on the page, and whether every page and window fits their screens, is tested in a browser ([browser-tests](../browser-tests), see [development.md](development.md#tests-in-a-browser)).

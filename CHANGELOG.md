@@ -8,8 +8,11 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - Best attackers also ranks the attackers that you saved for the army, the way that you saved them: with their weapons, rules, modifiers, stratagem and situation. They have a bookmark in the list, and choosing one opens it. ([7627601])
 - Compare two imported lists: Against another list, in My lists, shows the three units that do the most to each unit of the other list, shooting or fighting, by the share of its wounds or by points. Pressing one opens the fight, and the lists can swap sides. ([5fb0ef1])
 - Compared lists can be seen from both sides: next to Best attackers, a switch has Best targets, with the three units of the other list that each of your units does the most to, by points at first. ([0c387bb])
-- Several units of a list can attack the same target together: the plus sign on each row of the compared lists picks them, a bar at the bottom shows how likely they are to destroy it, and all of them open as one fight.
+- Several units of a list can attack the same target together: the plus sign on each row of the compared lists picks them, a bar at the bottom shows how likely they are to destroy it, and all of them open as one fight. ([17ada20])
 - The My lists window no longer slips up under its own edge. ([5fb0ef1])
+- The full profile of a unit no longer slips up under its own edge on phones.
+- In Weapon results, the small print of each step, such as "67% of attacks", no longer runs into the next step on laptops. Where there's too little room, only the percentage shows.
+- For developers: tests in a browser (`npm run test:browser`) use the app like players do, on a computer and on a phone, and check that every page and window fits eight sizes of screens. CI runs them too.
 
 ## 2026-12-24
 
@@ -122,6 +125,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 [7627601]: https://github.com/adamuro/cogitator/commit/7627601
 [5fb0ef1]: https://github.com/adamuro/cogitator/commit/5fb0ef1
 [0c387bb]: https://github.com/adamuro/cogitator/commit/0c387bb
+[17ada20]: https://github.com/adamuro/cogitator/commit/17ada20
 [94f69c3]: https://github.com/adamuro/cogitator/commit/94f69c3
 [bf37eff]: https://github.com/adamuro/cogitator/commit/bf37eff
 [902f79c]: https://github.com/adamuro/cogitator/commit/902f79c

@@ -1,0 +1,52 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/** Next to the development server, which can keep running on port 3000. */
+const URL = "http://localhost:3100";
+const isCI = Boolean(process.env.CI);
+
+/**
+ * The tests that use the app in a browser, on a computer and on a phone. They run with `npm run test:browser`, which
+ * builds the app first, so that they see what players get.
+ */
+export default defineConfig({
+	testDir: "browser-tests",
+	fullyParallel: true,
+	// The fights are played out for real, which takes the computers of GitHub longer than most others.
+	timeout: 60_000,
+	expect: { timeout: 10_000 },
+	forbidOnly: isCI,
+	// A test that only passes the second time is reported as flaky, with a recording of the first.
+	retries: isCI ? 1 : 0,
+	reporter: isCI ? [["list"], ["github"]] : "list",
+	use: {
+		baseURL: URL,
+		// A button that isn't there fails the test now, rather than once the whole test has run out of time.
+		actionTimeout: 5_000,
+		// Text is as wide as on real devices, rather than each letter being rounded to whole pixels.
+		launchOptions: { args: ["--font-render-hinting=none"] },
+		// The service worker would load the real units past the tests, which have their own.
+		serviceWorkers: "block",
+		screenshot: "only-on-failure",
+		trace: "on-first-retry",
+	},
+	projects: [
+		{ name: "computer", use: devices["Desktop Chrome"] },
+		{ name: "phone", use: devices["Pixel 7"] },
+	],
+	webServer: {
+		command: `npm run build && npm start -- --port ${new globalThis.URL(URL).port}`,
+		url: URL,
+		timeout: 180_000,
+		reuseExistingServer: !isCI,
+		// In place of those of .env, so that the tests never reach a real database or a real account.
+		env: {
+			SKIP_ENV_VALIDATION: "1",
+			DATABASE_URL: "postgresql://localhost:1/none",
+			BETTER_AUTH_SECRET: "",
+			GOOGLE_CLIENT_ID: "",
+			GOOGLE_CLIENT_SECRET: "",
+			DISCORD_CLIENT_ID: "",
+			DISCORD_CLIENT_SECRET: "",
+		},
+	},
+});

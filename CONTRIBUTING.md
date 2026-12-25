@@ -21,8 +21,8 @@ Please describe rules in your own words, and say where they're from, such as a c
 For anything bigger than a small fix, open an issue first, so that we can agree on the approach before you spend time on it.
 
 1. Set up the app as [docs/development.md](docs/development.md) describes, and make a branch for your change. [docs/architecture.md](docs/architecture.md) shows where things are.
-2. Add tests for what you change, in the `tests` folder next to the code. A rule gets a test with the situation that it's for.
-3. Before you push, run `npm test`, `npm run typecheck` and `npm run check`. CI runs the same three on every pull request.
+2. Add tests for what you change, in the `tests` folder next to the code. A rule gets a test with the situation that it's for. A new page or window gets a line in [`browser-tests/layout.spec.ts`](browser-tests/layout.spec.ts), which checks that it fits every screen.
+3. Before you push, run `npm test`, `npm run typecheck` and `npm run check`. CI runs the same three on every pull request, and the [tests in a browser](docs/development.md#tests-in-a-browser), which are worth running yourself if you change what's on the page.
 4. If the change shows, add screenshots of it on a phone and on a wide screen.
 5. If it changes how a rule is read or which rules are included, update [docs/rules.md](docs/rules.md), and the [How it works](src/app/how-it-works/page.tsx) page if players would notice.
 6. If players would notice the change, add a line for it under today's date in [CHANGELOG.md](CHANGELOG.md), in plain words. A line that only developers would notice starts with "For developers:", and the site leaves it out. Leave out the link to the commit: it's added once the change is merged.

@@ -97,8 +97,11 @@ function FullProfile({ unit }: { unit: Unit }) {
 					{[unit.faction, ...unit.points.map(formatPoints)].join(" · ")}
 				</DialogDescription>
 			</DialogHeader>
-			{/* The space around the cards is inside, so that their titles stay right at the top while they scroll. */}
-			<div ref={scroller} className="overflow-y-auto">
+			{/*
+			 * The space around the cards is inside, so that their titles stay right at the top while they scroll. What only
+			 * screen readers read is positioned, and would make the dialog itself scroll if it weren't in here.
+			 */}
+			<div ref={scroller} className="relative overflow-y-auto">
 				<div className="space-y-2 p-2 sm:space-y-3 sm:p-3">
 					<Section {...section("models", "Models")}>
 						<ModelTable models={unit.models} />

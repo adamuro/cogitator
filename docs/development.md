@@ -29,6 +29,7 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 | ---------------------- | ---------------------------------------------------------------------------------------------------- |
 | `npm run dev`          | Starts the development server.                                                                       |
 | `npm test`             | Runs the tests with Jest.                                                                            |
+| `npm run test:browser` | Runs the tests in a browser. See [Tests in a browser](#tests-in-a-browser).                          |
 | `npm run typecheck`    | Checks the types of the app and of the service worker.                                               |
 | `npm run check`        | Lints and checks the formatting with Biome. `npm run check:write` fixes what it can.                 |
 | `npm run update-units` | Downloads the unit data. See [Unit data](#unit-data).                                                |
@@ -49,10 +50,25 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 | `src/components/results` | The charts and tables.                                                                                     |
 | `src/app`                | The pages and API routes of Next.js.                                                                       |
 | `src/server`             | Accounts, saved fights and the database.                                                                   |
+| `browser-tests`          | The tests in a browser. See [Tests in a browser](#tests-in-a-browser).                                     |
 | `scripts`                | The unit data update, the core rules check and the links of the changelog.                                 |
 | `public/sw.js`           | The service worker. See [Without a connection](#without-a-connection).                                     |
 
 Tests are in a `tests` folder next to the code that they're for. How the parts work together is in [architecture.md](architecture.md).
+
+## Tests in a browser
+
+`npm run test:browser` builds the app, starts it on port 3100 and uses it as a player would, on a computer and on a phone, with [Playwright](https://playwright.dev/). The development server can keep running. The browser has to be installed once, for which Linux can ask for your password:
+
+```sh
+npx playwright install --with-deps chromium
+```
+
+The tests are in `browser-tests`, with a few units and army lists of their own, so they need neither the unit data nor `.env`, and they never reach a database. Each of them also fails if there's an error in the console.
+
+`layout.spec.ts` opens every page and window at eight sizes, from a small phone to a large screen, and looks for what's wrong on any of them ([layout.ts](../browser-tests/layout.ts)): text that's cut off, sticks out of its button or covers other text, buttons that can't be pressed or aren't level with the one next to them, and windows that don't fit. A new page or window only needs a line in its list. It doesn't compare pictures, which look different on every system.
+
+`npx playwright test lists` only runs the tests of `lists.spec.ts`, and `npx playwright test --ui` shows what they do. When one fails, there's a picture of the page in `test-results`, which CI keeps with its run for a week.
 
 ## Unit data
 
@@ -88,4 +104,4 @@ Built apps register `public/sw.js`, a service worker that keeps the app working 
 
 The site runs on Vercel, where `vercel.json` downloads the unit data before each build. The "Update units" workflow redeploys every Monday, so that new rules arrive without a code change. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
 
-The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request.
+The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request, and the tests in a browser in a job of their own.

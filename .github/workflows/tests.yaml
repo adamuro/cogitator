@@ -44,3 +44,35 @@ jobs:
       - name: Run the tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm test
+
+  # A job of its own, so that the quick checks don't wait for it.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps --only-shell chromium
+
+      # They build and start the app themselves, with a few units of their own in place of the unit data.
+      - name: Run the tests in the browser
+        run: npm run test:browser
+
+      - name: Keep pictures of what went wrong
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-tests
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7

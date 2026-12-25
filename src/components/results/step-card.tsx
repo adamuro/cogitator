@@ -82,40 +82,42 @@ export function StepCard({ result, weapons }: StepCardProps) {
 				/>
 			)}
 			{/* Each step is a button with its average, and how it compares with the step before. */}
-			<fieldset className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+			<fieldset className="@container">
 				<legend className="sr-only">Step of the attacks</legend>
-				{STEPS.map((each, index) => {
-					const previous = STEPS[index - 1];
-					const [change, meaning] = previous
-						? describeChange(each, previous)
-						: ["–", ""];
-					return (
-						<button
-							key={each}
-							type="button"
-							aria-pressed={each === step}
-							onClick={() => setStep(each)}
-							className="group flex flex-col items-start justify-start rounded-lg bg-muted px-3 py-2 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected"
-						>
-							<span className="block text-xs text-muted-foreground group-aria-pressed:text-selected-foreground">
-								{STEP_LABELS[each]}
-							</span>
-							<span className="block text-xl leading-tight font-semibold">
-								{formatNumber(source[each].mean)}
-							</span>
-							<span
-								className={cn(
-									"block text-xs whitespace-nowrap text-muted-foreground group-aria-pressed:text-selected-foreground",
-									!previous && "invisible",
-								)}
+				<div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+					{STEPS.map((each, index) => {
+						const previous = STEPS[index - 1];
+						const [change, meaning] = previous
+							? describeChange(each, previous)
+							: ["–", ""];
+						return (
+							<button
+								key={each}
+								type="button"
+								aria-pressed={each === step}
+								onClick={() => setStep(each)}
+								className="group flex flex-col items-start justify-start rounded-lg bg-muted px-3 py-2 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected"
 							>
-								{change}
-								{/* Phones only have room for the number. */}
-								<span className="hidden sm:inline">{meaning}</span>
-							</span>
-						</button>
-					);
-				})}
+								<span className="block text-xs text-muted-foreground group-aria-pressed:text-selected-foreground">
+									{STEP_LABELS[each]}
+								</span>
+								<span className="block text-xl leading-tight font-semibold">
+									{formatNumber(source[each].mean)}
+								</span>
+								<span
+									className={cn(
+										"block text-xs whitespace-nowrap text-muted-foreground group-aria-pressed:text-selected-foreground",
+										!previous && "invisible",
+									)}
+								>
+									{change}
+									{/* Phones only have room for the number, and so do laptops with both panels open. */}
+									<span className="hidden @min-[44rem]:inline">{meaning}</span>
+								</span>
+							</button>
+						);
+					})}
+				</div>
 			</fieldset>
 			<div className="mt-5">
 				<Figures figures={figures} />
