@@ -85,6 +85,17 @@ describe("files of lists", () => {
 
 		expect((await readFile(file)).units).toHaveLength(1);
 	});
+
+	it("are refused if they're far larger than a list", async () => {
+		const file = new Blob([
+			"Squad (80 points)\n• 5x Trooper\n",
+			new Uint8Array(20_000_000),
+		]);
+
+		await expect(readFile(file)).rejects.toThrow(
+			"This isn't a list that Cogitator can read.",
+		);
+	});
 });
 
 describe("lists of Yellowscribe", () => {

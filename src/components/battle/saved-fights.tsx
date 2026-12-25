@@ -38,6 +38,7 @@ import {
 } from "@/lib/saved-fights";
 import type { Provider } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
+import { ForgetfulNote } from "./forgetful-note";
 
 /** Why the fight wasn't saved or opened. */
 type Notice = "full" | "failed" | "offline" | "broken";
@@ -475,6 +476,12 @@ export function SavedFights({
 						);
 					})}
 				</ul>
+			)}
+			{place === "browser" && fights && fights.length > 0 && (
+				<ForgetfulNote
+					canSignIn={providers.length > 0}
+					className="border-t p-3"
+				/>
 			)}
 		</div>
 	);

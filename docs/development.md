@@ -58,17 +58,19 @@ Tests are in a `tests` folder next to the code that they're for. How the parts w
 
 ## Tests in a browser
 
-`npm run test:browser` builds the app, starts it on port 3100 and uses it as a player would, on a computer and on a phone, with [Playwright](https://playwright.dev/). The development server can keep running. The browser has to be installed once, for which Linux can ask for your password:
+`npm run test:browser` builds the app, starts it on port 3100 and uses it as a player would, on computers and on phones, with [Playwright](https://playwright.dev/). Each test runs in the engine of Chrome and in that of Safari, which every browser on iPhones runs on. The development server can keep running. The browsers have to be installed once, for which Linux can ask for your password:
 
 ```sh
-npx playwright install --with-deps chromium
+npx playwright install --with-deps chromium webkit
 ```
 
 The tests are in `browser-tests`, with a few units and army lists of their own, so they need neither the unit data nor `.env`, and they never reach a database. Each of them also fails if there's an error in the console.
 
-`layout.spec.ts` opens every page and window at eight sizes, from a small phone to a large screen, and looks for what's wrong on any of them ([layout.ts](../browser-tests/layout.ts)): text that's cut off, sticks out of its button or covers other text, buttons that can't be pressed or aren't level with the one next to them, and windows that don't fit. A new page or window only needs a line in its list. It doesn't compare pictures, which look different on every system.
+`layout.spec.ts` opens every page and window at eight sizes, from a small phone to a large screen, and looks for what's wrong on any of them ([layout.ts](../browser-tests/layout.ts)): text that's cut off, sticks out of its button or covers other text, buttons that can't be pressed or aren't level with the one next to them, fields that iPhones zoom in on, and windows that don't fit. A new page or window only needs a line in its list. It doesn't compare pictures, which look different on every system.
 
-`npx playwright test lists` only runs the tests of `lists.spec.ts`, and `npx playwright test --ui` shows what they do. When one fails, there's a picture of the page in `test-results`, which CI keeps with its run for a week.
+`npx playwright test lists` only runs the tests of `lists.spec.ts`, `npx playwright test --project iphone` only those on an iPhone (the others are `computer`, `phone` and `mac`), and `npx playwright test --ui` shows what they do. When one fails, there's a picture of the page in `test-results`, which CI keeps with its run for a week.
+
+Safari itself has parts that its engine doesn't, so choosing a file, the share sheet and the keyboard are worth a look on a real iPhone when they change.
 
 ## Unit data
 
@@ -104,4 +106,4 @@ Built apps register `public/sw.js`, a service worker that keeps the app working 
 
 The site runs on Vercel, where `vercel.json` downloads the unit data before each build. The "Update units" workflow redeploys every Monday, so that new rules arrive without a code change. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
 
-The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request, and the tests in a browser in a job of their own.
+The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request, and the tests in a browser in jobs of their own, one for each engine.

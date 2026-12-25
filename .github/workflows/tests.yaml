@@ -45,9 +45,19 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm test
 
-  # A job of its own, so that the quick checks don't wait for it.
+  # Jobs of their own, one for the engine of Chrome and one for that of Safari, so that the quick checks don't wait for
+  # them. If one of them fails, the other one still finishes.
   browser:
+    name: browser (${{ matrix.engine }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            projects: computer phone
+          - engine: webkit
+            projects: mac iphone
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -62,17 +72,17 @@ jobs:
         run: npm ci
 
       - name: Install the browser
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --with-deps --only-shell ${{ matrix.engine }}
 
       # They build and start the app themselves, with a few units of their own in place of the unit data.
       - name: Run the tests in the browser
-        run: npm run test:browser
+        run: npm run test:browser -- --project ${{ matrix.projects }}
 
       - name: Keep pictures of what went wrong
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: browser-tests
+          name: browser-tests-${{ matrix.engine }}
           path: test-results
           if-no-files-found: ignore
           retention-days: 7

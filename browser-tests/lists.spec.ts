@@ -33,6 +33,30 @@ test("an imported list has its units, which can attack and defend", async ({
 	);
 });
 
+test("a list opens from a file, which phones let the player choose freely", async ({
+	page,
+	isMobile,
+}) => {
+	await openApp(page);
+	const myLists = await openMyLists(page);
+	await myLists.getByRole("button", { name: "Import a list" }).click();
+	const choosing = page.waitForEvent("filechooser");
+	await page.getByRole("button", { name: "Choose a file" }).click();
+	const chooser = await choosing;
+	// iPhones don't know the types of rosters, and would only offer the other ones.
+	expect(await chooser.element().getAttribute("accept")).toBe(
+		isMobile ? null : ".ros,.rosz,.json,.txt",
+	);
+	await chooser.setFiles({
+		name: "Night Watch.txt",
+		mimeType: "text/plain",
+		buffer: Buffer.from(NIGHT_WATCH),
+	});
+	await expect(
+		myLists.getByRole("heading", { name: "Night Watch" }),
+	).toBeVisible();
+});
+
 test("a list keeps its new name, unless the player cancels", async ({
 	page,
 }) => {

@@ -19,8 +19,13 @@ export async function readPasted(
 	return list;
 }
 
+/** Far more than a list takes, in bytes. */
+const MAX_FILE_SIZE = 20_000_000;
+
 /** Reads a file of a list, such as a .rosz file. */
 export async function readFile(file: Blob): Promise<ReadList> {
+	// Phones offer every file, and may not have enough memory to read one like a video.
+	if (file.size > MAX_FILE_SIZE) throw new ImportError(UNREADABLE);
 	return readOrFail(new Uint8Array(await file.arrayBuffer()));
 }
 

@@ -30,6 +30,8 @@ import { useSession } from "./session";
 interface ImportedLists {
 	/** Newest first. */
 	lists: StoredList[];
+	/** Where the lists are kept, or null until it's known whether the player is signed in. */
+	place: "browser" | "account" | null;
 	/** Puts a list first, or back where it was if the player deleted it and took that back. */
 	add: (list: StoredList) => void;
 	/** Gives a list the name that the player typed. One with nothing in it leaves the list as it was. */
@@ -145,6 +147,7 @@ function BrowserLists({ children }: { children: ReactNode }) {
 	const value = useMemo(
 		(): ImportedLists => ({
 			lists,
+			place: "browser",
 			add: addToBrowser,
 			rename: renameInBrowser,
 			remove: (id) => removeFromBrowser([id]),
@@ -294,6 +297,7 @@ function AccountLists({ children }: { children: ReactNode }) {
 
 	const value: ImportedLists = {
 		lists,
+		place: isPending ? null : isSignedIn ? "account" : "browser",
 		add: (list) => {
 			setDeleted((ids) => without(ids, list.id));
 			// The account can still be about to delete a list that the player takes back, so it's sent again even if the

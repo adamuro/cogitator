@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { describeProblems, getLoadout } from "@/lists/describe";
 import { MAX_LIST_NAME_LENGTH, type StoredList } from "@/lists/stored";
 import { COMPARISON_BUTTON } from "./comparison";
+import { ForgetfulNote } from "./forgetful-note";
 import { ImportList } from "./import-list";
 import { LoadoutLines } from "./loadout";
 import { formatDate, keepOpenWhileRenaming } from "./saved-fights";
@@ -53,6 +54,8 @@ export interface MyListsProps {
 	onRank: (list: string) => void;
 	/** Compares the units of a list with those of another one, by the id of the list. */
 	onCompare: (list: string) => void;
+	/** Whether players can sign in, which keeps their lists in their account. */
+	canSignIn: boolean;
 }
 
 interface MyListsDialogProps extends MyListsProps {
@@ -99,6 +102,7 @@ export function MyLists({ children, onDone, ...props }: MyListsDialogProps) {
 			>
 				<Lists
 					target={props.target}
+					canSignIn={props.canSignIn}
 					chosen={chosen}
 					onChooseList={setChosen}
 					onChoose={(...unit) => {
@@ -121,13 +125,14 @@ interface ListsProps extends MyListsProps {
 
 function Lists({
 	target,
+	canSignIn,
 	chosen,
 	onChooseList,
 	onChoose,
 	onRank,
 	onCompare,
 }: ListsProps) {
-	const { lists, add, rename, remove, canChange } = useImportedLists();
+	const { lists, place, add, rename, remove, canChange } = useImportedLists();
 	const list = lists.find(({ id }) => id === chosen) ?? lists[0];
 	// Phones show the lists until the player opens one.
 	const [isListOpen, setListOpen] = useState(false);
@@ -202,6 +207,12 @@ function Lists({
 					</ul>
 				) : (
 					<NoLists className="sm:hidden" />
+				)}
+				{place === "browser" && lists.length > 0 && (
+					<ForgetfulNote
+						canSignIn={canSignIn}
+						className="border-t px-4 py-3 sm:px-5"
+					/>
 				)}
 			</div>
 			<div
@@ -470,7 +481,7 @@ function ListHeader({
 							onChange={(name) => setRenaming({ id: list.id, name })}
 							onBlur={() => stopRenaming({ isKept: true, isKeyboard: false })}
 							onCancel={() => stopRenaming({ isKept: false, isKeyboard: true })}
-							className="-ml-2 text-xl font-semibold md:text-xl"
+							className="-ml-2 text-xl font-semibold pointer-coarse:text-xl"
 						/>
 						{/* The name keeps the focus while they're pressed, since losing it would keep the name before the click. */}
 						<Button

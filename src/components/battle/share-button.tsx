@@ -7,6 +7,7 @@ import { getFightPath, shareFight } from "@/battle/share";
 import type { Battle } from "@/battle/types";
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
+import { copyText } from "@/lib/clipboard";
 import { isTouchScreen } from "@/lib/touch";
 
 interface ShareButtonProps {
@@ -37,22 +38,25 @@ export function ShareButton({
 	}, [isCopied]);
 
 	async function share() {
-		const code = await shareFight(battle, datasheets, stratagems, detachments);
-		const url = window.location.origin + getFightPath(code);
+		const link = getLink();
 		if (navigator.share && isTouchScreen()) {
+			const shared = { title: getFightName(battle), url: await link };
 			// Closing the share sheet without sharing counts as an error.
-			await navigator
-				.share({ title: getFightName(battle), url })
-				.catch(() => {});
+			await navigator.share(shared).catch(() => {});
 			return;
 		}
 		try {
-			await navigator.clipboard.writeText(url);
+			await copyText(link);
 			setCopied(true);
 		} catch {
 			// Some browsers don't let pages copy, so the player copies the link.
-			window.prompt("Copy the link to this fight:", url);
+			window.prompt("Copy the link to this fight:", await link);
 		}
+	}
+
+	async function getLink() {
+		const code = await shareFight(battle, datasheets, stratagems, detachments);
+		return window.location.origin + getFightPath(code);
 	}
 
 	return (

@@ -34,6 +34,9 @@ export function NameField({
 			ref={input}
 			aria-label="Name"
 			autoComplete="off"
+			// Few names are in a dictionary, and phones would correct Nobz.
+			autoCorrect="off"
+			spellCheck={false}
 			enterKeyHint="done"
 			maxLength={maxLength}
 			value={value}
@@ -43,9 +46,9 @@ export function NameField({
 			onKeyDown={(event) => {
 				if (event.key === "Escape") onCancel();
 			}}
-			// Phones zoom in on text smaller than this when it gets the focus.
+			// Larger on touch screens, since iPhones zoom in on text smaller than that when it gets the focus.
 			className={cn(
-				"h-8 min-w-0 flex-1 rounded-md bg-accent px-2 text-base outline-none selection:bg-primary/40 focus:ring-2 focus:ring-ring md:text-sm",
+				"h-8 min-w-0 flex-1 rounded-md bg-accent px-2 text-sm outline-none selection:bg-primary/40 focus:ring-2 focus:ring-ring pointer-coarse:text-base",
 				className,
 			)}
 		/>

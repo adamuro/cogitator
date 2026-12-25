@@ -599,6 +599,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		onChoose: chooseFromList,
 		onRank: setRankedList,
 		onCompare: setComparedList,
+		canSignIn: providers.length > 0,
 	};
 
 	return (

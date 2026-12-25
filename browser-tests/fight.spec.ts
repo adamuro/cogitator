@@ -4,6 +4,7 @@ import {
 	getFight,
 	getFigure,
 	getWindow,
+	importLists,
 	openApp,
 	openFight,
 	openSavedFights,
@@ -12,6 +13,7 @@ import {
 	showPanel,
 	test,
 } from "./app";
+import { NIGHT_WATCH } from "./lists";
 
 test("two units fight, and the fight is still there the next time", async ({
 	page,
@@ -72,17 +74,24 @@ test("the sides swap, and swap back from a toast", async ({ page }) => {
 test("a shared link opens the same fight, and leads back to the player's own", async ({
 	page,
 	context,
+	browserName,
 }) => {
-	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	// Chrome lets pages copy once the player presses a button, but not in tests. Safari has no name for it.
+	if (browserName === "chromium") {
+		await context.grantPermissions(["clipboard-write"]);
+	}
 	await openFight(page);
 	const destroyed = await read(getFigure(page, "destroyed"));
 	await pressInHeader(page, "Share");
 	await expect(page.getByText("Link copied")).toBeVisible();
-	const link = await page.evaluate(() => navigator.clipboard.readText());
 
 	// Someone who has another fight opens it.
 	await page.evaluate(() => localStorage.clear());
 	await openApp(page);
+	const search = page.getByPlaceholder("Search units");
+	await search.press("ControlOrMeta+V");
+	const link = await search.inputValue();
+	await search.clear();
 	await chooseUnit(page, "Orks", "Boyz");
 	await chooseUnit(page, "Space Marines", "Captain");
 	await expect(getFight(page)).toHaveText("Boyz vs Captain");
@@ -136,6 +145,27 @@ test("a saved fight opens again after another one", async ({ page }) => {
 		.getByRole("button", { name: /^Hellblaster Squad vs Nobz/ })
 		.click();
 	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+});
+
+test("Safari's players learn that it forgets what they save", async ({
+	page,
+	browserName,
+}) => {
+	const note = page.getByText("7 days");
+	const isSafari = browserName === "webkit";
+	await openFight(page);
+	await openSavedFights(page);
+	await expect(note).toBeHidden();
+	await page.getByRole("button", { name: "Save this fight" }).click();
+	await page.keyboard.press("Escape");
+	await openSavedFights(page);
+	await expect(note).toBeVisible({ visible: isSafari });
+	await page.keyboard.press("Escape");
+
+	const myLists = await importLists(page, NIGHT_WATCH);
+	const back = myLists.getByRole("button", { name: "Back to my lists" });
+	if (await back.isVisible()) await back.click();
+	await expect(myLists.getByText("7 days")).toBeVisible({ visible: isSafari });
 });
 
 test("the links below a fight open pages that lead back to it", async ({

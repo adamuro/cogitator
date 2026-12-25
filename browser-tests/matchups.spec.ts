@@ -112,23 +112,21 @@ test("units that attack together open as one fight, which has the same number", 
 	const bar = getBar(matchups);
 	await expect(bar).toContainText("Hellblaster Squad, Redemptor Dreadnought");
 	await expect(bar).toContainText("against Nobz");
-	const destroyed = bar
-		.locator("dl > div")
-		.filter({ hasText: "destroyed" })
-		.locator("dd");
-	await expect(destroyed).toHaveText(/^\d+%$/);
-	const chance = await read(destroyed);
 	await bar.getByRole("button", { name: "Open the fight" }).click();
 
 	await expect(matchups).toBeHidden();
 	await expect(getFight(page)).toHaveText(
 		"Hellblaster Squad, Redemptor Dreadnought vs Nobz",
 	);
-	await expect(getFigure(page, "destroyed")).toHaveText(chance);
+	await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
+	const destroyed = await read(getFigure(page, "destroyed"));
 
 	// They're still picked, so that the player can try them with another one.
 	await openAgain(page);
 	await expect(bar).toContainText("Hellblaster Squad, Redemptor Dreadnought");
+	await expect(
+		bar.locator("dl > div").filter({ hasText: "destroyed" }).locator("dd"),
+	).toHaveText(destroyed);
 	await bar.getByRole("button", { name: "Clear" }).click();
 	await expect(bar).toBeHidden();
 });

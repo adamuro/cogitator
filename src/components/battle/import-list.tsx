@@ -3,6 +3,7 @@
 import { FileUp, Import, LoaderCircle } from "lucide-react";
 import {
 	type ReactNode,
+	type RefObject,
 	useEffect,
 	useEffectEvent,
 	useRef,
@@ -17,6 +18,7 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { useCatalogue } from "@/hooks/catalogue";
+import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import {
 	ImportError,
@@ -150,7 +152,7 @@ export function ImportList({
 						void importList(() => readPasted(pasted));
 					}}
 					className={cn(
-						"mt-1 min-h-48 w-full resize-y rounded-lg border bg-muted px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
+						"mt-1 min-h-48 w-full resize-y rounded-lg border bg-muted px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:text-base",
 						isDragging && "ring-2 ring-primary",
 					)}
 				/>
@@ -176,20 +178,35 @@ export function ImportList({
 						Import
 					</Button>
 				</div>
-				<input
-					ref={fileInput}
-					type="file"
-					accept={FILE_TYPES}
-					tabIndex={-1}
-					className="hidden"
-					onChange={(event) => {
-						importFile(event.target.files?.[0]);
-						// The same file can be chosen again, once it's changed.
-						event.target.value = "";
-					}}
-				/>
+				<FileInput ref={fileInput} onChoose={importFile} />
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+interface FileInputProps {
+	ref: RefObject<HTMLInputElement | null>;
+	onChoose: (file: File | undefined) => void;
+}
+
+/**
+ * Asks the browser for a file once it's clicked, which a button does. Phones and tablets offer every file: iPhones and
+ * iPads don't know the types of rosters, and would only let the player choose the other ones.
+ */
+function FileInput({ ref, onChoose }: FileInputProps) {
+	return (
+		<input
+			ref={ref}
+			type="file"
+			accept={isTouchScreen() ? undefined : FILE_TYPES}
+			tabIndex={-1}
+			className="hidden"
+			onChange={(event) => {
+				onChoose(event.target.files?.[0]);
+				// The same file can be chosen again, once it's changed.
+				event.target.value = "";
+			}}
+		/>
 	);
 }
 

@@ -25,6 +25,8 @@ export const metadata: Metadata = {
 	twitter: { card: "summary_large_image" },
 	// An app that's installed on an iPhone colours the bar at the top like the page.
 	appleWebApp: { title: "Cogitator", statusBarStyle: "default" },
+	// iPhones would turn numbers that look like phone numbers into links, which React doesn't expect on the page.
+	formatDetection: { telephone: false },
 };
 
 /**

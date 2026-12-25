@@ -97,6 +97,13 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		await openFight(page);
 		await openSavedFights(page);
 		await page.getByRole("button", { name: "Save this fight" }).click();
+		await openSavedFights(page);
+	},
+	"the new name of a saved fight": async (page) => {
+		await openFight(page);
+		await openSavedFights(page);
+		await page.getByRole("button", { name: "Save this fight" }).click();
+		await page.getByRole("button", { name: "Rename", exact: true }).click();
 	},
 	"the choice of a unit": (page) =>
 		openFromPanel(page, "Hellblaster Squad", "Choose the attacker"),
@@ -115,6 +122,13 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 			"Best attackers against Nobz",
 		);
 		await expect(ranking.getByRole("listitem").first()).toBeVisible();
+	},
+	"my lists": async (page) => {
+		await openApp(page);
+		const myLists = await importLists(page, NIGHT_WATCH, LONG_LIST);
+		// Phones show the units of the last one in their place.
+		const back = myLists.getByRole("button", { name: "Back to my lists" });
+		if (await back.isVisible()) await back.click();
 	},
 	"the units of a list": async (page) => {
 		await openApp(page);

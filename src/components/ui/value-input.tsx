@@ -30,6 +30,9 @@ export function ValueInput<T>({
 			aria-label={label}
 			aria-invalid={draft !== null && parse(draft) === null}
 			autoComplete="off"
+			// Values and names are rarely in a dictionary, and phones would correct them.
+			autoCorrect="off"
+			spellCheck={false}
 			enterKeyHint="done"
 			value={draft ?? value}
 			onFocus={(event) => event.target.select()}

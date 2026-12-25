@@ -4,9 +4,13 @@ import { defineConfig, devices } from "@playwright/test";
 const URL = "http://localhost:3100";
 const isCI = Boolean(process.env.CI);
 
+/** Text is as wide as on real devices, rather than each letter being rounded to whole pixels, as Chrome does on Linux. */
+const CHROME = { launchOptions: { args: ["--font-render-hinting=none"] } };
+
 /**
- * The tests that use the app in a browser, on a computer and on a phone. They run with `npm run test:browser`, which
- * builds the app first, so that they see what players get.
+ * The tests that use the app in a browser, on computers and on phones, in Chrome's engine and in Safari's, which every
+ * browser on iPhones runs on. They run with `npm run test:browser`, which builds the app first, so that they see what
+ * players get.
  */
 export default defineConfig({
 	testDir: "browser-tests",
@@ -22,16 +26,16 @@ export default defineConfig({
 		baseURL: URL,
 		// A button that isn't there fails the test now, rather than once the whole test has run out of time.
 		actionTimeout: 5_000,
-		// Text is as wide as on real devices, rather than each letter being rounded to whole pixels.
-		launchOptions: { args: ["--font-render-hinting=none"] },
 		// The service worker would load the real units past the tests, which have their own.
 		serviceWorkers: "block",
 		screenshot: "only-on-failure",
 		trace: "on-first-retry",
 	},
 	projects: [
-		{ name: "computer", use: devices["Desktop Chrome"] },
-		{ name: "phone", use: devices["Pixel 7"] },
+		{ name: "computer", use: { ...devices["Desktop Chrome"], ...CHROME } },
+		{ name: "phone", use: { ...devices["Pixel 7"], ...CHROME } },
+		{ name: "mac", use: devices["Desktop Safari"] },
+		{ name: "iphone", use: devices["iPhone 15"] },
 	],
 	webServer: {
 		command: `npm run build && npm start -- --port ${new globalThis.URL(URL).port}`,

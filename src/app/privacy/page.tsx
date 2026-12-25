@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 /** What the app keeps about players, in the plain words of the app. It has to change when what the app keeps does. */
 export default function Privacy() {
 	return (
-		<TextPage title="Privacy" updated="2026-12-24">
+		<TextPage title="Privacy" updated="2026-12-25">
 			<p className="mt-6">
 				Cogitator is a free damage calculator for Warhammer 40,000, run by{" "}
 				{SITE_OWNER}, who is responsible for what it keeps about you. This page
@@ -34,6 +34,11 @@ export default function Privacy() {
 					The army lists that you import stay in your browser too, up to{" "}
 					{MAX_LISTS}. A Yellowscribe code goes to Yellowscribe through
 					Cogitator's server, which passes the list on to you and keeps nothing.
+				</p>
+				<p>
+					Safari, and every browser on iPhones and iPads, may delete what a site
+					keeps on your device once you haven't visited it for 7 days. What you
+					save in the app on your home screen stays.
 				</p>
 				<p>
 					A link that you share holds the fight itself, and nothing about you.

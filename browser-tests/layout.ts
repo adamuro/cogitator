@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 
 /**
  * Finds what looks wrong on any page, without knowing what's on it: text that's cut off, sticks out of its button or
- * covers other text, buttons that can't be pressed or aren't level with the one next to them, and anything that scrolls
- * though it shouldn't. Returns a sentence for each problem.
+ * covers other text, buttons that can't be pressed or aren't level with the one next to them, fields that iPhones zoom
+ * in on, and anything that scrolls though it shouldn't. Returns a sentence for each problem.
  */
 export async function findProblems(page: Page): Promise<string[]> {
 	const size = page.viewportSize();
@@ -244,6 +244,15 @@ function inspect({ width, height }: { width: number; height: number }) {
 			}
 		}
 	});
+
+	// iPhones zoom in on a field with smaller text once the player types in it, and stay that way.
+	if (matchMedia("(pointer: coarse)").matches) {
+		for (const field of buttons) {
+			if (!field.matches("input:not([type=checkbox]), textarea")) continue;
+			const size = Number.parseFloat(getComputedStyle(field).fontSize);
+			if (size < 16) problems.add(`The text in ${name(field)} is ${size}px`);
+		}
+	}
 
 	// Every button can be pressed, once the player has scrolled to it.
 	const boxes = [root, ...elements];
