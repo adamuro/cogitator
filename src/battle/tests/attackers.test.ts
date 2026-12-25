@@ -24,6 +24,7 @@ import {
 	listCopyable,
 	nameAttackers,
 	organiseAttackers,
+	replaceAttack,
 	setAttacks,
 } from "../attackers";
 import { EMPTY_BATTLE, getSide } from "../sides";
@@ -287,6 +288,21 @@ describe("another attacker", () => {
 		expect(add(using(bonus, { attackType: "melee" }))).toBe(bonus);
 		const other = { ...bonus, id: "other" };
 		expect(add(using(other))).toBe(other);
+
+		// In the place of the one that uses it, it's free again.
+		const replace = (place: number) => {
+			const added = using(bonus, { attacker: raiders });
+			const { attacks, index } = replaceAttack(
+				[using(bonus), createBattle()],
+				place,
+				added,
+			);
+			expect(attacks).toHaveLength(2);
+			expect(attacks[index]?.attacker).toBe(raiders);
+			return attacks[index]?.stratagems.attacker;
+		};
+		expect(replace(1)).toBeNull();
+		expect(replace(0)).toBe(bonus);
 	});
 });
 

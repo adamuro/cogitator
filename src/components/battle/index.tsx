@@ -38,6 +38,7 @@ import {
 	getTargetSituation,
 	nameAttackers,
 	organiseAttackers,
+	replaceAttack,
 	setAttacks,
 } from "@/battle/attackers";
 import { listAttacking } from "@/battle/colors";
@@ -340,6 +341,13 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			setBattle(replaceSide(battle, changed, "defender"));
 		}
 	};
+	/** Puts the attack of another unit, which can be a saved one, in the place of the one in the panel. */
+	const showAttack = (chosen: Battle, saved?: SavedFight) => {
+		changeAttacks(replaceAttack(attacks, index, chosen));
+		changeSections("attacker", {});
+		// It can differ from the saved one, such as in the type of attack that it was ranked by, which can be saved too.
+		if (saved) lastAttacker.set(saved.id);
+	};
 	/**
 	 * Puts a saved unit in the place of the one in the panel, with everything that was chosen for it. The player can get
 	 * the one before back from a toast.
@@ -348,7 +356,9 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		const opened = stored && rebuildSaved(saved);
 		if (!opened) return false;
 		const open = () => {
-			change(side, replaceSide(attack, opened, side));
+			const changed = replaceSide(attack, opened, side);
+			if (side === "attacker") return showAttack(changed, saved);
+			change(side, changed);
 			changeSections(side, {});
 		};
 		if (attack[side]) {
@@ -411,18 +421,20 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		);
 		if (isNewUnit(unit, attack[side])) changeSections(side, {});
 	};
-	/** Puts another unit in the place of the attacker in the panel, which the player can get back from a toast. */
-	const replaceAttacker = (changed: Battle) =>
+	/**
+	 * Puts a unit that was ranked, which can be a saved one, in the place of the attacker in the panel. The player can get
+	 * the one before back from a toast.
+	 */
+	const replaceAttacker = (changed: Battle, saved?: SavedFight) =>
 		changeUndoably(
-			{
-				icon: Swords,
-				message: "New attacker",
-				name: changed.attacker ? getUnitName(changed.attacker) : undefined,
-			},
-			() => {
-				change("attacker", changed);
-				changeSections("attacker", {});
-			},
+			saved
+				? { icon: Bookmark, message: "Opened", name: saved.name }
+				: {
+						icon: Swords,
+						message: "New attacker",
+						name: changed.attacker ? getUnitName(changed.attacker) : undefined,
+					},
+			() => showAttack(changed, saved),
 		);
 	/**
 	 * Puts a unit of a list on a side, in the detachments of the list. In the place of another one, the player can get
@@ -447,11 +459,10 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			() => changeUnit(side, unit, detachments),
 		);
 	};
-	/** Makes a unit of a list that was ranked the attacker, in the place of the one in the panel if there's one. */
-	const chooseRanked = (changed: Battle) => {
-		if (attacker) return replaceAttacker(changed);
-		change("attacker", changed);
-		changeSections("attacker", {});
+	/** Makes a unit that was ranked the attacker, in the place of the one in the panel if there's one. */
+	const chooseRanked = (changed: Battle, saved?: SavedFight) => {
+		if (attacker) return replaceAttacker(changed, saved);
+		showAttack(changed, saved);
 		window.scrollTo({ top: 0 });
 	};
 	/**

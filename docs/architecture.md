@@ -66,7 +66,7 @@ The charts and tables of [src/components/results](../src/components/results/inde
 
 ## Best attackers
 
-[src/battle/ranking.ts](../src/battle/ranking.ts) ranks the units of an army or of an imported list against the defender. For an army, it looks for the weapons that do the most damage, one change at a time, and pairs units with their best characters. [src/hooks/ranking.ts](../src/hooks/ranking.ts) shares the units between up to six workers ([ranking-worker.ts](../src/battle/ranking-worker.ts)), and shows the list once all of them are ranked.
+[src/battle/ranking.ts](../src/battle/ranking.ts) ranks the units of an army or of an imported list against the defender. For an army, it looks for the weapons that do the most damage, one change at a time, and pairs units with their best characters. The attackers that the player saved for the army are ranked too, each by the attack that it was saved with. [src/hooks/ranking.ts](../src/hooks/ranking.ts) shares the units between up to six workers ([ranking-worker.ts](../src/battle/ranking-worker.ts)), and shows the list once all of them are ranked. It remembers an army apart from its saved attackers, so that saving another one doesn't rank the whole army again.
 
 ## Army lists
 

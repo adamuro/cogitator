@@ -1,6 +1,12 @@
 "use client";
 
-import { ChevronRight, ChevronsUpDown, Trophy, X } from "lucide-react";
+import {
+	Bookmark,
+	ChevronRight,
+	ChevronsUpDown,
+	Trophy,
+	X,
+} from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { ATTACK_TYPES } from "@/battle/describe";
 import { formatChance, formatCount } from "@/battle/outcome";
@@ -14,6 +20,7 @@ import {
 	type Ranking,
 } from "@/battle/ranking";
 import type { RankedCandidate } from "@/battle/ranking-worker";
+import type { SavedFight } from "@/battle/saved";
 import type { Battle } from "@/battle/types";
 import { getUnitName } from "@/battle/unit";
 import type { Unit } from "@/catalogue/types";
@@ -30,7 +37,7 @@ import { OptionMenu } from "@/components/ui/option-menu";
 import { Choice } from "@/components/ui/toggle";
 import { useCatalogue } from "@/hooks/catalogue";
 import { useImportedLists, useMatchedList } from "@/hooks/imported-lists";
-import { type RankedArmy, useRanking } from "@/hooks/ranking";
+import { type RankedArmy, useRanking, useSavedAttacks } from "@/hooks/ranking";
 import { ItemList } from "./loadout";
 
 /** What stands in for a value that there isn't. */
@@ -42,17 +49,24 @@ type Source = { army: string } | { list: string };
 interface BestAttackersProps {
 	/** The attack whose attacker the chosen unit takes the place of. */
 	attack: Battle;
-	/** Called with the attack of the unit that the player chose, with the weapons that it was ranked with. */
-	onChoose: (attack: Battle) => void;
+	/**
+	 * Called with the attack of the unit that the player chose, with the weapons that it was ranked with, and with the
+	 * saved attacker that it is, if it's one.
+	 */
+	onChoose: (attack: Battle, saved?: SavedFight) => void;
 }
 
 /**
- * Opens a list of the units of an army, or of a list that the player imported, sorted by how few points of them it
- * takes to destroy the defender.
+ * Opens a list of the units of an army, with the saved attackers that belong to it, or of a list that the player
+ * imported, sorted by how few points of them it takes to destroy the defender.
  */
-export function BestAttackers({ attack, onChoose }: BestAttackersProps) {
+export function BestAttackers({
+	attack: current,
+	onChoose,
+}: BestAttackersProps) {
 	const { data: catalogue } = useCatalogue();
 	const [isOpen, setIsOpen] = useState(false);
+	const attack = useWhileOpen(current, isOpen);
 	// The player is likely to bring the list that they chose to the next fight too.
 	const [lastList, setLastList] = useState<string>();
 	if (!catalogue || !attack.defender) return null;
@@ -75,8 +89,8 @@ export function BestAttackers({ attack, onChoose }: BestAttackersProps) {
 					onChangeSource={(source) =>
 						setLastList("list" in source ? source.list : undefined)
 					}
-					onChoose={(chosen) => {
-						onChoose(chosen);
+					onChoose={(chosen, saved) => {
+						onChoose(chosen, saved);
 						setIsOpen(false);
 					}}
 				/>
@@ -99,23 +113,23 @@ interface ListRankingProps extends BestAttackersProps {
 
 /** The same for the units of a list, opened from somewhere else, such as the lists that the player imported. */
 export function ListRanking({
-	attack,
+	attack: current,
 	list,
 	onChoose,
 	onClose,
 	onCloseAutoFocus,
 }: ListRankingProps) {
 	const { data: catalogue } = useCatalogue();
-	// The list stays on show while the dialog closes.
-	const [shown, setShown] = useState(list);
-	if (list !== null && list !== shown) setShown(list);
+	const isOpen = list !== null;
+	const attack = useWhileOpen(current, isOpen);
+	const shown = useWhileOpen(list, isOpen);
 	if (!catalogue || !attack.defender) return null;
 
 	return (
 		<Dialog
-			open={list !== null}
-			onOpenChange={(isOpen) => {
-				if (!isOpen) onClose();
+			open={isOpen}
+			onOpenChange={(open) => {
+				if (!open) onClose();
 			}}
 		>
 			{shown !== null && (
@@ -126,8 +140,8 @@ export function ListRanking({
 						target={getUnitName(attack.defender)}
 						units={catalogue.units}
 						source={{ list: shown }}
-						onChoose={(chosen) => {
-							onChoose(chosen);
+						onChoose={(chosen, saved) => {
+							onChoose(chosen, saved);
 							onClose();
 						}}
 					/>
@@ -135,6 +149,16 @@ export function ListRanking({
 			)}
 		</Dialog>
 	);
+}
+
+/**
+ * Follows a value while a dialog is open. While it closes, the value stays what it was, so that the ranking doesn't start
+ * again for the attacker that the player chose from it.
+ */
+function useWhileOpen<T>(value: T, isOpen: boolean): T {
+	const [last, setLast] = useState(value);
+	if (isOpen && value !== last) setLast(value);
+	return isOpen ? value : last;
 }
 
 /** The dialog that a ranking is in. It takes the focus itself, so that it doesn't start on one of its buttons. */
@@ -231,11 +255,13 @@ function RankedUnits({
 					: [],
 		[units, army, matched],
 	);
+	const saved = useSavedAttacks(battle, army);
 	const shown = army ?? (stored ? `list ${stored.id}` : "");
 	const { ranked, total, done, isFailed } = useRanking(
 		battle,
 		shown,
 		candidates,
+		saved,
 	);
 	const loading = stored
 		? "Trying every unit of the list…"
@@ -362,25 +388,34 @@ function RankedUnits({
 				<div
 					// Another list starts at its top.
 					key={`${shown} ${type}`}
-					className="min-h-0 flex-1 overflow-y-auto"
+					// What only screen readers read is positioned, and scrolls with the rows this way.
+					className="relative min-h-0 flex-1 overflow-y-auto"
 				>
 					<ColumnNames />
 					<ol className="px-2">
-						{ranked.rankings.map((ranking, index) => (
-							<li
-								// Units of a list can be of the same datasheets, and the list stays as it is while it's shown.
-								// biome-ignore lint/suspicious/noArrayIndexKey: the place is what tells them apart
-								key={index}
-							>
-								<RankedUnit
-									ranking={ranking}
-									best={ranked.rankings[0]?.needed ?? null}
-									onChoose={() =>
-										onChoose({ ...battle, attacker: ranking.unit })
-									}
-								/>
-							</li>
-						))}
+						{ranked.rankings.map((ranking, index) => {
+							const own = saved.find(
+								({ saved: { id } }) => id === ranking.saved,
+							);
+							return (
+								<li
+									// Units of a list can be of the same datasheets, and the list stays as it is while it's shown.
+									// biome-ignore lint/suspicious/noArrayIndexKey: the place is what tells them apart
+									key={index}
+								>
+									<RankedUnit
+										ranking={ranking}
+										savedName={own?.saved.name}
+										best={ranked.rankings[0]?.needed ?? null}
+										onChoose={() =>
+											own
+												? onChoose(own.attack, own.saved)
+												: onChoose({ ...battle, attacker: ranking.unit })
+										}
+									/>
+								</li>
+							);
+						})}
 					</ol>
 					{notes.length > 0 ? (
 						<p className="px-4 pt-3 pb-5 text-sm text-muted-foreground sm:px-5">
@@ -451,6 +486,8 @@ function ColumnNames() {
 
 interface RankedUnitProps {
 	ranking: Ranking;
+	/** What the player saved it as, if it's a saved attacker. */
+	savedName?: string;
 	/** The fewest points that any unit needs, which come first. */
 	best: number | null;
 	onChoose: () => void;
@@ -462,6 +499,7 @@ interface RankedUnitProps {
  */
 function RankedUnit({
 	ranking: { unit, weapons, points, needed, destroyed },
+	savedName,
 	best,
 	onChoose,
 }: RankedUnitProps) {
@@ -472,7 +510,13 @@ function RankedUnit({
 			className={`${GRID} w-full items-baseline rounded-lg py-2.5 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`}
 		>
 			<span className="leading-tight font-medium wrap-break-word">
-				{getUnitName(unit)}
+				{savedName !== undefined && (
+					<span title="Saved attacker">
+						<Bookmark className="mr-1.5 inline size-3.5 fill-current align-[-0.125em] text-primary" />
+						<span className="sr-only">Saved: </span>
+					</span>
+				)}
+				{savedName ?? getUnitName(unit)}
 			</span>
 			{/* On phones, the weapons go below the numbers too. */}
 			<span className="col-span-full row-start-2 mt-1 text-sm leading-snug text-muted-foreground sm:col-span-1">

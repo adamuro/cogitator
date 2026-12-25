@@ -1,5 +1,5 @@
 import { getArmies } from "@/catalogue/search";
-import type { Detachment, Unit } from "@/catalogue/types";
+import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { type KeywordName, parseKeyword } from "@/simulation/keywords";
 import { getActivationsNeeded } from "@/simulation/repeats";
 import { simulate } from "@/simulation/simulate";
@@ -9,7 +9,12 @@ import { copySwitched } from "./army-rules";
 import { getArmy, keepSwitchedOf } from "./detachments";
 import { getOwner, getSidearms, isBig } from "./engagement";
 import { getPoints } from "./points";
+import { fitBattle } from "./refresh";
+import type { SavedFight } from "./saved";
+import { rebuildFight } from "./share";
+import { replaceSide } from "./sides";
 import { getFight } from "./simulation";
+import { isUsed } from "./stratagems";
 import type {
 	Battle,
 	BattleDetachment,
@@ -48,7 +53,10 @@ const MAX_CHANGES = 50;
 export interface Ranking {
 	/** The unit with those weapons. */
 	unit: BattleUnit;
-	/** The weapons that it attacks with. Rules that inflict mortal wounds are among them, without a count. */
+	/**
+	 * The weapons that it attacks with. Rules that inflict mortal wounds are among them, without a count, and so is the
+	 * stratagem of a saved attacker.
+	 */
 	weapons: { name: string; count?: number }[];
 	/** Null if its price isn't known. */
 	points: number | null;
@@ -61,6 +69,8 @@ export interface Ranking {
 	destroyed: number;
 	/** The wounds that the target loses on average. */
 	damage: number;
+	/** The id of the saved attacker that it is, if it's one. */
+	saved?: string;
 }
 
 /** A unit of an army to rank, with the characters that can join it. */
@@ -73,6 +83,12 @@ export interface Candidate {
 export interface ListCandidate {
 	unit: BattleUnit;
 	characters: BattleUnit[];
+}
+
+/** A saved attacker to rank, with its attack on the target. */
+export interface SavedAttack {
+	saved: SavedFight;
+	attack: Battle;
 }
 
 /**
@@ -215,6 +231,59 @@ export function getListBattle(
 	);
 }
 
+/**
+ * Returns the saved attackers that belong to an army, each with its attack on the defender of a battle. Everything about
+ * them is the way that the player saved it, from their weapons to their stratagem, their detachments and the situation.
+ * Only the type of attack is that of the battle.
+ */
+export function getSavedAttacks(
+	saved: SavedFight[],
+	battle: Battle,
+	army: string,
+	datasheets: ReadonlyMap<string, Unit>,
+	stratagems: ReadonlyMap<string, Stratagem>,
+	detachments: ReadonlyMap<string, Detachment>,
+): SavedAttack[] {
+	const units = [...datasheets.values()];
+	const catalogue = [datasheets, stratagems, detachments] as const;
+	return saved.flatMap((own) => {
+		try {
+			// The way that the app shows it, such as without a detachment that it can no longer be in.
+			const { others: _, ...first } = fitBattle(
+				rebuildFight(own.fight, ...catalogue),
+				...catalogue,
+			);
+			if (!belongsTo(first, units, army)) return [];
+
+			const attacker = { ...first, attackType: battle.attackType };
+			return { saved: own, attack: replaceSide(battle, attacker, "attacker") };
+		} catch {
+			// One of its datasheets is gone from the catalogue.
+			return [];
+		}
+	});
+}
+
+/**
+ * Whether an army can have a saved attacker. Those saved for the army itself can be allies too. A unit that was saved for
+ * the army that a chapter belongs to, or for one of its chapters, has to be one of the units that are ranked for this
+ * one, in detachments that it can have.
+ */
+function belongsTo(saved: Battle, units: Unit[], army: string): boolean {
+	const own = getAttackingArmy(saved, units);
+	if (own === undefined || own === army) return own === army;
+
+	const isRelated =
+		getFactions(units, army).includes(own) ||
+		getFactions(units, own).includes(army);
+	const ranked = new Set(getOwnUnits(units, army).map(({ id }) => id));
+	return (
+		isRelated &&
+		hasDetachments(saved.detachments.attacker, units, army) &&
+		Boolean(saved.attacker?.parts.every(({ id }) => ranked.has(id)))
+	);
+}
+
 /** The battle as it is, but for the attacker's stratagem and detachments, and without other attackers. */
 function prepareBattle(
 	battle: Battle,
@@ -307,6 +376,32 @@ export function rankListCandidate(
 	);
 }
 
+/**
+ * Ranks a saved attacker by its own attack on the defender, just as the app plays it out once the player opens it. It's
+ * left out if it can't attack.
+ */
+export function rankSavedAttack(attack: Battle, id: string): Ranking[] {
+	const { attacker, attackType, stratagems } = attack;
+	const fight = getFight(attack);
+	if (!attacker || !fight) return [];
+
+	const ranking = rankFight(attacker, fight);
+	const { attacker: used } = stratagems;
+	// The other units attack without a stratagem, so the list says that this one has one.
+	const isListed =
+		!isUsed(used, "attacker", attackType) ||
+		ranking.weapons.some(({ name }) => name === used.name);
+	return [
+		{
+			...ranking,
+			weapons: isListed
+				? ranking.weapons
+				: [...ranking.weapons, { name: used.name }],
+			saved: id,
+		},
+	];
+}
+
 /** Gives a unit its best weapons, with the rules of its army switched as they are for the attacker. */
 function equip(battle: Battle, unit: BattleUnit): BattleUnit {
 	return findLoadout(battle, switchLikeAttacker(battle, unit));
@@ -322,8 +417,10 @@ function switchLikeAttacker(
 /** Null if the unit can't attack the defender. */
 function rank(battle: Battle, unit: BattleUnit, runs?: number): Ranking | null {
 	const fight = getFightWith(battle, unit);
-	if (!fight) return null;
+	return fight && rankFight(unit, fight, runs);
+}
 
+function rankFight(unit: BattleUnit, fight: Fight, runs?: number): Ranking {
 	const result = simulate(fight, runs);
 	const points = getPoints(unit);
 	const damage = result.damage.mean;

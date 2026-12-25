@@ -153,6 +153,11 @@ export default function HowItWorks() {
 					to it.
 				</p>
 				<p>
+					The attackers that you saved for that army are among them, with a
+					bookmark. They attack the way that you saved them: with their weapons,
+					rules, modifiers, stratagem and situation.
+				</p>
+				<p>
 					You can choose one of your imported lists instead of an army. Its
 					units keep the weapons and characters that the list gives them.
 					Characters that the list doesn't attach are ranked on their own and

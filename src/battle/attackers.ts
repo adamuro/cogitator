@@ -98,11 +98,28 @@ export function listCopyable(
  * its stratagem if another unit uses the same one.
  */
 export function addAttack(attacks: Battle[], added: Battle): ChangedAttacks {
-	const index = attacks.length;
-	const { attacker: used } = added.stratagems;
-	const taken = getTakenStratagems([...attacks, added], index);
-	const isTaken = used !== null && taken.has(used.id);
-	return settleOrder([...attacks, isTaken ? copyAttack(added) : added], index);
+	const attack = fitStratagem(attacks, added);
+	return settleOrder([...attacks, attack], attacks.length);
+}
+
+/**
+ * Puts the attack of another unit, such as a saved one, in the place of one, or where it can happen. It does without its
+ * stratagem if one of the other units uses the same one.
+ */
+export function replaceAttack(
+	attacks: Battle[],
+	index: number,
+	attack: Battle,
+): ChangedAttacks {
+	const others = attacks.filter((_, place) => place !== index);
+	return changeAttack(attacks, index, fitStratagem(others, attack));
+}
+
+/** An attack next to others, without its stratagem if one of them uses the same one in that phase. */
+function fitStratagem(others: Battle[], attack: Battle): Battle {
+	const { attacker: used } = attack.stratagems;
+	const taken = getTakenStratagems([...others, attack], others.length);
+	return used && taken.has(used.id) ? copyAttack(attack) : attack;
 }
 
 /** Puts an attack in the place of another one, or where it can happen if its type has changed. */

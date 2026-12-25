@@ -11,20 +11,30 @@ import {
 	getListCandidates,
 	getRankedArmies,
 	getRankedBattle,
+	getSavedAttacks,
 	type Ranking,
 	rankCandidate,
 	rankListCandidate,
+	rankSavedAttack,
 	sortRankings,
 } from "../ranking";
-import { EMPTY_BATTLE } from "../sides";
-import { getFight } from "../simulation";
+import { addSavedFight, type SavedFight } from "../saved";
+import { describeFight } from "../share";
+import { EMPTY_BATTLE, getSide } from "../sides";
+import { getFight, NO_SITUATION } from "../simulation";
 import type {
 	Battle,
 	BattleDetachment,
 	BattleStratagem,
 	BattleUnit,
 } from "../types";
-import { combineUnits, createUnit, getWeaponCount } from "../unit";
+import {
+	combineUnits,
+	createCustomUnit,
+	createUnit,
+	getWeaponCount,
+	setWeaponCount,
+} from "../unit";
 import { createLeader, createSquad, createWeapon, getWeapon } from "./fixtures";
 
 const PROFILE = { skill: 3, keywords: [] };
@@ -771,5 +781,282 @@ describe("the units of a list", () => {
 			attacker: squad,
 			detachments: { attacker: [switched, other], defender: [] },
 		});
+	});
+});
+
+describe("the saved attackers of an army", () => {
+	const troop = createTroop([
+		{
+			name: "Plasma",
+			profiles: [PLASMA],
+			replaces: ["Rifle"],
+			limit: ANYONE,
+		},
+	]);
+	const marine: Unit = {
+		...troop,
+		id: "marine",
+		faction: "Space Marines",
+		armies: ["Space Marines", "Black Templars", "Blood Angels"],
+		abilities: [
+			{
+				name: "Aim",
+				side: "attack",
+				effects: [{ type: "hitRoll", value: 1 }],
+			},
+		],
+	};
+	/** No chapter below can have it, unlike the marines. */
+	const captain = createSquad({
+		id: "captain",
+		faction: "Space Marines",
+		armies: ["Space Marines"],
+	});
+	const templar = createSquad({
+		id: "templar",
+		faction: "Black Templars",
+		armies: ["Space Marines", "Black Templars"],
+	});
+	const angel = createSquad({
+		id: "angel",
+		faction: "Blood Angels",
+		armies: ["Space Marines", "Blood Angels"],
+	});
+	const knight = createSquad({
+		id: "knight",
+		faction: "Knights",
+		armies: ["Knights"],
+		allyIn: ["Space Marines"],
+	});
+	const units = new Map(
+		[marine, captain, templar, angel, knight].map((unit) => [unit.id, unit]),
+	);
+	/** Every army has a detachment of its own, whose rule starts switched off. */
+	const detachments = new Map(
+		["Space Marines", "Black Templars", "Blood Angels", "Knights"].map(
+			(army): [string, BattleDetachment] => [
+				army,
+				{
+					id: army,
+					name: `${army} detachment`,
+					army,
+					abilities: [
+						{
+							name: "Oath",
+							side: "attack",
+							optional: true,
+							effects: [{ type: "woundRoll", value: 1 }],
+						},
+					],
+					enhancements: [],
+				},
+			],
+		),
+	);
+	const stratagem: BattleStratagem = {
+		id: "stratagem",
+		name: "Hit harder",
+		turn: "either",
+		attacks: ["ranged"],
+		versions: [
+			{
+				cp: 1,
+				abilities: [
+					{
+						name: "Hit harder",
+						side: "attack",
+						effects: [{ type: "strength", value: 4 }],
+					},
+				],
+			},
+		],
+		version: 0,
+	};
+	const stratagems = new Map([[stratagem.id, stratagem]]);
+
+	const save = (attack: Partial<Battle>, name = "Saved"): SavedFight => {
+		const side = getSide({ ...EMPTY_BATTLE, ...attack }, "attacker");
+		const [saved] = addSavedFight(
+			[],
+			name,
+			describeFight(side, units, stratagems, detachments),
+		);
+		if (!saved) throw new Error("Nothing was saved.");
+		return saved;
+	};
+	const organise = (...armies: string[]): Battle["detachments"] => ({
+		attacker: armies.flatMap((army) => detachments.get(army) ?? []),
+		defender: [],
+	});
+	const findAttacks = (
+		saved: SavedFight[],
+		army: string,
+		battle = createBattle(),
+	) => getSavedAttacks(saved, battle, army, units, stratagems, detachments);
+	const findNames = (saved: SavedFight[], army: string) =>
+		findAttacks(saved, army).map(({ saved: { name } }) => name);
+
+	test("are those that it can have, also if they were saved for a chapter or the army that it belongs to", () => {
+		const saved = [
+			save({ attacker: createUnit(marine, "Space Marines") }, "Marines"),
+			save({ attacker: createUnit(captain, "Space Marines") }, "Captain"),
+			save(
+				{
+					attacker: createUnit(marine, "Black Templars"),
+					detachments: organise("Space Marines"),
+				},
+				"Marines of the Templars",
+			),
+			save(
+				{
+					attacker: createUnit(marine, "Black Templars"),
+					detachments: organise("Black Templars"),
+				},
+				"Marines in a detachment of the Templars",
+			),
+			save({ attacker: createUnit(templar, "Black Templars") }, "Templars"),
+			save({ attacker: createUnit(angel, "Blood Angels") }, "Angels"),
+			save({ attacker: createUnit(knight, "Knights") }, "Knight"),
+		];
+
+		expect(findNames(saved, "Black Templars")).toEqual([
+			"Marines",
+			"Marines of the Templars",
+			"Marines in a detachment of the Templars",
+			"Templars",
+		]);
+		expect(findNames(saved, "Space Marines")).toEqual([
+			"Marines",
+			"Captain",
+			"Marines of the Templars",
+		]);
+		expect(findNames(saved, "Blood Angels")).toEqual(["Marines", "Angels"]);
+		expect(findNames(saved, "Knights")).toEqual(["Knight"]);
+	});
+
+	test("can be allies that were saved in its detachments", () => {
+		const ally = save({
+			attacker: createUnit(knight, "Knights"),
+			detachments: organise("Space Marines"),
+		});
+
+		expect(findNames([ally], "Space Marines")).toEqual(["Saved"]);
+		expect(findNames([ally], "Knights")).toEqual([]);
+	});
+
+	test("are of the army whose detachments they can still be in", () => {
+		// The detachment of the Templars doesn't take the knight, so the app leaves it out.
+		const saved = save({
+			attacker: createUnit(knight, "Knights"),
+			detachments: organise("Black Templars"),
+		});
+
+		expect(findNames([saved], "Black Templars")).toEqual([]);
+		expect(findNames([saved], "Knights")).toEqual(["Saved"]);
+	});
+
+	test("leave out custom units, and those whose datasheets are gone", () => {
+		const marines = save({ attacker: createUnit(marine, "Space Marines") });
+		const custom = save({ attacker: createCustomUnit("Custom") }, "Custom");
+		const gone: SavedFight = {
+			...marines,
+			name: "Gone",
+			fight: { ...marines.fight, u: [["gone"], null] },
+		};
+
+		expect(findNames([custom, gone, marines], "Space Marines")).toEqual([
+			"Saved",
+		]);
+	});
+
+	test("attack the way that they were saved, in the chosen type of attack", () => {
+		const unit = createUnit(marine, "Space Marines");
+		const armed = setWeaponCount(unit, getWeapon(unit, "Plasma"), 3);
+		const attacker: BattleUnit = {
+			...armed,
+			weapons: armed.weapons.map((weapon) => ({
+				...weapon,
+				effects: [{ type: "damage", value: 1 }],
+			})),
+			abilities: armed.abilities.map((ability) => ({
+				...ability,
+				active: false,
+			})),
+		};
+		const [marines] = [...detachments.values()];
+		const attack: Partial<Battle> = {
+			attacker,
+			attackType: "melee",
+			situation: { ...NO_SITUATION, charged: true, halfRange: true },
+			stratagems: { attacker: stratagem, defender: null },
+			detachments: {
+				attacker: marines ? [switchRule(marines, 0, true)] : [],
+				defender: [],
+			},
+		};
+		// What the defender's side says stays, and what this attacker says doesn't matter.
+		const battle: Battle = {
+			...createBattle("ranged"),
+			attacker: createUnit(templar),
+			situation: { ...NO_SITUATION, cover: true, stationary: true },
+		};
+		const [found] = findAttacks([save(attack)], "Space Marines", battle);
+
+		expect(found?.attack).toEqual({
+			...battle,
+			...attack,
+			attackType: "ranged",
+			situation: {
+				...NO_SITUATION,
+				charged: true,
+				halfRange: true,
+				cover: true,
+			},
+		});
+	});
+
+	test("are ranked by the fight that they open, with their stratagem", () => {
+		const attacker = createUnit(marine, "Space Marines");
+		const attack: Battle = { ...createBattle(), attacker };
+		const boosted: Battle = {
+			...attack,
+			stratagems: { attacker: stratagem, defender: null },
+		};
+		const [plain] = rankSavedAttack(attack, "plain");
+		const [ranking] = rankSavedAttack(boosted, "boosted");
+		const fight = getFight(boosted);
+		const result = fight && simulate(fight);
+
+		expect(plain?.weapons).toEqual([{ name: "Rifle", count: 5 }]);
+		expect(ranking?.saved).toBe("boosted");
+		expect(ranking?.unit).toEqual(attacker);
+		expect(ranking?.weapons).toEqual([
+			{ name: "Rifle", count: 5 },
+			{ name: "Hit harder" },
+		]);
+		expect(ranking?.damage).toBe(result?.damage.mean);
+		expect(ranking?.destroyed).toBe(result?.destroyed);
+		expect(ranking?.damage).toBeGreaterThan(plain?.damage ?? 0);
+	});
+
+	test("don't name a stratagem that does nothing for the type of attack", () => {
+		const [ranking] = rankSavedAttack(
+			{
+				...createBattle("melee"),
+				attacker: createUnit(marine, "Space Marines"),
+				stratagems: { attacker: stratagem, defender: null },
+			},
+			"saved",
+		);
+
+		expect(ranking?.weapons).toEqual([{ name: "Knife", count: 5 }]);
+	});
+
+	test("are left out if they can't attack", () => {
+		const unarmed = createUnit(createSquad({ weapons: [] }));
+
+		expect(
+			rankSavedAttack({ ...createBattle(), attacker: unarmed }, "saved"),
+		).toEqual([]);
 	});
 });

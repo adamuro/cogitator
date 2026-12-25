@@ -4,6 +4,7 @@ import {
 	type Ranking,
 	rankCandidate,
 	rankListCandidate,
+	rankSavedAttack,
 } from "./ranking";
 import type { Battle, BattleUnit } from "./types";
 
@@ -12,8 +13,11 @@ export type RankedCandidate =
 	| { candidate: Candidate; army: string }
 	| { candidate: ListCandidate };
 
-/** A unit to rank as the attacker of a battle. */
-export type RankingRequest = RankedCandidate & { battle: Battle };
+/** A unit to rank as the attacker of a battle, or the attack of a saved one, with its id. */
+export type RankingRequest = { battle: Battle } & (
+	| RankedCandidate
+	| { saved: string }
+);
 
 export interface RankingResponse {
 	/** The unit on its own and with its best characters, as far as they can attack the defender. */
@@ -22,7 +26,7 @@ export interface RankingResponse {
 	isFailed?: boolean;
 }
 
-/** The characters with their best weapons. They stay the same, since a worker only ranks units for one battle. */
+/** The characters with their best weapons. They stay the same, since a worker only ranks an army for one battle. */
 const loadouts = new Map<string, BattleUnit>();
 
 addEventListener("message", ({ data }: MessageEvent<RankingRequest>) => {
@@ -31,18 +35,16 @@ addEventListener("message", ({ data }: MessageEvent<RankingRequest>) => {
 
 function rank(request: RankingRequest): RankingResponse {
 	try {
-		return {
-			rankings:
-				"army" in request
-					? rankCandidate(
-							request.battle,
-							request.candidate,
-							request.army,
-							loadouts,
-						)
-					: rankListCandidate(request.battle, request.candidate),
-		};
+		return { rankings: getRankings(request) };
 	} catch {
 		return { rankings: [], isFailed: true };
 	}
+}
+
+function getRankings(request: RankingRequest): Ranking[] {
+	const { battle } = request;
+	if ("saved" in request) return rankSavedAttack(battle, request.saved);
+	return "army" in request
+		? rankCandidate(battle, request.candidate, request.army, loadouts)
+		: rankListCandidate(battle, request.candidate);
 }
