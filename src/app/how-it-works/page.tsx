@@ -180,6 +180,12 @@ export default function HowItWorks() {
 					unit does the most to. Pressing one opens the fight.
 				</p>
 				<p>
+					The plus sign next to a number has the unit attack that target
+					together with others. The bar at the bottom shows how much all of them
+					destroy, one after the other, and opens them as one fight. If the list
+					has another unit like it, pressing the button again adds that one too.
+				</p>
+				<p>
 					<Term>Wounds</Term> is the share of its wounds that the target loses
 					on average, and <Term>Points</Term> is what it loses in points. A
 					quarter of a target of 300 points is worth more than all of a target
@@ -190,7 +196,8 @@ export default function HowItWorks() {
 					of their lists. Stratagems and the situation, such as cover or
 					charging, are left out, and you can add them once the fight is open.
 					If a list doesn't say which units its characters are attached to, each
-					unit attacks with the one that helps it most.
+					unit attacks with the one that helps it most. Together, each character
+					joins just one of them.
 				</p>
 			</TextSection>
 

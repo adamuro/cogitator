@@ -9,18 +9,24 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { MAX_ATTACKERS } from "@/battle/attackers";
 import { ATTACK_TYPES } from "@/battle/describe";
 import {
+	countPicked,
+	formatDestroyed,
 	getBestMatchups,
 	getMatchedAttacker,
+	getMatchedCharacter,
 	getMatchupBattle,
 	getPairings,
-	type Matchup,
+	joinPicked,
 	type Measure,
 	type Pairing,
+	type Picked,
+	pick,
 } from "@/battle/matchups";
 import type { MatchupsResponse } from "@/battle/matchups-worker";
-import { formatChance, formatCount } from "@/battle/outcome";
+import { formatCount } from "@/battle/outcome";
 import { getPoints } from "@/battle/points";
 import {
 	getListCandidates,
@@ -57,6 +63,7 @@ import {
 	useWhileOpen,
 } from "./comparison";
 import { ImportList } from "./import-list";
+import { JointAttack, PickButton, type PickButtonProps } from "./joint-attack";
 import { SideIcon } from "./unit-header";
 
 /** How many units are listed on each card. */
@@ -105,6 +112,8 @@ interface View {
 	type: AttackType;
 	/** What the numbers are on the cards of each side. */
 	measures: Record<Side, Measure>;
+	/** The units that the player picked to attack together, and of which lists. */
+	picked: (Picked & { lists: string }) | null;
 }
 
 /** How far the player scrolled down, and in what. */
@@ -116,7 +125,7 @@ interface Place {
 interface MatchupsProps {
 	/** The id of the list that the player compares with another one, or null while they don't. */
 	list: string | null;
-	/** Opens the fight of a unit against one of the other list. */
+	/** Opens the fight of a unit against one of the other list, or of several units against the same one. */
 	onChoose: (fight: Battle) => void;
 	onClose: () => void;
 	/** Puts the focus back where it belongs once it closes, since no button of its own opened it. */
@@ -124,9 +133,9 @@ interface MatchupsProps {
 }
 
 /**
- * Shows each unit of a list with the units of another list that do the most to it, or that it does the most to, any of
- * which opens as a fight. It opens again the way that the player left it, so that they can look at one fight after the
- * other.
+ * Shows each unit of a list with the units of another list that do the most to it, or that it does the most to. Any of
+ * them opens as a fight, and so do several that the player picked to attack the same target. It opens again the way that
+ * the player left it, so that they can look at one fight after the other.
  */
 export function Matchups({
 	list,
@@ -142,6 +151,7 @@ export function Matchups({
 		type: "ranged",
 		// Nearly every unit destroys the largest share of the weakest target, so points say more about the best ones.
 		measures: { defender: "share", attacker: "points" },
+		picked: null,
 	});
 	const place = useRef<Place>({ about: "", top: 0 });
 
@@ -227,26 +237,35 @@ function ComparedLists({
 		});
 	};
 
-	const units = useMemo(
-		() =>
-			catalogue && attackers && defenders
-				? {
-						candidates: getListCandidates(getUnits(attackers), catalogue.units),
-						targets: groupListed(getUnits(defenders)),
-					}
-				: null,
-		[catalogue, attackers, defenders],
-	);
-	const battles = useMemo(() => {
-		const detachments = {
+	const units = useMemo(() => {
+		if (!catalogue || !attackers || !defenders) return null;
+		const candidates = getListCandidates(getUnits(attackers), catalogue.units);
+		const targets = groupListed(getUnits(defenders));
+		return {
+			candidates,
+			targets,
+			differences: {
+				attacker: describeDifferences(candidates.map(({ unit }) => unit)),
+				defender: describeDifferences(targets.map(({ unit }) => unit)),
+			},
+		};
+	}, [catalogue, attackers, defenders]);
+	const detachments = useMemo(
+		() => ({
 			attacker: attackers?.detachments ?? [],
 			defender: defenders?.detachments ?? [],
-		};
-		return (units?.targets ?? []).map(({ unit }) =>
-			getMatchupBattle(unit, detachments, type),
-		);
-	}, [units, attackers, defenders, type]);
-	const about = `${attacking?.id} ${defending?.id} ${type}`;
+		}),
+		[attackers, defenders],
+	);
+	const battles = useMemo(
+		() =>
+			(units?.targets ?? []).map(({ unit }) =>
+				getMatchupBattle(unit, detachments, type),
+			),
+		[units, detachments, type],
+	);
+	const compared = `${attacking?.id} ${defending?.id}`;
+	const about = `${compared} ${type}`;
 	const { targets, total, done, isFailed } = useMatchups(
 		about,
 		battles,
@@ -254,6 +273,17 @@ function ComparedLists({
 	);
 	/** What the cards are about, which the player scrolls down in. */
 	const cardsAbout = `${about} ${cards}`;
+	const picked = view.picked?.lists === compared ? view.picked : null;
+	const joint = useMemo(() => {
+		const target = picked && units?.targets[picked.target]?.unit;
+		return target
+			? joinPicked(
+					getMatchupBattle(target, detachments, "ranged"),
+					units.candidates,
+					picked.units,
+				)
+			: null;
+	}, [units, detachments, picked]);
 
 	return (
 		<>
@@ -388,6 +418,24 @@ function ComparedLists({
 						const battle = battles[target];
 						if (battle) onChoose({ ...battle, attacker });
 					}}
+					picked={picked}
+					onPick={(pairing) => {
+						const count = units.candidates[pairing.candidate]?.count ?? 1;
+						const changed = pick(picked, pairing, type, count);
+						onChangeView({
+							...view,
+							picked: changed && { ...changed, lists: compared },
+						});
+					}}
+				/>
+			)}
+			{picked && joint && (
+				<JointAttack
+					battle={joint}
+					detail={units?.differences.defender[picked.target]}
+					measure={measures[cards]}
+					onOpen={() => onChoose(joint)}
+					onClear={() => onChangeView({ ...view, picked: null })}
 				/>
 			)}
 		</>
@@ -464,6 +512,8 @@ interface CardsProps {
 	side: Side;
 	candidates: (ListedUnit & ListCandidate)[];
 	targets: ListedUnit[];
+	/** What tells the units of each side apart from others with the same name, by their places. */
+	differences: Record<Side, string[]>;
 	/** What the candidates do to each target. */
 	responses: MatchupsResponse[];
 	type: AttackType;
@@ -475,6 +525,9 @@ interface CardsProps {
 	onScroll: (top: number) => void;
 	/** Called with the place of the target, and the unit that attacks it. */
 	onChoose: (target: number, attacker: BattleUnit) => void;
+	picked: Picked | null;
+	/** Has the unit of a pairing attack its target together with those that are picked already, or no longer. */
+	onPick: (pairing: Pairing) => void;
 }
 
 /**
@@ -485,6 +538,7 @@ function Cards({
 	side,
 	candidates,
 	targets,
+	differences,
 	responses,
 	type,
 	measure,
@@ -492,20 +546,14 @@ function Cards({
 	top,
 	onScroll,
 	onChoose,
+	picked,
+	onPick,
 }: CardsProps) {
 	const box = useRef<HTMLDivElement>(null);
 	const [first] = useState(top);
 	useLayoutEffect(() => {
 		if (box.current) box.current.scrollTop = first;
 	}, [first]);
-	/** What tells the units of each side apart from others with the same name, by their places. */
-	const differences = useMemo(
-		(): Record<Side, string[]> => ({
-			attacker: describeDifferences(candidates.map(({ unit }) => unit)),
-			defender: describeDifferences(targets.map(({ unit }) => unit)),
-		}),
-		[candidates, targets],
-	);
 	const pairings = useMemo(
 		() => getPairings(responses.map(({ matchups }) => matchups)),
 		[responses],
@@ -536,28 +584,23 @@ function Cards({
 			? targets.filter((_, target) => responses[target]?.isFailed)
 			: [];
 
-	/** Who attacks in a pairing, and the unit that a card lists for it, which is the one of the other side. */
+	/** Who attacks whom in a pairing, and the unit that a card lists for it, which is the one of the other side. */
 	const describePairing = (pairing: Pairing) => {
-		const { candidate, character, target } = pairing;
 		const attacker = getMatchedAttacker(candidates, pairing);
-		if (side === "defender") {
-			return {
-				attacker,
-				unit: attacker,
-				details: [differences.attacker[candidate]],
-			};
-		}
-		const joined =
-			character === undefined
-				? undefined
-				: candidates[candidate]?.characters[character];
+		const defender = targets[pairing.target]?.unit;
+		if (!attacker || !defender) return null;
+		const own = differences.attacker[pairing.candidate];
+		const other = differences.defender[pairing.target];
+		const joined = getMatchedCharacter(candidates, pairing);
 		return {
 			attacker,
-			unit: targets[target]?.unit,
-			details: [
-				differences.defender[target],
-				joined && `with ${getUnitName(joined)}`,
-			],
+			fight: `${nameUnit(attacker, own)} against ${nameUnit(defender, other)}`,
+			...(side === "defender"
+				? { unit: attacker, details: [own] }
+				: {
+						unit: defender,
+						details: [other, joined && `with ${getUnitName(joined)}`],
+					}),
 		};
 	};
 
@@ -570,7 +613,7 @@ function Cards({
 		>
 			<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(16.5rem,100%),1fr))] gap-3 2xl:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
 				{cards.filter(hasCard).map(({ listed, place, best }) => {
-					const most = best[0] && formatValue(best[0], measure);
+					const most = best[0] && formatDestroyed(best[0], measure);
 					return (
 						<li
 							key={place}
@@ -587,15 +630,15 @@ function Cards({
 							) : (
 								<ol>
 									{best.map((pairing) => {
-										const { attacker, unit, details } =
-											describePairing(pairing);
-										if (!attacker || !unit) return null;
-										const value = formatValue(pairing, measure);
+										const { candidate, target } = pairing;
+										const described = describePairing(pairing);
+										if (!described) return null;
+										const value = formatDestroyed(pairing, measure);
 										return (
-											<li key={`${pairing.candidate} ${pairing.target}`}>
+											<li key={`${candidate} ${target}`}>
 												<Row
-													unit={unit}
-													details={details}
+													unit={described.unit}
+													details={described.details}
 													value={value}
 													measure={measure}
 													filled={
@@ -604,7 +647,17 @@ function Cards({
 															: (pairing.points ?? 0) / (mostPoints || 1)
 													}
 													isBest={value === most}
-													onChoose={() => onChoose(pairing.target, attacker)}
+													onChoose={() => onChoose(target, described.attacker)}
+													isPicking={picked?.target === target}
+													pick={{
+														fight: described.fight,
+														count: candidates[candidate]?.count ?? 1,
+														picked: countPicked(picked, pairing, type),
+														isFull:
+															picked?.target === target &&
+															picked.units.length === MAX_ATTACKERS,
+														onPick: () => onPick(pairing),
+													}}
 												/>
 											</li>
 										);
@@ -631,6 +684,11 @@ function Cards({
 			)}
 		</div>
 	);
+}
+
+/** The name of a unit with what tells it apart from others with the same name, if there are any. */
+function nameUnit(unit: BattleUnit, difference = ""): string {
+	return [getUnitName(unit), difference].filter(Boolean).join(", ");
 }
 
 /** The names of units, each of them once. */
@@ -665,9 +723,16 @@ interface RowProps extends UnitLabelProps {
 	/** Whether no other row of the card has more, as far as the numbers show. Those that have less stand back. */
 	isBest: boolean;
 	onChoose: () => void;
+	/** Whether the player picks who attacks the target together. */
+	isPicking: boolean;
+	/** The button that picks the attacker. */
+	pick: PickButtonProps;
 }
 
-/** A unit with how much it destroys, or how much of it is, and a bar of that below. Pressing it opens the fight. */
+/**
+ * A unit with how much it destroys, or how much of it is, and a bar of that below. Pressing it opens the fight, and the
+ * button on it has the attacker attack together with others.
+ */
 function Row({
 	unit,
 	details,
@@ -676,38 +741,55 @@ function Row({
 	filled,
 	isBest,
 	onChoose,
+	isPicking,
+	pick,
 }: RowProps) {
+	const isPicked = pick.picked > 0;
 	return (
-		<button
-			type="button"
-			onClick={onChoose}
-			className={cn(
-				"group block w-full rounded-md px-2 py-2 text-left text-sm leading-4.5 transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:py-1.5",
-				!isBest && "text-muted-foreground hover:text-foreground",
-			)}
+		<div
+			data-picking={isPicking || undefined}
+			data-picked={isPicked || undefined}
+			className="group/row relative"
 		>
-			<span className="flex items-baseline justify-between gap-3">
-				<UnitLabel unit={unit} details={details} />
-				<span className="shrink-0 font-medium">
-					{value}
-					<span className="sr-only">
-						{measure === "share" ? " of its wounds" : " points"}
+			<button
+				type="button"
+				onClick={onChoose}
+				className={cn(
+					// The borders keep the backgrounds of rows next to each other apart.
+					"block w-full rounded-md border-y border-transparent bg-clip-padding px-2 py-1.75 text-left text-sm leading-4.5 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:py-1.25",
+					isPicked
+						? "bg-selected text-selected-foreground group-hover/row:bg-selected-hover"
+						: "group-hover/row:bg-accent",
+					!isPicked &&
+						!isBest &&
+						"text-muted-foreground group-hover/row:text-foreground",
+				)}
+			>
+				{/* A long name fades out below the button while it's there, or leaves room for it on touch screens, where it always is. */}
+				<span className="flex items-baseline justify-between gap-3 [--fade:linear-gradient(to_left,#000_2.5rem,transparent_2.5rem_4.5rem,#000_5.75rem)] not-pointer-coarse:group-hover/row:[mask-image:var(--fade)] not-pointer-coarse:group-has-focus-visible/row:[mask-image:var(--fade)] not-pointer-coarse:group-data-picking/row:[mask-image:var(--fade)] pointer-coarse:gap-9">
+					<UnitLabel unit={unit} details={details} />
+					<span className="shrink-0 text-right font-medium pointer-coarse:min-w-10">
+						{value}
+						<span className="sr-only">
+							{measure === "share" ? " of its wounds" : " points"}
+						</span>
 					</span>
 				</span>
-			</span>
-			<span
-				aria-hidden
-				className="mt-1.5 block h-0.75 overflow-hidden rounded-full bg-foreground/8"
-			>
 				<span
-					style={{ width: `${filled * 100}%` }}
-					className={cn(
-						"block h-full rounded-full transition-[width,background-color] duration-200 group-hover:bg-primary motion-reduce:transition-none",
-						isBest ? "bg-primary" : "bg-primary/60",
-					)}
-				/>
-			</span>
-		</button>
+					aria-hidden
+					className="mt-1.5 block h-0.75 overflow-hidden rounded-full bg-foreground/8"
+				>
+					<span
+						style={{ width: `${filled * 100}%` }}
+						className={cn(
+							"block h-full rounded-full transition-[width,background-color] duration-200 group-hover/row:bg-primary motion-reduce:transition-none",
+							isBest || isPicked ? "bg-primary" : "bg-primary/60",
+						)}
+					/>
+				</span>
+			</button>
+			<PickButton {...pick} />
+		</div>
 	);
 }
 
@@ -741,7 +823,7 @@ function UnitLabel({ unit, details }: UnitLabelProps) {
 					detail && (
 						<span
 							key={detail}
-							className="relative text-sm/[inherit] font-normal text-muted-foreground before:absolute before:-left-2 before:content-['·']"
+							className="relative text-sm/[inherit] font-normal text-muted-foreground group-data-picked/row:text-current/80 before:absolute before:-left-2 before:content-['·']"
 						>
 							{detail}
 						</span>
@@ -749,11 +831,4 @@ function UnitLabel({ unit, details }: UnitLabelProps) {
 			)}
 		</span>
 	);
-}
-
-/** How much a unit does to a target, as a share of its wounds or in points. */
-function formatValue({ share, points }: Matchup, measure: Measure): string {
-	if (measure === "share") return formatChance(share);
-	if (points === null) return "–";
-	return points < 0.5 ? "<1" : `${Math.round(points)}`;
 }

@@ -32,7 +32,7 @@
 - **More than an average.** The chance of every result, in models and in wounds, what each weapon adds to it, and what's left of the target if the same attack happens again and again.
 - **Several attackers.** Up to eight units attack the same target one after the other, each of them what the ones before have left.
 - **The best attackers.** The units of an army, with the attackers that you saved for it, or those of your own list, ranked by the points that it takes to destroy your target.
-- **Your list against theirs.** The three units of your list that do the most to each unit of another one, and the three best targets of each of yours, by wounds or by points, shooting or fighting. Each of them opens as a fight.
+- **Your list against theirs.** The three units of your list that do the most to each unit of another one, and the three best targets of each of yours, by wounds or by points, shooting or fighting. Each of them opens as a fight, and so do several that attack the same target together.
 - **Your army lists.** Import a list from the Warhammer 40,000 app, New Recruit, ListForge, BattleScribe (`.ros` and `.rosz`) or Yellowscribe, and pick its units as you built them. Lists stay in your browser, or in your account once you sign in.
 - **Custom units.** Enter the models and weapons yourself, for anything that isn't in the data.
 - **Free, on any device.** No ads, and no account needed. Share a fight with a link, install the app on your phone, and keep using it without a connection. Signing in with Google or Discord keeps your saved fights on all of your devices.

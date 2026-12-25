@@ -70,7 +70,7 @@ The charts and tables of [src/components/results](../src/components/results/inde
 
 ## Matchups
 
-[src/battle/matchups.ts](../src/battle/matchups.ts) has each unit of an imported list attack each unit of another one, and picks those that do the most to each target, or the targets that each unit does the most to. [matchups.tsx](../src/components/battle/matchups.tsx) shows either, from the same fights. The battle that it opens for one of them is the one that was played out, so the page shows the same numbers, only more exact.
+[src/battle/matchups.ts](../src/battle/matchups.ts) has each unit of an imported list attack each unit of another one, and picks those that do the most to each target, or the targets that each unit does the most to. [matchups.tsx](../src/components/battle/matchups.tsx) shows either, from the same fights. The battle that it opens for one of them is the one that was played out, so the page shows the same numbers, only more exact. Several units that the player picked for the same target open as one battle with several attackers, which [joint-attack.tsx](../src/components/battle/joint-attack.tsx) plays out at the bottom of the window as the page does.
 
 [useWork()](../src/hooks/work.ts) plays out what both this and the best attackers need: it shares the requests between up to six workers, says how many are done, and remembers the last answers, so that opening the window again shows them at once.
 
