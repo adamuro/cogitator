@@ -162,16 +162,19 @@ export function groupListed(listed: BattleUnit[]): ListedUnit[] {
 export function getListCandidates(
 	listed: BattleUnit[],
 	units: Unit[],
-): ListCandidate[] {
+): (ListedUnit & ListCandidate)[] {
 	const leads = new Map(units.map(({ id, leads }) => [id, leads]));
 	const getLed = ({ parts: [main, ...attached] }: BattleUnit) =>
 		main && attached.length === 0 ? (leads.get(main.id) ?? []) : [];
-	const distinct = groupListed(listed).map(({ unit }) => unit);
-	const characters = distinct.filter((unit) => getLed(unit).length > 0);
-	return distinct.map((unit) => {
+	const distinct = groupListed(listed);
+	const characters = distinct
+		.map(({ unit }) => unit)
+		.filter((unit) => getLed(unit).length > 0);
+	return distinct.map(({ unit, count }) => {
 		const [main, ...attached] = unit.parts;
 		return {
 			unit,
+			count,
 			characters:
 				main && attached.length === 0
 					? characters.filter((character) =>

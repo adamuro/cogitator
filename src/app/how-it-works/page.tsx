@@ -174,15 +174,16 @@ export default function HowItWorks() {
 			<TextSection title="How two lists are compared">
 				<p>
 					<Term>Against another list</Term>, in <Term>My lists</Term>, has every
-					unit of one list attack every unit of the other, 2,000 times each. For
-					each target, it shows the three units that do the most to it. Pressing
-					one opens the fight.
+					unit of one list attack every unit of the other, 2,000 times each.{" "}
+					<Term>Best attackers</Term> shows the three units that do the most to
+					each target, and <Term>Best targets</Term> the three targets that each
+					unit does the most to. Pressing one opens the fight.
 				</p>
 				<p>
 					<Term>Wounds</Term> is the share of its wounds that the target loses
 					on average, and <Term>Points</Term> is what it loses in points. A
 					quarter of a target of 300 points is worth more than all of a target
-					of 60.
+					of 60, so the best targets are sorted by points at first.
 				</p>
 				<p>
 					Both sides have the weapons, enhancements, characters and detachments

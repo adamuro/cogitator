@@ -14,8 +14,10 @@ import {
 	getBestMatchups,
 	getMatchedAttacker,
 	getMatchupBattle,
+	getPairings,
 	type Matchup,
 	type Measure,
+	type Pairing,
 } from "@/battle/matchups";
 import type { MatchupsResponse } from "@/battle/matchups-worker";
 import { formatChance, formatCount } from "@/battle/outcome";
@@ -27,6 +29,7 @@ import {
 	type ListedUnit,
 } from "@/battle/ranking";
 import type { Battle, BattleUnit, Side } from "@/battle/types";
+import { getUnitName } from "@/battle/unit";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -56,12 +59,25 @@ import {
 import { ImportList } from "./import-list";
 import { SideIcon } from "./unit-header";
 
-/** How many units are listed for each target. */
+/** How many units are listed on each card. */
 const LISTED = 3;
 
 const LOADING = "Playing out every fight…";
 
 const NO_CANDIDATES: ListCandidate[] = [];
+
+/** What the cards list, by the side that they're for. */
+const CARDS: { value: Side; label: string }[] = [
+	{ value: "defender", label: "Best attackers" },
+	{ value: "attacker", label: "Best targets" },
+];
+
+const DESCRIPTIONS: Record<Side, string> = {
+	defender:
+		"Each unit of the defending list, with the units of the attacking list that do the most to it",
+	attacker:
+		"Each unit of the attacking list, with the units of the defending list that it does the most to",
+};
 
 const MEASURES: { value: Measure; label: string }[] = [
 	{ value: "share", label: "Wounds" },
@@ -74,9 +90,9 @@ const PICKER_LABELS: Record<Side, string> = {
 	defender: "Defending list",
 };
 
-/** Puts a button at the end of the title's line on small screens, where it takes no more height than the title. */
+/** Puts a button at the end of the first row on small screens. */
 const CORNER_BUTTON =
-	"max-lg:col-start-2 max-lg:row-start-1 max-lg:-my-1 max-lg:justify-self-end";
+	"max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end";
 
 /** The ids of the lists that the player chose. A side that they chose none for has the newest of the others. */
 type Sides = Partial<Record<Side, string>>;
@@ -84,8 +100,11 @@ type Sides = Partial<Record<Side, string>>;
 /** What the player chose, which the window opens with again. */
 interface View {
 	sides: Sides;
+	/** The side whose units have a card each. */
+	cards: Side;
 	type: AttackType;
-	measure: Measure;
+	/** What the numbers are on the cards of each side. */
+	measures: Record<Side, Measure>;
 }
 
 /** How far the player scrolled down, and in what. */
@@ -105,8 +124,9 @@ interface MatchupsProps {
 }
 
 /**
- * Shows each unit of a list with the units of another list that do the most to it, any of which opens as a fight. It
- * opens again the way that the player left it, so that they can look at one fight after the other.
+ * Shows each unit of a list with the units of another list that do the most to it, or that it does the most to, any of
+ * which opens as a fight. It opens again the way that the player left it, so that they can look at one fight after the
+ * other.
  */
 export function Matchups({
 	list,
@@ -118,8 +138,10 @@ export function Matchups({
 	const shown = useWhileOpen(list, isOpen);
 	const [view, setView] = useState<View>({
 		sides: {},
+		cards: "defender",
 		type: "ranged",
-		measure: "share",
+		// Nearly every unit destroys the largest share of the weakest target, so points say more about the best ones.
+		measures: { defender: "share", attacker: "points" },
 	});
 	const place = useRef<Place>({ about: "", top: 0 });
 
@@ -177,7 +199,7 @@ function ComparedLists({
 				? view.sides
 				: { attacker: list },
 	);
-	const { type, measure } = view;
+	const { cards, type, measures } = view;
 	const attacking =
 		lists.find(({ id }) => id === sides.attacker) ??
 		lists.find(({ id }) => id !== sides.defender);
@@ -230,17 +252,28 @@ function ComparedLists({
 		battles,
 		units?.candidates ?? NO_CANDIDATES,
 	);
+	/** What the cards are about, which the player scrolls down in. */
+	const cardsAbout = `${about} ${cards}`;
 
 	return (
 		<>
 			{/* Two columns on small screens, with the buttons above the second one, and one row on large ones. */}
-			<div className="grid grid-cols-[1fr_1fr] items-center gap-2 border-b px-4 py-3 max-[22rem]:gap-x-1 sm:gap-x-3 sm:px-5 lg:flex lg:gap-x-4">
-				<DialogTitle className="leading-tight">Matchups</DialogTitle>
+			<div className="grid grid-cols-[1fr_1fr] items-center gap-2 border-b px-4 py-3 max-[22rem]:gap-x-1 sm:gap-x-3 sm:px-5 lg:flex xl:gap-x-4">
+				<DialogTitle className="sr-only leading-tight xl:not-sr-only">
+					Matchups
+				</DialogTitle>
 				<DialogDescription className="sr-only">
-					Each unit of the defending list, with the units of the attacking list
-					that do the most to it
+					{DESCRIPTIONS[cards]}
 				</DialogDescription>
-				<div className="contents lg:flex lg:gap-1">
+				<Choice
+					label="What the cards list"
+					options={CARDS}
+					value={cards}
+					onChange={(changed) => onChangeView({ ...view, cards: changed })}
+					// Up to the buttons at the end of the row on phones, and as wide as its longer label needs on large screens.
+					className="h-9 max-lg:col-start-1 max-lg:row-start-1 max-sm:col-end-3 max-sm:mr-19 max-[22rem]:mr-17 max-[22rem]:*:px-1 lg:w-58 lg:shrink-0"
+				/>
+				<div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:gap-1">
 					<ListPicker
 						side="attacker"
 						lists={lists}
@@ -281,8 +314,13 @@ function ComparedLists({
 					<Choice
 						label="What the numbers are"
 						options={MEASURES}
-						value={measure}
-						onChange={(changed) => onChangeView({ ...view, measure: changed })}
+						value={measures[cards]}
+						onChange={(changed) =>
+							onChangeView({
+								...view,
+								measures: { ...measures, [cards]: changed },
+							})
+						}
 						className="h-9"
 					/>
 				</div>
@@ -330,19 +368,21 @@ function ComparedLists({
 					{`None of these units can hurt the others by ${ATTACK_TYPES[type].toLowerCase()}.`}
 				</Message>
 			) : (
-				<Targets
-					// Other lists start at their top.
-					key={about}
+				<Cards
+					// Other cards start at their top.
+					key={cardsAbout}
+					side={cards}
 					{...units}
 					responses={targets}
-					measure={measure}
+					type={type}
+					measure={measures[cards]}
 					notes={[
 						describeMissing(attacking, attackers),
 						describeMissing(defending, defenders),
-					].filter(Boolean)}
-					top={place.current.about === about ? place.current.top : 0}
+					]}
+					top={place.current.about === cardsAbout ? place.current.top : 0}
 					onScroll={(top) => {
-						place.current = { about, top };
+						place.current = { about: cardsAbout, top };
 					}}
 					onChoose={(target, attacker) => {
 						const battle = battles[target];
@@ -407,7 +447,7 @@ function ListPicker({
 				variant="secondary"
 				title={chosen?.name}
 				aria-label={chosen ? `${label}: ${chosen.name}` : label}
-				className="w-full min-w-0 lg:w-44 xl:w-64 2xl:w-80"
+				className="w-full min-w-0 lg:max-w-80 lg:flex-1"
 			>
 				<SideIcon side={side} />
 				<span className="flex-1 truncate text-left">
@@ -419,13 +459,16 @@ function ListPicker({
 	);
 }
 
-interface TargetsProps {
-	candidates: ListCandidate[];
+interface CardsProps {
+	/** The side whose units have a card each. */
+	side: Side;
+	candidates: (ListedUnit & ListCandidate)[];
 	targets: ListedUnit[];
 	/** What the candidates do to each target. */
 	responses: MatchupsResponse[];
+	type: AttackType;
 	measure: Measure;
-	/** What there is to say about the lists. */
+	/** What there is to say about the lists, some of which can be empty. */
 	notes: string[];
 	/** How far down it starts. */
 	top: number;
@@ -434,34 +477,89 @@ interface TargetsProps {
 	onChoose: (target: number, attacker: BattleUnit) => void;
 }
 
-/** A card for each target, in the order of its list. */
-function Targets({
+/**
+ * A card for each unit of a side, in the order of its list, with the units of the other side that do the most to it, or
+ * that it does the most to.
+ */
+function Cards({
+	side,
 	candidates,
 	targets,
 	responses,
+	type,
 	measure,
 	notes,
 	top,
 	onScroll,
 	onChoose,
-}: TargetsProps) {
+}: CardsProps) {
 	const box = useRef<HTMLDivElement>(null);
 	const [first] = useState(top);
 	useLayoutEffect(() => {
 		if (box.current) box.current.scrollTop = first;
 	}, [first]);
-	const [attackerDetails, targetDetails] = useMemo(
-		() => [
-			describeDifferences(candidates.map(({ unit }) => unit)),
-			describeDifferences(targets.map(({ unit }) => unit)),
-		],
+	/** What tells the units of each side apart from others with the same name, by their places. */
+	const differences = useMemo(
+		(): Record<Side, string[]> => ({
+			attacker: describeDifferences(candidates.map(({ unit }) => unit)),
+			defender: describeDifferences(targets.map(({ unit }) => unit)),
+		}),
 		[candidates, targets],
 	);
-	const mostPoints = Math.max(
-		...responses.flatMap(({ matchups }) =>
-			matchups.map(({ points }) => points ?? 0),
-		),
+	const pairings = useMemo(
+		() => getPairings(responses.map(({ matchups }) => matchups)),
+		[responses],
 	);
+	const mostPoints = Math.max(...pairings.map(({ points }) => points ?? 0));
+
+	const cards = (side === "attacker" ? candidates : targets).map(
+		(listed, place) => ({
+			listed,
+			place,
+			best: getBestMatchups(
+				pairings.filter(
+					({ candidate, target }) =>
+						place === (side === "attacker" ? candidate : target),
+				),
+				measure,
+				LISTED,
+			),
+		}),
+	);
+	// Many attackers can't shoot, for example, so those that can't hurt anything share a note instead.
+	const hasCard = ({ best }: (typeof cards)[number]) =>
+		side === "defender" || best.length > 0;
+	const harmless = cards.filter((card) => !hasCard(card));
+	// The cards of the targets say it themselves.
+	const failed =
+		side === "attacker"
+			? targets.filter((_, target) => responses[target]?.isFailed)
+			: [];
+
+	/** Who attacks in a pairing, and the unit that a card lists for it, which is the one of the other side. */
+	const describePairing = (pairing: Pairing) => {
+		const { candidate, character, target } = pairing;
+		const attacker = getMatchedAttacker(candidates, pairing);
+		if (side === "defender") {
+			return {
+				attacker,
+				unit: attacker,
+				details: [differences.attacker[candidate]],
+			};
+		}
+		const joined =
+			character === undefined
+				? undefined
+				: candidates[candidate]?.characters[character];
+		return {
+			attacker,
+			unit: targets[target]?.unit,
+			details: [
+				differences.defender[target],
+				joined && `with ${getUnitName(joined)}`,
+			],
+		};
+	};
 
 	return (
 		<div
@@ -471,45 +569,42 @@ function Targets({
 			className="relative min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5"
 		>
 			<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(16.5rem,100%),1fr))] gap-3 2xl:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]">
-				{targets.map((target, index) => {
-					const { matchups = [], isFailed } = responses[index] ?? {};
-					const listed = getBestMatchups(matchups, measure, LISTED);
-					const best = listed[0] && formatValue(listed[0], measure);
+				{cards.filter(hasCard).map(({ listed, place, best }) => {
+					const most = best[0] && formatValue(best[0], measure);
 					return (
 						<li
-							// Units of a list can be of the same datasheets, and a list stays as it is.
-							// biome-ignore lint/suspicious/noArrayIndexKey: the place is what tells them apart
-							key={index}
+							key={place}
 							// The names of cards next to each other are as high as the highest, so that what's below them starts level.
 							className="row-span-2 grid grid-rows-subgrid gap-y-0 rounded-lg bg-muted p-2"
 						>
-							<TargetName {...target} detail={targetDetails?.[index]} />
-							{listed.length === 0 ? (
+							<CardTitle {...listed} details={[differences[side][place]]} />
+							{best.length === 0 ? (
 								<p className="px-2 py-1.5 text-sm leading-4.5 text-muted-foreground">
-									{isFailed
+									{responses[place]?.isFailed
 										? "Its fights couldn't be played out."
 										: "Nothing can hurt it."}
 								</p>
 							) : (
 								<ol>
-									{listed.map((matchup) => {
-										const attacker = getMatchedAttacker(candidates, matchup);
-										if (!attacker) return null;
-										const value = formatValue(matchup, measure);
+									{best.map((pairing) => {
+										const { attacker, unit, details } =
+											describePairing(pairing);
+										if (!attacker || !unit) return null;
+										const value = formatValue(pairing, measure);
 										return (
-											<li key={matchup.candidate}>
-												<Attacker
-													unit={attacker}
-													detail={attackerDetails?.[matchup.candidate]}
+											<li key={`${pairing.candidate} ${pairing.target}`}>
+												<Row
+													unit={unit}
+													details={details}
 													value={value}
 													measure={measure}
 													filled={
 														measure === "share"
-															? matchup.share
-															: (matchup.points ?? 0) / (mostPoints || 1)
+															? pairing.share
+															: (pairing.points ?? 0) / (mostPoints || 1)
 													}
-													isBest={value === best}
-													onChoose={() => onChoose(index, attacker)}
+													isBest={value === most}
+													onChoose={() => onChoose(pairing.target, attacker)}
 												/>
 											</li>
 										);
@@ -520,26 +615,36 @@ function Targets({
 					);
 				})}
 			</ul>
-			{notes.map((note) => (
-				<p key={note} className="pt-3 text-sm text-muted-foreground">
-					{note}
-				</p>
-			))}
+			{[
+				harmless.length > 0 &&
+					`Can't hurt any target by ${ATTACK_TYPES[type].toLowerCase()}: ${nameUnits(harmless.map(({ listed }) => listed))}`,
+				failed.length > 0 &&
+					`The fights against ${nameUnits(failed)} couldn't be played out.`,
+				...notes,
+			].map(
+				(note) =>
+					note && (
+						<p key={note} className="pt-3 text-sm text-muted-foreground">
+							{note}
+						</p>
+					),
+			)}
 		</div>
 	);
 }
 
-/** The name of a target and what it costs, such as "3 × 80 pts" for three units that are set up the same. */
-function TargetName({
-	unit,
-	count,
-	detail,
-}: ListedUnit & { detail: string | undefined }) {
+/** The names of units, each of them once. */
+function nameUnits(units: ListedUnit[]): string {
+	return [...new Set(units.map(({ unit }) => getUnitName(unit)))].join(", ");
+}
+
+/** The name of a unit and what it costs, such as "3 × 80 pts" for three units that are set up the same. */
+function CardTitle({ unit, count, details }: ListedUnit & UnitLabelProps) {
 	const points = getPoints(unit);
 	return (
 		<div className="flex items-baseline justify-between gap-3 px-2 pt-2 pb-1.5">
 			<h3 className="min-w-0 leading-tight font-medium">
-				<UnitLabel unit={unit} detail={detail} />
+				<UnitLabel unit={unit} details={details} />
 			</h3>
 			{points !== null && (
 				<span className="shrink-0 text-sm text-muted-foreground">
@@ -551,30 +656,27 @@ function TargetName({
 	);
 }
 
-interface AttackerProps {
-	unit: BattleUnit;
-	/** What tells it apart from others with the same name. */
-	detail: string | undefined;
-	/** How much it does to the target, in the measure. */
+interface RowProps extends UnitLabelProps {
+	/** How much is destroyed, in the measure. */
 	value: string;
 	measure: Measure;
 	/** How far its bar is filled, from 0 to 1. */
 	filled: number;
-	/** Whether no other unit does more to the target, as far as the numbers show. Those that do less stand back. */
+	/** Whether no other row of the card has more, as far as the numbers show. Those that have less stand back. */
 	isBest: boolean;
 	onChoose: () => void;
 }
 
-/** A unit with how much it does to the target, and a bar of that below. Pressing it opens the fight. */
-function Attacker({
+/** A unit with how much it destroys, or how much of it is, and a bar of that below. Pressing it opens the fight. */
+function Row({
 	unit,
-	detail,
+	details,
 	value,
 	measure,
 	filled,
 	isBest,
 	onChoose,
-}: AttackerProps) {
+}: RowProps) {
 	return (
 		<button
 			type="button"
@@ -585,7 +687,7 @@ function Attacker({
 			)}
 		>
 			<span className="flex items-baseline justify-between gap-3">
-				<UnitLabel unit={unit} detail={detail} />
+				<UnitLabel unit={unit} details={details} />
 				<span className="shrink-0 font-medium">
 					{value}
 					<span className="sr-only">
@@ -611,15 +713,15 @@ function Attacker({
 
 interface UnitLabelProps {
 	unit: BattleUnit;
-	/** What tells it apart from others with the same name. */
-	detail: string | undefined;
+	/** What there is to add, such as what tells it apart from others with the same name. Empty ones are left out. */
+	details: (string | undefined)[];
 }
 
 /**
- * The name of a unit, with what tells it apart. If there's no room for all of it, another line starts with the character
- * that joins the unit, or with the detail. The dot before the detail is outside of the label then, which cuts it off.
+ * The name of a unit, with its details. If there's no room for all of it, another line starts with the character that
+ * joins the unit, or with a detail. The dot before the detail is outside of the label then, which cuts it off.
  */
-function UnitLabel({ unit, detail }: UnitLabelProps) {
+function UnitLabel({ unit, details }: UnitLabelProps) {
 	return (
 		<span className="flex min-w-0 flex-wrap items-baseline gap-x-3 overflow-x-clip">
 			<span className="min-w-0 wrap-break-word">
@@ -634,10 +736,16 @@ function UnitLabel({ unit, detail }: UnitLabelProps) {
 					),
 				)}
 			</span>
-			{detail && (
-				<span className="relative text-sm/[inherit] font-normal text-muted-foreground before:absolute before:-left-2 before:content-['·']">
-					{detail}
-				</span>
+			{details.map(
+				(detail) =>
+					detail && (
+						<span
+							key={detail}
+							className="relative text-sm/[inherit] font-normal text-muted-foreground before:absolute before:-left-2 before:content-['·']"
+						>
+							{detail}
+						</span>
+					),
 			)}
 		</span>
 	);

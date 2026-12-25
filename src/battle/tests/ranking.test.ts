@@ -729,6 +729,11 @@ describe("the units of a list", () => {
 			{ unit: hero, count: 1 },
 			{ unit: other, count: 1 },
 		]);
+		expect(
+			getListCandidates([squad, hero, other, copy], units).map(
+				({ count }) => count,
+			),
+		).toEqual([2, 1, 1]);
 	});
 
 	test("keep the characters that the list attaches to them", () => {

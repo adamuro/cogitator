@@ -6,6 +6,7 @@ import {
 	getMatchedAttacker,
 	getMatchupBattle,
 	getMatchups,
+	getPairings,
 	type Matchup,
 } from "../matchups";
 import type { ListCandidate } from "../ranking";
@@ -215,5 +216,40 @@ describe("the best units against a target", () => {
 
 	test("or the most points, and of those that destroy as many, the larger share", () => {
 		expect(getBest("points")).toEqual([3, 0, 1, 2]);
+	});
+});
+
+describe("the best targets of a unit", () => {
+	// Candidate 0 can't hurt the third target, and candidate 1 only hurts the first.
+	const matchups: Matchup[][] = [
+		[
+			{ candidate: 0, character: 1, share: 0.9, points: 40 },
+			{ candidate: 1, share: 0.1, points: 5 },
+		],
+		[{ candidate: 0, share: 0.5, points: 100 }],
+		[],
+	];
+	const getTargets = (candidate: number, measure: "share" | "points") =>
+		getBestMatchups(
+			getPairings(matchups).filter(
+				(pairing) => pairing.candidate === candidate,
+			),
+			measure,
+			3,
+		).map(({ target }) => target);
+
+	test("are the ones that it destroys the most of", () => {
+		expect(getTargets(0, "share")).toEqual([0, 1]);
+		expect(getTargets(0, "points")).toEqual([1, 0]);
+		expect(getTargets(1, "points")).toEqual([0]);
+		expect(getTargets(2, "share")).toEqual([]);
+	});
+
+	test("come from the same fights as the best attackers", () => {
+		expect(getPairings(matchups)).toEqual([
+			{ candidate: 0, character: 1, share: 0.9, points: 40, target: 0 },
+			{ candidate: 1, share: 0.1, points: 5, target: 0 },
+			{ candidate: 0, share: 0.5, points: 100, target: 1 },
+		]);
 	});
 });

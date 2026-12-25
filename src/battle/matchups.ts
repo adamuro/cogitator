@@ -26,6 +26,12 @@ export interface Matchup {
 	points: number | null;
 }
 
+/** What a unit of a list does to one of the units of another one. */
+export interface Pairing extends Matchup {
+	/** The unit that it attacks, by its place among the targets. */
+	target: number;
+}
+
 /** What the units can be compared by. */
 export type Measure = "share" | "points";
 
@@ -102,12 +108,19 @@ export function getMatchedAttacker(
 	return joined ? combineUnits(unit, joined) : unit;
 }
 
-/** The units that do the most to a target, the best one first. */
-export function getBestMatchups(
-	matchups: Matchup[],
+/** Everything that the units of a list do to those of another one, from what they do to each target. */
+export function getPairings(matchups: Matchup[][]): Pairing[] {
+	return matchups.flatMap((ofTarget, target) =>
+		ofTarget.map((matchup) => ({ ...matchup, target })),
+	);
+}
+
+/** The matchups in which the most is destroyed, such as those of the units that do the most to a target. */
+export function getBestMatchups<T extends Matchup>(
+	matchups: T[],
 	measure: Measure,
 	count: number,
-): Matchup[] {
+): T[] {
 	const getPoints = ({ points }: Matchup) => points ?? 0;
 	return [...matchups]
 		.sort((a, b) =>
