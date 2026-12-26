@@ -79,6 +79,13 @@ export async function read(locator: Locator): Promise<string> {
 	return (await locator.textContent())?.trim() ?? "";
 }
 
+/** Goes back, as with the button or a swipe of a phone. */
+export async function goBack(page: Page) {
+	// Players take longer than this to go back after they close something, which the browser has to catch up with first.
+	await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+	await page.goBack();
+}
+
 /** Opens the menu that phones have in place of most buttons of the header. */
 export async function openMenu(page: Page) {
 	const width = page.viewportSize()?.width ?? 0;
@@ -90,6 +97,25 @@ export async function openMenu(page: Page) {
 export async function pressInHeader(page: Page, name: string) {
 	await openMenu(page);
 	await page.getByRole("button", { name }).click();
+}
+
+/** Shares the fight on show, and then opens the app for someone who has none yet. Returns the link. */
+export async function shareFight(page: Page): Promise<string> {
+	const context = page.context();
+	// Chrome lets pages copy once the player presses a button, but not in tests. Safari has no name for it.
+	if (context.browser()?.browserType().name() === "chromium") {
+		await context.grantPermissions(["clipboard-write"]);
+	}
+	await pressInHeader(page, "Share");
+	await expect(page.getByText("Link copied")).toBeVisible();
+
+	await page.evaluate(() => localStorage.clear());
+	await openApp(page);
+	const search = page.getByPlaceholder("Search units");
+	await search.press("ControlOrMeta+V");
+	const link = await search.inputValue();
+	await search.clear();
+	return link;
 }
 
 /** Opens the saved fights, which are in a menu below their button, or in the menu itself on phones. */

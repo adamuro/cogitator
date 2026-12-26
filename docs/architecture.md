@@ -80,6 +80,13 @@ The charts and tables of [src/components/results](../src/components/results/inde
 
 The browser keeps up to 20 lists as they were read ([stored.ts](../src/lists/stored.ts)), and matches them again each time they open, so that they get the latest datasheets. Once the player signs in, their account keeps them instead ([imported-lists.tsx](../src/hooks/imported-lists.tsx), [lists.ts](../src/server/api/routers/lists.ts)). Each list goes to the browser first and moves to the account as soon as it can be reached, so that importing works without a connection too. Their units show above the armies when the player picks a unit, and in My lists ([my-lists.tsx](../src/components/battle/my-lists.tsx)), which puts one on either side of the fight, ranks a list against the defender or compares two lists.
 
+## Going back
+
+The app is a single page, so going back, which phones do with a button or a swipe, would leave it. That's why everything that the player opens adds an entry to the browser's history ([open-steps.ts](../src/lib/open-steps.ts)). Going back takes back what was opened last, and closing it in the app takes its entry away again.
+
+- **Windows and menus** do this on their own: `Dialog`, `Sheet` and `Popover` in [src/components/ui](../src/components/ui) use `useWindow()` ([back.ts](../src/hooks/back.ts)). What has steps of its own in one, such as the armies in the choice of another unit, uses `useBack()`.
+- **The page** goes back through the choice of both units, the fight, and the windows that fights open from ([src/battle/steps.ts](../src/battle/steps.ts), [page-steps.ts](../src/hooks/page-steps.ts)). A step only says which part of the battle is on show, so nothing that the player has set up is lost, and going forward shows it again.
+
 ## Links and saved fights
 
 A link carries a `SharedFight` ([src/battle/share.ts](../src/battle/share.ts)): the ids of the datasheets, stratagems, detachments and enhancements, and only what the player changed about them, so that it stays short. Opening `/fight/<code>` rebuilds the fight from the catalogue, with the latest rules.
@@ -112,6 +119,7 @@ Saved fights, attackers and defenders are kept the same way as links. Without an
 | What a rule adds to a fight           | [src/battle/simulation.ts](../src/battle/simulation.ts)                                                   |
 | How a rule is described to players    | [src/battle/describe.ts](../src/battle/describe.ts)                                                       |
 | A chart or table                      | [src/components/results](../src/components/results/index.tsx)                                             |
+| What going back leads to              | [src/battle/steps.ts](../src/battle/steps.ts) and [src/hooks/back.ts](../src/hooks/back.ts)               |
 | A format of army lists                | [src/lists/read.ts](../src/lists/read.ts)                                                                 |
 
 Each of these has tests in the `tests` folder next to it. A rule gets a test with the situation that it's for. What players do on the page, and whether every page and window fits their screens, is tested in a browser ([browser-tests](../browser-tests), see [development.md](development.md#tests-in-a-browser)).

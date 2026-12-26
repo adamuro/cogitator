@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useBack } from "@/hooks/back";
 import { cn } from "@/lib/utils";
 
 interface NameFieldProps {
@@ -9,7 +10,7 @@ interface NameFieldProps {
 	maxLength: number;
 	onChange: (name: string) => void;
 	onBlur: () => void;
-	/** Called when the player presses Escape, to keep the old name. */
+	/** Called when the player presses Escape or goes back, to keep the old name. */
 	onCancel: () => void;
 	className?: string;
 }
@@ -24,6 +25,7 @@ export function NameField({
 	className,
 }: NameFieldProps) {
 	const input = useRef<HTMLInputElement>(null);
+	useBack(true, onCancel);
 
 	useEffect(() => {
 		input.current?.focus();

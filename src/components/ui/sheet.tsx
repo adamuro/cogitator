@@ -3,11 +3,17 @@
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import type * as React from "react";
 
+import { useWindow, WindowContext } from "@/hooks/back";
 import { cn } from "@/lib/utils";
 
-/** A panel that slides in from the left edge, over the page, such as a menu on phones. */
+/** A panel that slides in from the left edge, over the page, such as a menu on phones. Going back closes it. */
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
-	return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+	const window = useWindow(props);
+	return (
+		<WindowContext value={window.isShown}>
+			<SheetPrimitive.Root data-slot="sheet" {...props} {...window.root} />
+		</WindowContext>
+	);
 }
 
 function SheetTrigger(

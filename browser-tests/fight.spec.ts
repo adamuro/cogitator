@@ -10,6 +10,7 @@ import {
 	openSavedFights,
 	pressInHeader,
 	read,
+	shareFight,
 	showPanel,
 	test,
 } from "./app";
@@ -73,25 +74,12 @@ test("the sides swap, and swap back from a toast", async ({ page }) => {
 
 test("a shared link opens the same fight, and leads back to the player's own", async ({
 	page,
-	context,
-	browserName,
 }) => {
-	// Chrome lets pages copy once the player presses a button, but not in tests. Safari has no name for it.
-	if (browserName === "chromium") {
-		await context.grantPermissions(["clipboard-write"]);
-	}
 	await openFight(page);
 	const destroyed = await read(getFigure(page, "destroyed"));
-	await pressInHeader(page, "Share");
-	await expect(page.getByText("Link copied")).toBeVisible();
+	const link = await shareFight(page);
 
 	// Someone who has another fight opens it.
-	await page.evaluate(() => localStorage.clear());
-	await openApp(page);
-	const search = page.getByPlaceholder("Search units");
-	await search.press("ControlOrMeta+V");
-	const link = await search.inputValue();
-	await search.clear();
 	await chooseUnit(page, "Orks", "Boyz");
 	await chooseUnit(page, "Space Marines", "Captain");
 	await expect(getFight(page)).toHaveText("Boyz vs Captain");

@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { NameField } from "@/components/ui/name-field";
 import { keepOpenForToasts, useToast } from "@/components/ui/toast";
+import { useBack } from "@/hooks/back";
 import { useImportedLists, useMatchedList } from "@/hooks/imported-lists";
 import { cn } from "@/lib/utils";
 import { describeProblems, getLoadout } from "@/lists/describe";
@@ -134,8 +135,10 @@ function Lists({
 }: ListsProps) {
 	const { lists, place, add, rename, remove, canChange } = useImportedLists();
 	const list = lists.find(({ id }) => id === chosen) ?? lists[0];
-	// Phones show the lists until the player opens one.
+	// Phones show the lists until the player opens one, which going back then leads back to.
 	const [isListOpen, setListOpen] = useState(false);
+	const isPhone = !matchMedia("(min-width: 40rem)").matches;
+	useBack(isListOpen && isPhone, () => setListOpen(false));
 	const toast = useToast();
 
 	const open = (id: string) => {

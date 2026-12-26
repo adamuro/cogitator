@@ -115,6 +115,15 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		);
 		await openParts(profile);
 	},
+	"the stratagems of a detachment": async (page) => {
+		await openFight(page);
+		await showPanel(page, "attacker");
+		await page.getByRole("button", { name: "Use a stratagem" }).first().click();
+		await page.getByRole("option", { name: "Gladius Task Force" }).click();
+		await expect(
+			page.getByRole("option", { name: "Storm of Fire" }),
+		).toBeVisible();
+	},
 	"the list of the best attackers": async (page) => {
 		const ranking = await openFromPanel(
 			page,

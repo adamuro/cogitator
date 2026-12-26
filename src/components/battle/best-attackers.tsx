@@ -52,14 +52,20 @@ const NO_VALUE = "–";
 /** What the units to rank are of: an army, or a list that the player imported, by its id. */
 type Source = { army: string } | { list: string };
 
-interface BestAttackersProps {
+interface RankingProps {
 	/** The attack whose attacker the chosen unit takes the place of. */
 	attack: Battle;
 	/**
 	 * Called with the attack of the unit that the player chose, with the weapons that it was ranked with, and with the
-	 * saved attacker that it is, if it's one.
+	 * saved attacker that it is, if it's one. The ranking makes way for it, until the player goes back.
 	 */
 	onChoose: (attack: Battle, saved?: SavedFight) => void;
+}
+
+interface BestAttackersProps extends RankingProps {
+	isOpen: boolean;
+	onOpen: () => void;
+	onClose: () => void;
 }
 
 /**
@@ -68,17 +74,23 @@ interface BestAttackersProps {
  */
 export function BestAttackers({
 	attack: current,
+	isOpen,
+	onOpen,
 	onChoose,
+	onClose,
 }: BestAttackersProps) {
 	const { data: catalogue } = useCatalogue();
-	const [isOpen, setIsOpen] = useState(false);
 	const attack = useWhileOpen(current, isOpen);
 	// The player is likely to bring the list that they chose to the next fight too.
 	const [lastList, setLastList] = useState<string>();
 	if (!catalogue || !attack.defender) return null;
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setIsOpen}>
+		<Dialog
+			isPageStep
+			open={isOpen}
+			onOpenChange={(open) => (open ? onOpen() : onClose())}
+		>
 			<DialogTrigger asChild>
 				<button type="button" className={COMPARISON_BUTTON}>
 					<Trophy className="size-4 shrink-0 text-primary" />
@@ -95,17 +107,14 @@ export function BestAttackers({
 					onChangeSource={(source) =>
 						setLastList("list" in source ? source.list : undefined)
 					}
-					onChoose={(chosen, saved) => {
-						onChoose(chosen, saved);
-						setIsOpen(false);
-					}}
+					onChoose={onChoose}
 				/>
 			</ComparisonContent>
 		</Dialog>
 	);
 }
 
-interface ListRankingProps extends BestAttackersProps {
+interface ListRankingProps extends RankingProps {
 	/** The id of the list whose units are ranked, or null while they aren't. */
 	list: string | null;
 	onClose: () => void;
@@ -129,6 +138,7 @@ export function ListRanking({
 
 	return (
 		<Dialog
+			isPageStep
 			open={isOpen}
 			onOpenChange={(open) => {
 				if (!open) onClose();
@@ -145,10 +155,7 @@ export function ListRanking({
 						target={getUnitName(attack.defender)}
 						units={catalogue.units}
 						source={{ list: shown }}
-						onChoose={(chosen, saved) => {
-							onChoose(chosen, saved);
-							onClose();
-						}}
+						onChoose={onChoose}
 					/>
 				</ComparisonContent>
 			)}
@@ -156,7 +163,7 @@ export function ListRanking({
 	);
 }
 
-interface RankedUnitsProps extends BestAttackersProps {
+interface RankedUnitsProps extends RankingProps {
 	/** The name of the defender. */
 	target: string;
 	/** Every unit of the catalogue. */

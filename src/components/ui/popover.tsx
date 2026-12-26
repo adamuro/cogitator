@@ -3,12 +3,17 @@
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import type * as React from "react";
 
+import { useWindow, WindowContext } from "@/hooks/back";
 import { cn } from "@/lib/utils";
 
-function Popover({
-	...props
-}: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-	return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+/** A menu below its button, which going back closes. */
+function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root>) {
+	const window = useWindow(props);
+	return (
+		<WindowContext value={window.isShown}>
+			<PopoverPrimitive.Root data-slot="popover" {...props} {...window.root} />
+		</WindowContext>
+	);
 }
 
 function PopoverTrigger({

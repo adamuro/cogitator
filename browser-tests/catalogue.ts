@@ -120,6 +120,7 @@ const HELLBLASTERS = createSquad({
 		),
 		arm("Close combat weapon", "melee", {}),
 	],
+	stratagems: ["storm-of-fire"],
 });
 
 const CAPTAIN = createLeader({
@@ -345,6 +346,13 @@ export const CATALOGUE: Catalogue = {
 			enhancements: [],
 		},
 		{
+			id: "firestorm",
+			name: "Firestorm Assault Force",
+			army: "Space Marines",
+			abilities: [],
+			enhancements: [],
+		},
+		{
 			id: "war-horde",
 			name: "War Horde",
 			army: "Orks",
@@ -358,7 +366,27 @@ export const CATALOGUE: Catalogue = {
 			enhancements: [],
 		},
 	],
-	stratagems: [],
+	stratagems: [
+		{
+			id: "storm-of-fire",
+			name: "Storm of Fire",
+			turn: "own",
+			attacks: ["ranged"],
+			detachment: "gladius",
+			versions: [
+				{
+					cp: 1,
+					abilities: [
+						{
+							name: "Storm of Fire",
+							side: "attack",
+							effects: [{ type: "woundRoll", value: 1 }],
+						},
+					],
+				},
+			],
+		},
+	],
 };
 
 /** What the full profiles of these units show besides. */

@@ -2,6 +2,11 @@
 
 What changed in Cogitator, newest first. Each line links to the commits that made it. The units and their rules also update every Monday, and those updates aren't listed here. The [What's new](https://www.cogitator.pro/changelog) page of the site shows the same lines, apart from those for developers.
 
+## 2026-12-26
+
+- Going back, with the button or a swipe on phones, closes the window or the menu that's open, or returns to the units and armies that you chose from, as far down the list as you were. Before, it left Cogitator. Going forward, or the cross next to the search, brings the fight back as you set it up.
+- A fight that you open from Best attackers, or from two compared lists, leads back there, so that you can try the next one.
+
 ## 2026-12-25
 
 - My lists, at the top of the page (in the menu on phones), shows your imported lists with their units. A unit goes into the fight as the attacker or the defender, a list's units can be ranked against the defender, and lists can be renamed, deleted or imported there. ([02cceb5])
@@ -13,12 +18,12 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - The full profile of a unit no longer slips up under its own edge on phones. ([e653e70])
 - In Weapon results, the small print of each step, such as "67% of attacks", no longer runs into the next step on laptops. Where there's too little room, only the percentage shows. ([e653e70])
 - New players can start with a fight that's already set up: See an example, on the start page, shows a Hellblaster Squad shooting at Khorne Berzerkers. ([e035961])
-- On iPhones and iPads, Import a list can open .ros and .rosz files. Only .json and .txt files could be chosen there before.
-- Safari, and every browser on iPhones and iPads, may delete what's saved in it after 7 days without a visit. The saved fights and My lists now say so there. What you save once you're signed in stays, and so does what you save in the app on your home screen.
-- On an iPhone held sideways, the page no longer zooms in when you rename something or paste a list, and phones no longer correct names such as Nobz as you type them.
-- Share also copies the link in older versions of Safari on Macs, instead of asking you to copy it.
+- On iPhones and iPads, Import a list can open .ros and .rosz files. Only .json and .txt files could be chosen there before. ([e21a17d])
+- Safari, and every browser on iPhones and iPads, may delete what's saved in it after 7 days without a visit. The saved fights and My lists now say so there. What you save once you're signed in stays, and so does what you save in the app on your home screen. ([e21a17d])
+- On an iPhone held sideways, the page no longer zooms in when you rename something or paste a list, and phones no longer correct names such as Nobz as you type them. ([e21a17d])
+- Share also copies the link in older versions of Safari on Macs, instead of asking you to copy it. ([e21a17d])
 - For developers: tests in a browser (`npm run test:browser`) use the app like players do, on a computer and on a phone, and check that every page and window fits eight sizes of screens. CI runs them too. ([e653e70])
-- For developers: the tests in a browser also run in the engine of Safari, on a Mac and on an iPhone.
+- For developers: the tests in a browser also run in the engine of Safari, on a Mac and on an iPhone. ([e21a17d])
 
 ## 2026-12-24
 
@@ -134,6 +139,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 [17ada20]: https://github.com/adamuro/cogitator/commit/17ada20
 [e653e70]: https://github.com/adamuro/cogitator/commit/e653e70
 [e035961]: https://github.com/adamuro/cogitator/commit/e035961
+[e21a17d]: https://github.com/adamuro/cogitator/commit/e21a17d
 [94f69c3]: https://github.com/adamuro/cogitator/commit/94f69c3
 [bf37eff]: https://github.com/adamuro/cogitator/commit/bf37eff
 [902f79c]: https://github.com/adamuro/cogitator/commit/902f79c

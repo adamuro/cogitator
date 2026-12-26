@@ -105,6 +105,7 @@ import {
 import { useColors, useResultColors } from "@/hooks/colors";
 import { useHideOnScrollDown } from "@/hooks/hide-on-scroll";
 import { ImportedListsProvider } from "@/hooks/imported-lists";
+import { usePageSteps } from "@/hooks/page-steps";
 import {
 	SavedFightsProvider,
 	type ShownFight,
@@ -201,17 +202,25 @@ export function BattleSimulator(props: BattleSimulatorProps) {
 }
 
 function Simulator({ shared, providers }: BattleSimulatorProps) {
-	const [stored, setBattle] = useStoredState(BATTLE_KEY, EMPTY_BATTLE);
+	const [stored, store] = useStoredState(BATTLE_KEY, EMPTY_BATTLE);
 	// Only until the page is reloaded, so that the way back doesn't linger once the player has moved on.
 	const [aside, setAside] = useState<Aside>(NOTHING_ASIDE);
 	const datasheets = useDatasheets();
 	const stratagems = useStratagems();
 	const detachments = useDetachmentsById();
-	const battle = useMemo(
+	const whole = useMemo(
 		() =>
 			fitBattle(stored ?? EMPTY_BATTLE, datasheets, stratagems, detachments),
 		[stored, datasheets, stratagems, detachments],
 	);
+	const page = usePageSteps(whole);
+	/** The part of the fight that's on show: just one side of it once the player goes back to choose the other one. */
+	const battle = page.shown;
+	/** Changes the fight that's on show, which is all that there is of it from then on. */
+	const setBattle = (changed: Battle) => {
+		store(changed);
+		page.show(changed);
+	};
 	const attacks = useMemo(() => getAttacks(battle), [battle]);
 	const isSeveral = attacks.length > 1;
 	const [shown, setShown] = useState(FIRST_SHOWN);
@@ -268,8 +277,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const toast = useToast();
 	/**
 	 * Changes the fight in a way that the player can take back from a toast. The fight then comes back the way that it
-	 * was on show: with the same attacker in the panel, the same sections open, the same way back to a fight that a link
-	 * put aside, and the same saved fights that the player can save their changes to.
+	 * was on show: with the same steps to go back, the same attacker in the panel, the same sections open, the same way
+	 * back to a fight that a link put aside, and the same saved fights that the player can save their changes to.
 	 * @param said What the toast says about the change.
 	 */
 	const changeUndoably = (
@@ -279,6 +288,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		if (!stored) return changeFight();
 		const before = {
 			battle: stored,
+			steps: page.trail,
 			sections,
 			shown,
 			aside,
@@ -288,7 +298,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		toast({
 			...said,
 			onUndo: () => {
-				setBattle(before.battle);
+				store(before.battle);
+				page.restore(before.steps);
 				setSections(before.sections);
 				setShown(before.shown);
 				setAside(before.aside);
@@ -309,6 +320,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 				lastAttacker.set(null);
 				lastDefender.set(null);
 				showFight(opened);
+				page.restart();
 			}),
 		datasheets,
 		stratagems,
@@ -332,7 +344,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			showFight(opened);
 		};
 		// Without units, there's nothing to get back.
-		if (isEmpty(stored)) open();
+		if (isEmpty(battle) && !page.isFightHidden) open();
 		else changeUndoably(said, open);
 	};
 	const openSavedFight = (saved: SavedFight) => {
@@ -386,7 +398,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			change(side, changed);
 			changeSections(side, {});
 		};
-		if (attack[side]) {
+		if (attack[side] || page.isFightHidden) {
 			changeUndoably(
 				{ icon: Bookmark, message: "Opened", name: saved.name },
 				open,
@@ -462,33 +474,33 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			() => showAttack(changed, saved),
 		);
 	/**
-	 * Puts a unit of a list on a side, in the detachments of the list. In the place of another one, the player can get
-	 * that one back from a toast. One that's the first on its side starts the next page at its top.
+	 * Puts a unit on a side, in the detachments of the list that it's from, if it's from one. In the place of another one,
+	 * or of a fight that the player went back from, they can get that back from a toast. One that's the first on its side
+	 * starts the next page at its top.
 	 */
-	const chooseFromList = (
+	const chooseUnit = (
 		side: Side,
 		unit: BattleUnit,
-		detachments: BattleDetachment[],
+		detachments?: BattleDetachment[],
 	) => {
-		if (!attack[side]) {
-			changeUnit(side, unit, detachments);
-			window.scrollTo({ top: 0 });
-			return;
-		}
-		changeUndoably(
-			{
-				icon: side === "attacker" ? Swords : Shield,
-				message: side === "attacker" ? "New attacker" : "New defender",
-				name: getUnitName(unit),
-			},
-			() => changeUnit(side, unit, detachments),
-		);
+		const choose = () => changeUnit(side, unit, detachments);
+		if (attack[side] || page.isFightHidden) {
+			changeUndoably(
+				{
+					icon: side === "attacker" ? Swords : Shield,
+					message: side === "attacker" ? "New attacker" : "New defender",
+					name: getUnitName(unit),
+				},
+				choose,
+			);
+		} else choose();
+		if (!attack[side]) window.scrollTo({ top: 0 });
 	};
 	/** Makes a unit that was ranked the attacker, in the place of the one in the panel if there's one. */
 	const chooseRanked = (changed: Battle, saved?: SavedFight) => {
-		if (attacker) return replaceAttacker(changed, saved);
-		showAttack(changed, saved);
-		window.scrollTo({ top: 0 });
+		if (attacker || page.isFightHidden) replaceAttacker(changed, saved);
+		else showAttack(changed, saved);
+		if (!attacker) window.scrollTo({ top: 0 });
 	};
 	/**
 	 * The armies go with their units, but the stratagems are for the other side of the fight. Since they're gone, and so
@@ -579,12 +591,11 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 
 	/** The side that the player chooses a unit for, until both have one. */
 	const choosing = attacker ? "defender" : "attacker";
+	/** The datasheet that they chose for it before they went back, by its id. */
+	const chosen = getDatasheet(whole[choosing]);
 	const header = useRef<HTMLElement>(null);
 	useHideOnScrollDown(header);
-	/** The list whose units are ranked against the defender, by its id, while they are. */
-	const [rankedList, setRankedList] = useState<string | null>(null);
-	/** The list whose units are compared with those of another one, by its id, while they are. */
-	const [comparedList, setComparedList] = useState<string | null>(null);
+	const { window: pageWindow } = page.step;
 	const listsButton = useRef<HTMLButtonElement>(null);
 	const menuButton = useRef<HTMLButtonElement>(null);
 	/** Gives the focus back to the button that the lists were opened with, in the header or in the menu on phones. */
@@ -596,9 +607,9 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	};
 	const myListsProps: MyListsProps = {
 		target: defender ? getUnitName(defender) : null,
-		onChoose: chooseFromList,
-		onRank: setRankedList,
-		onCompare: setComparedList,
+		onChoose: chooseUnit,
+		onRank: (list) => page.openWindow({ kind: "ranking", list }),
+		onCompare: (list) => page.openWindow({ kind: "matchups", list }),
 		canSignIn: providers.length > 0,
 	};
 
@@ -705,15 +716,15 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			</header>
 			<ListRanking
 				attack={attack}
-				list={rankedList}
+				list={pageWindow?.kind === "ranking" ? pageWindow.list : null}
 				onChoose={chooseRanked}
-				onClose={() => setRankedList(null)}
+				onClose={page.closeWindow}
 				onCloseAutoFocus={focusLists}
 			/>
 			<Matchups
-				list={comparedList}
+				list={pageWindow?.kind === "matchups" ? pageWindow.list : null}
 				onChoose={openFromTop}
-				onClose={() => setComparedList(null)}
+				onClose={page.closeWindow}
 				onCloseAutoFocus={focusLists}
 			/>
 			{sharing === "failed" && (
@@ -739,7 +750,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						variant="ghost"
 						size="sm"
 						onClick={() => {
-							setBattle(EMPTY_BATTLE);
+							store(EMPTY_BATTLE);
+							page.restart();
 							window.scrollTo({ top: 0 });
 						}}
 						className="text-foreground"
@@ -863,7 +875,13 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 										)
 									}
 								>
-									<BestAttackers attack={attack} onChoose={replaceAttacker} />
+									<BestAttackers
+										attack={attack}
+										isOpen={pageWindow?.kind === "attackers"}
+										onOpen={() => page.openWindow({ kind: "attackers" })}
+										onChoose={replaceAttacker}
+										onClose={page.closeWindow}
+									/>
 								</UnitSetup>
 								<Defender
 									{...getSideProps("defender")}
@@ -937,7 +955,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								<Button
 									variant="ghost"
 									size="sm"
-									onClick={() => setBattle(EMPTY_BATTLE)}
+									onClick={page.changeFirstUnit}
 									className="-ml-2.5 text-muted-foreground"
 								>
 									<ArrowLeft />
@@ -952,7 +970,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								<Button
 									variant="ghost"
 									size="sm"
-									onClick={() => setBattle(EMPTY_BATTLE)}
+									onClick={page.changeFirstUnit}
 									className="-ml-2.5 text-muted-foreground"
 								>
 									<ArrowLeft />
@@ -993,15 +1011,30 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					<UnitBrowser
 						key={choosing}
 						side={choosing}
+						place={page.step}
+						onVisit={page.visit}
+						chosen={chosen}
 						onSelect={(unit, detachments) => {
-							changeUnit(choosing, unit, detachments);
-							// The next page starts at its top, wherever the unit was in the list.
+							const isChosen = chosen && getDatasheet(unit) === chosen;
+							// Units of a list are set up in their own way.
+							if (!isChosen || detachments) {
+								return chooseUnit(choosing, unit, detachments);
+							}
+							page.keepUnit(choosing);
 							window.scrollTo({ top: 0 });
 						}}
 						onOpenSaved={(saved) => {
 							openSavedUnit(choosing, saved);
 							window.scrollTo({ top: 0 });
 						}}
+						onClose={
+							page.isFightHidden
+								? () => {
+										page.showFight();
+										window.scrollTo({ top: 0 });
+									}
+								: undefined
+						}
 						className="rounded-xl bg-card"
 					/>
 					{!attacker && !defender && <About className="mt-16" />}
@@ -1060,6 +1093,12 @@ function useSharedFight(
 	}, [code, open, datasheets, stratagems, detachments, isError]);
 
 	return [sharing, setSharing] as const;
+}
+
+/** The id of a unit's datasheet, unless it's a custom one. */
+function getDatasheet(unit: BattleUnit | null): string | undefined {
+	const main = unit?.parts[0];
+	return main?.custom ? undefined : main?.id;
 }
 
 /** Says why there's no result. */

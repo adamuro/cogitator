@@ -4,12 +4,23 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
 
+import { useWindow, WindowContext } from "@/hooks/back";
 import { cn } from "@/lib/utils";
 
+/** A window, which going back closes. */
 function Dialog({
+	isPageStep,
 	...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
-	return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+}: React.ComponentProps<typeof DialogPrimitive.Root> & {
+	/** Whether it's one of the steps of the page, which going back closes already. */
+	isPageStep?: boolean;
+}) {
+	const window = useWindow({ ...props, isPageStep });
+	return (
+		<WindowContext value={window.isShown}>
+			<DialogPrimitive.Root data-slot="dialog" {...props} {...window.root} />
+		</WindowContext>
+	);
 }
 
 function DialogTrigger({

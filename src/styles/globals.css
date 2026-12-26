@@ -161,6 +161,11 @@
 	}
 }
 
+/* The browser has shown what a swipe opens and closes already, so it doesn't fade in and out once more. */
+:root[data-swiped] [data-state] {
+	animation-duration: 0s;
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;

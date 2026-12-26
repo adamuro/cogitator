@@ -125,7 +125,10 @@ interface Place {
 interface MatchupsProps {
 	/** The id of the list that the player compares with another one, or null while they don't. */
 	list: string | null;
-	/** Opens the fight of a unit against one of the other list, or of several units against the same one. */
+	/**
+	 * Opens the fight of a unit against one of the other list, or of several units against the same one. The window makes
+	 * way for it, until the player goes back.
+	 */
 	onChoose: (fight: Battle) => void;
 	onClose: () => void;
 	/** Puts the focus back where it belongs once it closes, since no button of its own opened it. */
@@ -157,6 +160,7 @@ export function Matchups({
 
 	return (
 		<Dialog
+			isPageStep
 			open={isOpen}
 			onOpenChange={(open) => {
 				if (!open) onClose();
@@ -174,10 +178,7 @@ export function Matchups({
 						view={view}
 						onChangeView={setView}
 						place={place}
-						onChoose={(fight) => {
-							onChoose(fight);
-							onClose();
-						}}
+						onChoose={onChoose}
 					/>
 				</ComparisonContent>
 			)}

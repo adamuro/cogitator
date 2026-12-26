@@ -1,7 +1,8 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import type { SavedFight } from "@/battle/saved";
+import { type Place, visit } from "@/battle/steps";
 import type { BattleDetachment, BattleUnit, Side } from "@/battle/types";
 import {
 	Dialog,
@@ -11,6 +12,8 @@ import {
 	focusDialog,
 } from "@/components/ui/dialog";
 import { keepOpenForToasts } from "@/components/ui/toast";
+import { useBack } from "@/hooks/back";
+import { startTrail, stepBack } from "@/lib/trail";
 import { type FightingUnit, UnitBrowser } from "./unit-browser";
 
 interface UnitPickerProps {
@@ -54,7 +57,7 @@ export function UnitPicker({
 				className="flex h-[min(60rem,90dvh)] flex-col gap-0 overflow-hidden bg-card p-0 outline-none sm:max-w-[min(100rem,100%-4rem)]"
 			>
 				<DialogTitle className="sr-only">{title}</DialogTitle>
-				<UnitBrowser
+				<Units
 					side={side}
 					army={army}
 					chosen={chosen}
@@ -77,5 +80,26 @@ export function UnitPicker({
 				/>
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+/** The units, starting with those of an army. Going back leads through the places that the player went to. */
+function Units({
+	army,
+	...props
+}: Omit<ComponentProps<typeof UnitBrowser>, "place" | "onVisit"> & {
+	army?: string;
+}) {
+	const [trail, setTrail] = useState(() => startTrail<Place>({ army }));
+	useBack(trail.before.length, () => setTrail(stepBack));
+
+	return (
+		<UnitBrowser
+			{...props}
+			place={trail.step}
+			onVisit={(place, top) =>
+				setTrail(visit({ ...trail, step: { ...trail.step, top } }, place))
+			}
+		/>
 	);
 }

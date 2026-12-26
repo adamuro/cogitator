@@ -67,7 +67,8 @@ function Account({ providers }: AccountMenuProps) {
 		for (const name of ["error", "error_description", DELETING]) {
 			url.searchParams.delete(name);
 		}
-		window.history.replaceState(null, "", url);
+		// Next.js has its own state there, without which it would load the page again once the player goes back to it.
+		window.history.replaceState(window.history.state, "", url);
 		setDeleteOpen(isBackToDelete);
 		if (!code || code === CANCELLED) return;
 		setProblem(PROBLEMS[code] ?? SIGN_IN_FAILED);

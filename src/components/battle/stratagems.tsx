@@ -33,6 +33,7 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
+import { useBack } from "@/hooks/back";
 import {
 	useDatasheets,
 	useDetachments,
@@ -76,6 +77,13 @@ export function StratagemMenu({
 	const [isOpen, setIsOpen] = useState(false);
 	// The id of the detachment whose stratagems are shown, or null while the player chooses one.
 	const [shown, setShown] = useState<string | null>(null);
+	/** Whether the player chose it in the menu, rather than that it opened there. */
+	const [isChosen, setIsChosen] = useState(false);
+	const show = (id: string | null) => {
+		setShown(id);
+		setIsChosen(id !== null);
+	};
+	useBack(isOpen && isChosen, () => show(null));
 	const trigger = useRef<HTMLButtonElement>(null);
 	if (usable.length === 0 && stratagems.length === 0) return null;
 
@@ -88,6 +96,7 @@ export function StratagemMenu({
 
 	function changeOpen(open: boolean) {
 		setIsOpen(open);
+		setIsChosen(false);
 		// While it closes, the menu keeps showing the same step.
 		if (open) setShown(current?.detachment ?? null);
 	}
@@ -145,14 +154,14 @@ export function StratagemMenu({
 						<DetachmentStep
 							detachment={detachment}
 							group={getGroup(detachment)}
-							onBack={() => setShown(null)}
+							onBack={() => show(null)}
 						/>
 					) : (
 						<FirstStep
 							core={getGroup()}
 							detachments={detachments}
 							group={only && getGroup(only)}
-							onSelect={setShown}
+							onSelect={show}
 						/>
 					)}
 				</PopoverContent>

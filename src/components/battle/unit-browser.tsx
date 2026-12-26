@@ -10,9 +10,10 @@ import {
 	TriangleAlert,
 	X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { getPoints } from "@/battle/points";
 import { canRebuild, type SavedFight } from "@/battle/saved";
+import type { Place } from "@/battle/steps";
 import type { BattleDetachment, BattleUnit, Side } from "@/battle/types";
 import { createCustomUnit, createUnit, getUnitName } from "@/battle/unit";
 import {
@@ -64,8 +65,10 @@ export interface FightingUnit {
 interface UnitBrowserProps {
 	/** The side that the unit is for, whose saved units come first. */
 	side: Side;
-	/** The army that's open at first. */
-	army?: string;
+	/** Where the player is: among all armies, or in one of them or in an imported list, and what they search for. */
+	place: Place;
+	/** Goes to another place. Also called with how far down the player was, unless it's the page that scrolls. */
+	onVisit: (place: Place, top: number) => void;
 	/** The id of the datasheet that's chosen already, which the list starts at. */
 	chosen?: string;
 	/** The units that the new one joins, which come first, with the saved ones. */
@@ -85,7 +88,8 @@ interface UnitBrowserProps {
  */
 export function UnitBrowser({
 	side,
-	army: initialArmy,
+	place,
+	onVisit,
 	chosen,
 	inFight,
 	onSelect,
@@ -93,9 +97,7 @@ export function UnitBrowser({
 	onClose,
 	className,
 }: UnitBrowserProps) {
-	const [army, setArmy] = useState(initialArmy);
-	const [listId, setListId] = useState<string>();
-	const [query, setQuery] = useState("");
+	const { army, list: listId, query = "", top = 0 } = place;
 	const { lists, add, remove, canChange } = useImportedLists();
 	const list = lists.find(({ id }) => id === listId);
 	const toast = useToast();
@@ -106,6 +108,11 @@ export function UnitBrowser({
 	const shownArmy = army ?? list?.army;
 	const title = list?.name ?? army;
 
+	// Another place starts at its top, or where the player was when they left it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: it's about each place
+	useLayoutEffect(() => {
+		results.current?.scrollTo({ top });
+	}, [army, listId, query, top]);
 	useEffect(() => {
 		if (!isTouchScreen()) input.current?.focus({ preventScroll: true });
 		results.current
@@ -113,13 +120,11 @@ export function UnitBrowser({
 			?.scrollIntoView({ block: "center" });
 	}, []);
 
+	const visit = (visited: Place) =>
+		onVisit(visited, results.current?.scrollTop ?? 0);
 	/** Opens an army or an imported list, or with neither all of them. */
-	function open(opened: { army?: string; list?: string } = {}) {
-		setArmy(opened.army);
-		setListId(opened.list);
-		setQuery("");
-		// Another list starts at its top, wherever the player was in the last one.
-		results.current?.scrollTo({ top: 0 });
+	function open(opened: Place = {}) {
+		visit(opened);
 		bar.current?.scrollIntoView({ block: "nearest" });
 	}
 	const openArmy = (name?: string) => open({ army: name });
@@ -179,7 +184,7 @@ export function UnitBrowser({
 					<CommandInput
 						ref={input}
 						value={query}
-						onValueChange={setQuery}
+						onValueChange={(query) => visit({ army, list: listId, query })}
 						placeholder="Search units"
 						className="text-base"
 					/>
