@@ -121,10 +121,10 @@ test("a saved fight opens again after another one", async ({ page }) => {
 	await openFight(page);
 	await openSavedFights(page);
 	await page.getByRole("button", { name: "Save this fight" }).click();
+	// The menu closes by itself then, and a toast says that it's saved.
 	await expect(
-		page.getByRole("button", { name: "Saved", exact: true }),
+		page.getByRole("status").getByText("Saved", { exact: true }),
 	).toBeVisible();
-	await page.keyboard.press("Escape");
 	await pressInHeader(page, "Swap sides");
 	await expect(getFight(page)).toHaveText("Nobz vs Hellblaster Squad");
 

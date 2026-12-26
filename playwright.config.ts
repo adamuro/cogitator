@@ -24,8 +24,10 @@ export default defineConfig({
 	reporter: isCI ? [["list"], ["github"]] : "list",
 	use: {
 		baseURL: URL,
-		// A button that isn't there fails the test now, rather than once the whole test has run out of time.
-		actionTimeout: 5_000,
+		// A button that isn't there fails the test now, rather than once the whole test has run out of time. Buttons can
+		// only be pressed once they hold still, and big windows take seconds to draw without a graphics card, above all in
+		// Safari's engine and on a busy computer.
+		actionTimeout: 15_000,
 		// The service worker would load the real units past the tests, which have their own.
 		serviceWorkers: "block",
 		screenshot: "only-on-failure",
