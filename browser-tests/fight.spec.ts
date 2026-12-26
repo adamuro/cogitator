@@ -1,10 +1,12 @@
 import {
+	breakFight,
 	chooseUnit,
 	expect,
 	getFight,
 	getFigure,
 	getWindow,
 	importLists,
+	ON_PURPOSE,
 	openApp,
 	openFight,
 	openMenu,
@@ -153,6 +155,69 @@ test("a bug is reported on GitHub, with the link to the fight on show", async ({
 	await page.evaluate(() => localStorage.clear());
 	await page.goto(link.pathname);
 	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+});
+
+test("a crash is reported with what went wrong and the fight, which then makes way for a new one", async ({
+	page,
+}) => {
+	await openFight(page);
+	await breakFight(page);
+	const report = page.getByRole("link", { name: "Report a bug" });
+	await expect(report).toHaveAttribute(
+		"href",
+		/^https:\/\/github\.com\/adamuro\/cogitator\/issues\/new\?template=2-bug\.yml&.*&link=/,
+	);
+	const address = new URL((await report.getAttribute("href")) ?? "");
+	expect(address.searchParams.get("what")).toContain(ON_PURPOSE);
+
+	await page.getByRole("button", { name: "Start a new fight" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Who attacks?" }),
+	).toBeVisible();
+
+	// Whoever reads the report sees the same crash.
+	const link = new URL(address.searchParams.get("link") ?? "");
+	await page.goto(link.pathname);
+	await expect(report).toBeVisible();
+});
+
+test("phones install the app from the menu", async ({
+	page,
+	browserName,
+	isMobile,
+}) => {
+	await openApp(page);
+	const row = page.getByRole("button", { name: "Install the app" });
+	if (browserName === "webkit") {
+		// Safari can't ask, so the menu says how it's done, on iPhones and iPads.
+		if (!isMobile) return expect(row).toBeHidden();
+		await openMenu(page);
+		const step = page.getByText("Add to Home Screen");
+		await expect(step).not.toBeInViewport();
+		await row.click();
+		await expect(step).toBeInViewport();
+		return;
+	}
+
+	// Chrome says that the app can be installed, which it doesn't in tests.
+	const isKept = await page.evaluate(() => {
+		const event = new Event("beforeinstallprompt", { cancelable: true });
+		const prompt = async () => {
+			document.title = "Asked";
+		};
+		window.dispatchEvent(Object.assign(event, { prompt }));
+		return event.defaultPrevented;
+	});
+	// Wide screens don't have the menu, so there Chrome may show a bar of its own.
+	expect(isKept).toBe(isMobile);
+	if (!isMobile) return;
+
+	await openMenu(page);
+	await row.click();
+	await expect(page).toHaveTitle("Asked");
+	await openMenu(page);
+	await expect(page.getByRole("link", { name: "Report a bug" })).toBeVisible();
+	await expect(row).toBeHidden();
 });
 
 test("Safari's players learn that it forgets what they save", async ({

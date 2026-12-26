@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import {
+	breakFight,
 	chooseUnit,
 	expect,
 	getFight,
@@ -98,6 +99,9 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		await openSavedFights(page);
 		await page.getByRole("button", { name: "Save this fight" }).click();
 		await openSavedFights(page);
+		// Phones have them in the menu, which says how an iPhone installs the app.
+		const install = page.getByRole("button", { name: "Install the app" });
+		if (await install.isVisible()) await install.click();
 	},
 	"the new name of a saved fight": async (page) => {
 		await openFight(page);
@@ -162,6 +166,10 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		});
 		await expect(picks).toHaveCount(3);
 		for (const pick of await picks.all()) await pick.click();
+	},
+	"the page of a crash": async (page) => {
+		await openFight(page);
+		await breakFight(page);
 	},
 	"How it works": (page) => page.goto("/how-it-works"),
 	"What's new": (page) => page.goto("/changelog"),

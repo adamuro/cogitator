@@ -93,6 +93,8 @@ A link carries a `SharedFight` ([src/battle/share.ts](../src/battle/share.ts)): 
 
 The page of a link plays the fight out on the server too, for the title and picture of its preview ([src/server/fight-preview.ts](../src/server/fight-preview.ts) and [opengraph-image.tsx](<../src/app/fight/[code]/opengraph-image.tsx>)). It uses the same simulation and seed, so the preview shows what the app does.
 
+If the app crashes, a page with Report a bug takes its place ([failsafe.tsx](../src/components/battle/failsafe.tsx)). The report has the error, where in the built files it happened, and the link to the fight that the browser remembers, which shows the same crash.
+
 Saved fights, attackers and defenders are kept the same way as links. Without an account they're in the browser. With one, they go through tRPC ([src/server/api/routers/fights.ts](../src/server/api/routers/fights.ts)) to PostgreSQL ([src/server/db/schema.ts](../src/server/db/schema.ts)). Better Auth signs players in with Google or Discord ([src/server/auth.ts](../src/server/auth.ts)), and is off without their credentials.
 
 ## Pages

@@ -5,11 +5,15 @@ import {
 	type Page,
 } from "@playwright/test";
 import type { Side } from "@/battle/types";
+import { BATTLE_KEY } from "@/lib/storage";
 import { CATALOGUE, DETAILS } from "./catalogue";
+
+/** What errors name if a test made the app crash, see breakFight(). */
+export const ON_PURPOSE = "brokenOnPurpose";
 
 /**
  * A test in a browser, which has the units of the tests in place of the real ones. It fails if there's an error in the
- * console, even if everything on the page looks right.
+ * console, even if everything on the page looks right, unless it's there on purpose.
  */
 export const test = base.extend({
 	page: async ({ page }, use) => {
@@ -25,7 +29,10 @@ export const test = base.extend({
 			route.fulfill({ json: DETAILS }),
 		);
 		await use(page);
-		expect(errors, "errors in the console").toEqual([]);
+		expect(
+			errors.filter((error) => !error.includes(ON_PURPOSE)),
+			"errors in the console",
+		).toEqual([]);
 	},
 });
 
@@ -49,6 +56,22 @@ export async function openFight(page: Page) {
 	await chooseUnit(page, "Space Marines", "Hellblaster Squad");
 	await chooseUnit(page, "Orks", "Nobz");
 	await expect(getFigure(page, "destroyed")).toBeVisible();
+}
+
+/** Opens the app again with a part of its fight that it can't show, as a fight from another version could have. */
+export async function breakFight(page: Page) {
+	await page.evaluate(
+		([key, broken]) => {
+			const battle = JSON.parse(localStorage.getItem(key) ?? "");
+			battle.attacker.models[0].name = { [broken]: true };
+			localStorage.setItem(key, JSON.stringify(battle));
+		},
+		[BATTLE_KEY, ON_PURPOSE] as const,
+	);
+	await page.reload();
+	await expect(
+		page.getByRole("heading", { name: "The Cogitator has failed" }),
+	).toBeVisible();
 }
 
 /** Unfolds the settings of a unit, which phones have folded at first. */

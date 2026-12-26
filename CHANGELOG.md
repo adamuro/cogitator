@@ -8,6 +8,9 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - A fight that you open from Best attackers, or from two compared lists, leads back there, so that you can try the next one. ([7698b0b])
 - Report a bug, the bug at the top of the page (in the menu on phones), opens a form on GitHub with the link to the fight on show filled in. ([31372f9])
 - My lists comes first now, at the top of the page and in the menu on phones. ([31372f9])
+- If Cogitator ever crashes, the page that says so has Report a bug too. It fills in what went wrong and the link to the fight, so that the crash can be found and fixed.
+- Install the app, in the menu on phones, puts Cogitator on the home screen. On Android, your browser asks you right away, and on iPhones the menu shows the two steps.
+- For developers: the icon for tabs is 17 kB instead of 107, a tenth of what a first visit downloads.
 - For developers: `npm run update-units` checks the data before it saves any of it. If a table isn't complete, or there's far less of anything than before, it says what's wrong and the site stays as it is. The weekly update does the same before it deploys, so that GitHub sends an email. Reading the export takes 8 seconds instead of 18. ([1cebc17])
 
 ## 2026-12-25

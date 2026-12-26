@@ -122,6 +122,7 @@ import { Attacker } from "./attacker";
 import { AttackerList } from "./attacker-list";
 import { BestAttackers, ListRanking } from "./best-attackers";
 import { Defender } from "./defender";
+import { Failsafe } from "./failsafe";
 import { Matchups } from "./matchups";
 import { MobileMenu } from "./mobile-menu";
 import { MyLists, type MyListsProps } from "./my-lists";
@@ -192,13 +193,15 @@ interface BattleSimulatorProps {
  */
 export function BattleSimulator(props: BattleSimulatorProps) {
 	return (
-		<ToastProvider>
-			<SavedFightsProvider canSignIn={props.providers.length > 0}>
-				<ImportedListsProvider canSignIn={props.providers.length > 0}>
-					<Simulator {...props} />
-				</ImportedListsProvider>
-			</SavedFightsProvider>
-		</ToastProvider>
+		<Failsafe>
+			<ToastProvider>
+				<SavedFightsProvider canSignIn={props.providers.length > 0}>
+					<ImportedListsProvider canSignIn={props.providers.length > 0}>
+						<Simulator {...props} />
+					</ImportedListsProvider>
+				</SavedFightsProvider>
+			</ToastProvider>
+		</Failsafe>
 	);
 }
 

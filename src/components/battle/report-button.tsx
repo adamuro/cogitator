@@ -1,14 +1,22 @@
 "use client";
 
 import { Bug } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { getReportLink } from "@/battle/report";
+import {
+	type ComponentProps,
+	type ReactNode,
+	useEffect,
+	useState,
+} from "react";
+import { getFailureLink, getReportLink } from "@/battle/report";
 import { encodeFight, type SharedFight } from "@/battle/share";
 import { Button } from "@/components/ui/button";
 
-interface ReportButtonProps {
+interface ReportButtonProps
+	extends Pick<ComponentProps<typeof Button>, "variant" | "size"> {
 	/** The fight on show, once there's one. */
 	fight: SharedFight | null;
+	/** What went wrong, if the app failed, which the form then says. */
+	error?: unknown;
 	/** Called once the player opens it, such as to close the menu that it's in. */
 	onOpen?: () => void;
 	className?: string;
@@ -21,6 +29,9 @@ interface ReportButtonProps {
 /** Opens the forms for bugs on GitHub in another tab, with the link to the fight on show filled in. */
 export function ReportButton({
 	fight,
+	error,
+	variant = "ghost",
+	size = "sm",
 	onOpen,
 	className,
 	labelClassName,
@@ -45,9 +56,9 @@ export function ReportButton({
 	}, [fight]);
 
 	return (
-		<Button asChild variant="ghost" size="sm" className={className}>
+		<Button asChild variant={variant} size={size} className={className}>
 			<a
-				href={getReportLink(code)}
+				href={error ? getFailureLink(error, code) : getReportLink(code)}
 				target="_blank"
 				rel="noreferrer"
 				title="Report a bug on GitHub"

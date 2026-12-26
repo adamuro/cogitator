@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type ComponentProps, type Ref, useState } from "react";
 import type { SharedFight } from "@/battle/share";
+import { InstallRow } from "@/components/install-row";
 import { ThemeRow } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,7 +51,8 @@ interface MobileMenuProps {
 
 /**
  * Everything that the header has besides the account, in a menu from the left, for screens without room for all of
- * it. The saved fights are in it too, where they have more room than in a menu of their own.
+ * it. The saved fights are in it too, where they have more room than in a menu of their own, and so is a way to
+ * install the app, which is mostly for phones.
  */
 export function MobileMenu({
 	ref,
@@ -132,6 +134,7 @@ export function MobileMenu({
 					{share && <ShareButton {...share} className={ITEM} />}
 					{/* Here too, so that the player sees the colours change. */}
 					<ThemeRow className={ITEM} />
+					<InstallRow className={ITEM} onAsk={() => setOpen(false)} />
 					<ReportButton
 						fight={fight}
 						onOpen={() => setOpen(false)}

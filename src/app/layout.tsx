@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import { Mona_Sans } from "next/font/google";
 
 import { OfflineSupport } from "@/components/offline-support";
+import { INSTALL_SCRIPT } from "@/lib/install";
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { BATTLE_KEY } from "@/lib/storage";
 import {
@@ -60,7 +61,7 @@ export default function RootLayout({
 				<script
 					// biome-ignore lint/security/noDangerouslySetInnerHtml: fixed scripts of our own
 					dangerouslySetInnerHTML={{
-						__html: SAVED_FIGHT_SCRIPT + THEME_SCRIPT,
+						__html: SAVED_FIGHT_SCRIPT + THEME_SCRIPT + INSTALL_SCRIPT,
 					}}
 				/>
 			</head>

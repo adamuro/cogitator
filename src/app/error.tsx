@@ -1,24 +1,11 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { clearStoredState } from "@/hooks/stored-state";
+import { Failure } from "@/components/failure";
 
-/** Shown when the app crashes, for example because the remembered fight is from an old version. */
+/**
+ * Shown when a page crashes. The app has a page of its own for that, where players can report it, and this one is there
+ * in case that crashes too. Every page loads it, so it only has what it needs.
+ */
 export default function ErrorPage() {
-	function startAgain() {
-		clearStoredState();
-		location.reload();
-	}
-
-	return (
-		<main className="space-y-6 px-4 pt-[20vh] text-center">
-			<h1 className="text-3xl font-bold [font-stretch:115%]">
-				The Cogitator has failed
-			</h1>
-			<p className="text-muted-foreground">
-				Something is wrong with this fight, so it can't be shown.
-			</p>
-			<Button onClick={startAgain}>Start a new fight</Button>
-		</main>
-	);
+	return <Failure />;
 }

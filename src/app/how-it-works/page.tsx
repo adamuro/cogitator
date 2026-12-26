@@ -243,7 +243,8 @@ export default function HowItWorks() {
 				</Question>
 				<Question title="Does it work on phones, and without a connection?">
 					Yes, both. Once you've opened it, it also works offline, and you can
-					install it like an app from the menu of your browser.
+					install it like an app: with <Term>Install the app</Term>, in the menu
+					on phones, or from the menu of your browser.
 				</Question>
 				<Question title="What if I find a mistake?">
 					<Term>Report a bug</Term>, at the top of the page or in the menu on
