@@ -147,6 +147,15 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		await openApp(page);
 		await importLists(page, NIGHT_WATCH, LONG_LIST);
 	},
+	"a list with a defender to rank it against": async (page) => {
+		await openApp(page);
+		// The name of its defender is longer than narrow phones have room for on a button.
+		await page.getByRole("button", { name: "See an example" }).click();
+		const myLists = await importLists(page, NIGHT_WATCH);
+		await expect(
+			myLists.getByRole("button", { name: "Best against Khorne Berzerkers" }),
+		).toBeVisible();
+	},
 	"the new name of a list": async (page) => {
 		await openApp(page);
 		const myLists = await importLists(page, LONG_LIST);

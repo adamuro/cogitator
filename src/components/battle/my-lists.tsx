@@ -347,8 +347,12 @@ function ListUnits({
 				) : (
 					<>
 						{found.list.units.length > 0 && (
+							// Even a single column is set, or it would grow as wide as a long name.
 							<div
-								className={cn("mb-3 grid gap-2", target && "@2xl:grid-cols-2")}
+								className={cn(
+									"mb-3 grid grid-cols-1 gap-2",
+									target && "@2xl:grid-cols-2",
+								)}
 							>
 								{target && (
 									<button
@@ -374,7 +378,7 @@ function ListUnits({
 								</button>
 							</div>
 						)}
-						<ul className="grid gap-2 @2xl:grid-cols-2">
+						<ul className="grid grid-cols-1 gap-2 @2xl:grid-cols-2">
 							{found.list.units.map(({ unit, problems }, index) => (
 								<li
 									// Units of a list can be of the same datasheets, and a list stays as it is.
