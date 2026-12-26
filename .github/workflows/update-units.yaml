@@ -1,7 +1,8 @@
 name: Update units
 
 # Redeploys the app every week, so that its build downloads the latest Wahapedia export.
-# If the export can't be downloaded, the deployment fails and the previous one stays live.
+# If the export can't be downloaded or much of it is missing, this fails first, so that GitHub sends an email. The
+# previous deployment then stays live.
 on:
   schedule:
     - cron: "0 6 * * 1" # Mondays at 06:00 UTC
@@ -11,6 +12,23 @@ jobs:
   redeploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The page of the run shows what's wrong. The build does the same again with the data that it downloads.
+      - name: Check the unit data
+        shell: bash
+        run: npm run --silent update-units 2>&1 | tee "$GITHUB_STEP_SUMMARY"
+
       - name: Trigger a Vercel deployment
         env:
           DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}

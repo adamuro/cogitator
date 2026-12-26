@@ -174,7 +174,7 @@ export interface CarriedWargear {
  * @param weaponNames The names of every weapon, which the abilities of a leader can be about too.
  */
 export function importAbilities(
-	rows: Row[],
+	rows: Row<"Datasheets_abilities">[],
 	names: Map<string, string>,
 	datasheet: Datasheet,
 	weaponNames: WeaponNames,

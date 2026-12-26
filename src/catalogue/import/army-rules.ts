@@ -99,9 +99,9 @@ export interface ImportedRule extends ReadRule {
  * @param detachmentRules The rules of detachments, some of which let more units receive orders.
  */
 export function importArmyRules(
-	rows: Row[],
-	links: Row[],
-	detachmentRules: Row[] = [],
+	rows: Row<"Abilities">[],
+	links: Row<"Datasheets_abilities">[],
+	detachmentRules: Row<"Detachment_abilities">[] = [],
 ): ImportedRule[] {
 	const holders = new Map<string, Set<string>>();
 	for (const { type, ability_id = "", datasheet_id = "" } of links) {
@@ -144,7 +144,7 @@ export function importArmyRules(
 export function addArmyRules(
 	units: Unit[],
 	rules: ImportedRule[],
-	links: Row[],
+	links: Row<"Datasheets_abilities">[],
 ): Unit[] {
 	const given = new Map<string, ArmyRule[]>();
 	for (const { rule, holders, isShared, received } of rules) {

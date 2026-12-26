@@ -23,7 +23,7 @@ export interface FactionWargear {
 	/** Its rules, as plain text. */
 	description: string;
 	/** Its weapons, as rows like those of the Datasheets_wargear table. */
-	weapons: Row[];
+	weapons: Row<"Datasheets_wargear">[];
 }
 
 /** The heading of a piece of wargear on a faction's page, such as "GUN DRONE". */
@@ -70,8 +70,8 @@ export function readFactionWargear(
 }
 
 /** Reads a table of weapons like those of the datasheets, as rows like those of Datasheets_wargear. */
-function readWeaponTable(table: string): Row[] {
-	const rows: Row[] = [];
+function readWeaponTable(table: string): Row<"Datasheets_wargear">[] {
+	const rows: Row<"Datasheets_wargear">[] = [];
 	let type = "Ranged";
 	for (const [, header, row] of table.matchAll(WEAPON_ROWS)) {
 		if (header !== undefined) {
@@ -140,14 +140,16 @@ export function findUndescribedWargear(tables: Tables): Map<string, string[]> {
 }
 
 /** The names of abilities that datasheets refer to by their id. */
-export function getAbilityNames(abilities: Row[]): Map<string, string> {
+export function getAbilityNames(
+	abilities: Row<"Abilities">[],
+): Map<string, string> {
 	return new Map(abilities.map((row) => [row.id ?? "", row.name ?? ""]));
 }
 
 /** The names of the weapons and abilities that a datasheet describes itself. */
 export function getDescribedNames(
-	weapons: Row[],
-	abilities: Row[],
+	weapons: Row<"Datasheets_wargear">[],
+	abilities: Row<"Datasheets_abilities">[],
 	abilityNames: Map<string, string>,
 ): string[] {
 	return [
@@ -165,7 +167,7 @@ export function getDescribedNames(
  * @param described The names of the datasheet's own weapons and abilities, which it has rules for already.
  */
 export function importWargear(
-	options: Row[],
+	options: Row<"Datasheets_options">[],
 	models: ModelProfile[],
 	definitions: FactionWargear[],
 	described: string[],
@@ -225,7 +227,10 @@ export function importWargear(
 }
 
 /** Everything that options which are understood offer, with the option and its place in the list. */
-function getOfferedItems(options: Row[], models: ModelProfile[]) {
+function getOfferedItems(
+	options: Row<"Datasheets_options">[],
+	models: ModelProfile[],
+) {
 	return parseOptions(options, models).options.flatMap((option, index) =>
 		option.kind === "other"
 			? []
@@ -245,7 +250,7 @@ function isDescribed(item: Item, described: string[]): boolean {
  */
 export function importCarriedWargear(
 	carried: CarriedWargear[],
-	options: Row[],
+	options: Row<"Datasheets_options">[],
 	loadout: string,
 	models: ModelProfile[],
 	weapons: DatasheetWeapon[],

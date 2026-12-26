@@ -92,7 +92,10 @@ export interface Footnote {
 }
 
 /** Reads the wargear options of a datasheet, and its footnotes by their number of stars. */
-export function parseOptions(rows: Row[], models: ModelProfile[]) {
+export function parseOptions(
+	rows: Row<"Datasheets_options">[],
+	models: ModelProfile[],
+) {
 	const options: WargearOption[] = [];
 	const footnotes = new Map<number, Footnote>();
 	for (const { description = "", button } of rows) {

@@ -13,9 +13,9 @@ interface UnitPart {
 
 /** Combines the composition of a unit with the characteristics of its models. */
 export function importModels(
-	composition: Row[],
-	profiles: Row[],
-	keywords: Row[],
+	composition: Row<"Datasheets_unit_composition">[],
+	profiles: Row<"Datasheets_models">[],
+	keywords: Row<"Datasheets_keywords">[],
 ): ModelProfile[] {
 	const parts = parseComposition(composition);
 	const isCharacter = createCharacterCheck(keywords);
@@ -39,7 +39,9 @@ export function importModels(
 	});
 }
 
-function parseComposition(composition: Row[]): UnitPart[] {
+function parseComposition(
+	composition: Row<"Datasheets_unit_composition">[],
+): UnitPart[] {
 	const lines = composition.map(({ description = "" }) =>
 		toPlainText(description),
 	);
@@ -60,7 +62,10 @@ function parseComposition(composition: Row[]): UnitPart[] {
 }
 
 /** Finds the characteristics of a model, even if its name isn't written the same way. */
-function findProfile(name: string, profiles: Row[]): Row | undefined {
+function findProfile(
+	name: string,
+	profiles: Row<"Datasheets_models">[],
+): Row<"Datasheets_models"> | undefined {
 	const words = normaliseName(name).split(" ");
 	const scores = profiles.map((profile) => {
 		const other = normaliseName(profile.name ?? "").split(/[ ,]+/);
@@ -73,7 +78,7 @@ function findProfile(name: string, profiles: Row[]): Row | undefined {
 	return best > 0 ? profiles[scores.indexOf(best)] : profiles.at(-1);
 }
 
-function importProfile(profile: Row) {
+function importProfile(profile: Row<"Datasheets_models">) {
 	const invulnerable = Number.parseInt(profile.inv_sv ?? "", 10);
 	const note = profile.inv_sv_descr ?? "";
 	const against: AttackType | undefined = /ranged attacks/i.test(note)
@@ -109,7 +114,7 @@ function importProfile(profile: Row) {
 }
 
 /** Characters are marked for the whole unit, or for some of its models by name. */
-function createCharacterCheck(keywords: Row[]) {
+function createCharacterCheck(keywords: Row<"Datasheets_keywords">[]) {
 	const rows = keywords.filter((row) => /^character$/i.test(row.keyword ?? ""));
 	const names = rows
 		.map((row) => normaliseName(row.model ?? ""))

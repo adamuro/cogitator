@@ -145,10 +145,10 @@ const TARGETED = /\bmakes? an? (?:melee |ranged )?attacks? that targets? $/;
  * @param weapons The names of every weapon, which enhancements can be about.
  */
 export function importDetachments(
-	rows: Row[],
+	rows: Row<"Detachments">[],
 	armies: Map<string, string>,
-	rules: Row[] = [],
-	enhancements: Row[] = [],
+	rules: Row<"Detachment_abilities">[] = [],
+	enhancements: Row<"Enhancements">[] = [],
 	armyRules: ArmyRule[] = [],
 	weapons: WeaponNames = new Map(),
 ): Detachment[] {
@@ -156,7 +156,8 @@ export function importDetachments(
 		const army = armies.get(row.faction_id ?? "");
 		if (!row.id || !army || row.type) return [];
 
-		const own = (other: Row) => other.detachment_id === row.id;
+		const own = (other: { detachment_id?: string }) =>
+			other.detachment_id === row.id;
 		const ownRules = rules.filter(own).map((rule) => ({
 			name: toPlainText(rule.name ?? ""),
 			description: toPlainText(rule.description ?? ""),
@@ -405,7 +406,7 @@ function splitSentences(description: string): string[] {
  * @param activated What its rules do for a unit for which every doctrine or imperative is active.
  */
 function readEnhancement(
-	row: Row,
+	row: Row<"Enhancements">,
 	isForUnits: boolean,
 	activated: string,
 	weapons: WeaponNames,

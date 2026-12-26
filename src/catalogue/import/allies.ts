@@ -40,8 +40,8 @@ export interface AllyRule {
  * @param armies The names of the armies, by their ids.
  */
 export function importAllyRules(
-	abilities: Row[],
-	detachmentRules: Row[],
+	abilities: Row<"Abilities">[],
+	detachmentRules: Row<"Detachment_abilities">[],
 	detachments: Detachment[],
 	armies: Map<string, string>,
 ): AllyRule[] {
@@ -69,7 +69,10 @@ export function importAllyRules(
 	return [...ofArmies, ...ofDetachments];
 }
 
-function readAllies({ description = "" }: Row, usable: Detachment[]) {
+function readAllies(
+	{ description = "" }: { description?: string },
+	usable: Detachment[],
+) {
 	const text = toPlainText(description);
 	const list = LISTED.exec(text)?.groups?.list ?? "";
 	const keywords = [
@@ -118,7 +121,7 @@ export function limitAllies(
 	detachments: Detachment[],
 	rules: AllyRule[],
 	stratagems: Stratagem[],
-	rows: Row[],
+	rows: Row<"Stratagems">[],
 ): Unit[] {
 	const sources = new Map(stratagems.map(({ id, ...rest }) => [id, rest]));
 	const targets = new Map(rows.map((row) => [row.id ?? "", readTargets(row)]));

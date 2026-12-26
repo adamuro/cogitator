@@ -4,8 +4,9 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 ## 2026-12-26
 
-- Going back, with the button or a swipe on phones, closes the window or the menu that's open, or returns to the units and armies that you chose from, as far down the list as you were. Before, it left Cogitator. Going forward, or the cross next to the search, brings the fight back as you set it up.
-- A fight that you open from Best attackers, or from two compared lists, leads back there, so that you can try the next one.
+- Going back, with the button or a swipe on phones, closes the window or the menu that's open, or returns to the units and armies that you chose from, as far down the list as you were. Before, it left Cogitator. Going forward, or the cross next to the search, brings the fight back as you set it up. ([7698b0b])
+- A fight that you open from Best attackers, or from two compared lists, leads back there, so that you can try the next one. ([7698b0b])
+- For developers: `npm run update-units` checks the data before it saves any of it. If a table isn't complete, or there's far less of anything than before, it says what's wrong and the site stays as it is. The weekly update does the same before it deploys, so that GitHub sends an email. Reading the export takes 8 seconds instead of 18.
 
 ## 2026-12-25
 
@@ -132,6 +133,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
 
+[7698b0b]: https://github.com/adamuro/cogitator/commit/7698b0b
 [02cceb5]: https://github.com/adamuro/cogitator/commit/02cceb5
 [7627601]: https://github.com/adamuro/cogitator/commit/7627601
 [5fb0ef1]: https://github.com/adamuro/cogitator/commit/5fb0ef1

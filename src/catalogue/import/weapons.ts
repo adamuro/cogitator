@@ -29,8 +29,8 @@ interface Swap {
 
 /** @param keywords Those of the unit, because Monsters and Vehicles can use pistols together with other weapons. */
 export function importWeapons(
-	wargear: Row[],
-	options: Row[],
+	wargear: Row<"Datasheets_wargear">[],
+	options: Row<"Datasheets_options">[],
 	loadout: string,
 	models: ModelProfile[],
 	keywords: string[] = [],
@@ -117,7 +117,7 @@ function getShared(
 
 /** Combines the profiles of weapons such as "Plasma Pistol - Standard" into one weapon. */
 export function groupProfiles(
-	wargear: Row[],
+	wargear: Row<"Datasheets_wargear">[],
 ): Omit<Weapon, "used" | "replaces">[] {
 	const weapons: Omit<Weapon, "used" | "replaces">[] = [];
 	for (const row of wargear) {
@@ -139,7 +139,7 @@ export function groupProfiles(
 	return weapons;
 }
 
-function importProfile(row: Row): WeaponProfile | null {
+function importProfile(row: Row<"Datasheets_wargear">): WeaponProfile | null {
 	const { A: attacks = "", D: damage = "" } = row;
 	if (!isDice(attacks) || !isDice(damage)) return null;
 
@@ -294,7 +294,7 @@ function getUsedWeapons<T extends Pick<Weapon, "type" | "profiles">>(
 }
 
 /** Reads options such as "This model's bolt pistol can be replaced with 1 plasma pistol." */
-function parseSwap({ description = "" }: Row): Swap {
+function parseSwap({ description = "" }: Row<"Datasheets_options">): Swap {
 	const text = toPlainText(description);
 	const match = text.match(SWAP);
 	return { given: match?.[1] ?? "", taken: match?.[2] ?? text };

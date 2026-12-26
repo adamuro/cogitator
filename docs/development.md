@@ -32,7 +32,7 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 | `npm run test:browser` | Runs the tests in a browser. See [Tests in a browser](#tests-in-a-browser).                          |
 | `npm run typecheck`    | Checks the types of the app and of the service worker.                                               |
 | `npm run check`        | Lints and checks the formatting with Biome. `npm run check:write` fixes what it can.                 |
-| `npm run update-units` | Downloads the unit data. See [Unit data](#unit-data).                                                |
+| `npm run update-units` | Downloads the unit data and checks it. See [Unit data](#unit-data).                                  |
 | `npm run check-rules`  | Compares the core rules with the version that the simulation follows. See [Core rules](#core-rules). |
 | `npm run changelog`    | Links the new lines of `CHANGELOG.md` to their commits. See [Changelog](#changelog).                 |
 | `npm run preview`      | Builds the app and serves the build, which is the only way to try the service worker.                |
@@ -74,7 +74,14 @@ Safari itself has parts that its engine doesn't, so choosing a file, the share s
 
 ## Unit data
 
-`npm run update-units` downloads the [data export of Wahapedia](https://wahapedia.ru/wh40k11ed/the-rules/data-export) and turns it into `public/units.json`, and `public/details.json` with what only the full profiles of the units show and load: the names of their abilities, and their faction keywords. Neither file has the text of the rules, which belongs to Games Workshop. The app describes what it uses of them in its own words. Run it again when the rules change. The export leaves out wargear that a faction describes once for all of its units, such as the drones of the T'au Empire, so the script reads it from the faction's page. If that page can't be downloaded, the units are saved without it.
+`npm run update-units` downloads the [data export of Wahapedia](https://wahapedia.ru/wh40k11ed/the-rules/data-export) and turns it into `public/units.json`, and `public/details.json` with what only the full profiles of the units show and load: the names of their abilities, and their faction keywords. Neither file has the text of the rules, which belongs to Games Workshop. The app describes what it uses of them in its own words. Run it again when the rules change. The export leaves out wargear that a faction describes once for all of its units, such as the drones of the T'au Empire, so the script reads it from the faction's page.
+
+The script checks the data before it saves any of it ([check.ts](../src/catalogue/import/check.ts)), since Wahapedia can change its export or have a problem of its own:
+
+- Each table has to be complete, with every column that the import reads. Those are listed in [tables.ts](../src/catalogue/import/tables.ts), and the import can't read any others.
+- There can't be far less than before of anything: units, also of each army, weapons, points, abilities, the wargear on the pages of factions and so on. The numbers to compare with are in `scripts/unit-counts.json`.
+
+If something isn't right, the script says what and fails without saving anything, so a deployment fails too and the site stays as it is. If the game really has that much less now, or the check counts something new, run `npm run update-units -- --accept` and commit the new numbers.
 
 The files aren't in git because the data belongs to Games Workshop. A deployment has to create them before the build:
 
@@ -104,6 +111,6 @@ Built apps register `public/sw.js`, a service worker that keeps the app working 
 
 ## Deploying
 
-The site runs on Vercel, where `vercel.json` downloads the unit data before each build. The "Update units" workflow redeploys every Monday, so that new rules arrive without a code change. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
+The site runs on Vercel, where `vercel.json` downloads the unit data before each build. The "Update units" workflow checks the data every Monday and then redeploys, so that new rules arrive without a code change. If the data isn't right, it fails instead, so that GitHub sends an email, and the page of the run shows what's wrong. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
 
 The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request, and the tests in a browser in jobs of their own, one for each engine.

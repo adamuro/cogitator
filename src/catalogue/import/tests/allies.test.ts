@@ -55,7 +55,10 @@ const CULTS = {
 		"If your Army Faction is HERETIC ASTARTES, you can include any of the following units in your army, and when you do so their Faction keywords are replaced with HERETIC ASTARTES:<ul><li>Khorne Berzerkers (see World Eaters)</li><li>Rubric Marines (see Thousand Sons)</li></ul>The combined points value of such units you can include in your army depends on the battle size.",
 };
 
-function importRules(abilities: Row[], detachmentRules: Row[]): AllyRule[] {
+function importRules(
+	abilities: Row<"Abilities">[],
+	detachmentRules: Row<"Detachment_abilities">[],
+): AllyRule[] {
 	return importAllyRules(abilities, detachmentRules, DETACHMENTS, ARMIES);
 }
 

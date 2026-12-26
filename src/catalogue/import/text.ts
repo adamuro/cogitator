@@ -109,9 +109,15 @@ function writeRows(html: string): string {
 	);
 }
 
+/** The names so far, since the import compares the same ones millions of times. */
+const comparable = new Map<string, string>();
+
 /** Makes names comparable, e.g. "2 Heavy Bolters" and "heavy bolter" both become "heavy bolter". */
 export function normaliseName(name: string): string {
-	return toPlainText(name)
+	const known = comparable.get(name);
+	if (known !== undefined) return known;
+
+	const normalised = toPlainText(name)
 		.toLowerCase()
 		.replace(/\(.*?\)/g, "")
 		.replace(/[^\p{Letter}\d' ]/gu, " ")
@@ -123,6 +129,8 @@ export function normaliseName(name: string): string {
 		.replace(/(?<![s'])s\b/g, "")
 		.replace(/\s+/g, " ")
 		.trim();
+	comparable.set(name, normalised);
+	return normalised;
 }
 
 /** Finds the names mentioned in a text. Longer names win, so a "heavy flamer" isn't a "flamer". */

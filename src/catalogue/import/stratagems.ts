@@ -303,7 +303,7 @@ const REWORDING: [RegExp, string][] = [
  * the order of the rulebooks, unlike the rows.
  */
 export function importStratagems(
-	rows: Row[],
+	rows: Row<"Stratagems">[],
 	detachments: Detachment[],
 	known?: Known,
 ): Stratagem[] {
@@ -329,7 +329,7 @@ export function importStratagems(
 }
 
 /** Reads the keywords of the units that a stratagem can target, each of which is enough. Empty if it names none. */
-export function readTargets({ description = "" }: Row): string[] {
+export function readTargets({ description = "" }: Row<"Stratagems">): string[] {
 	const target = toPlainText(description)
 		.match(/TARGET:(.*?)(?:EFFECT:|$)/)?.[1]
 		?.replace(/ ?\(excluding [^)]*\)/g, "");
@@ -346,7 +346,7 @@ export function linkHelped(
 	units: Unit[],
 	detachments: Detachment[],
 	stratagems: Stratagem[],
-	rows: Row[],
+	rows: Row<"Stratagems">[],
 ): Unit[] {
 	const armies = new Map(detachments.map(({ id, army }) => [id, army]));
 	const texts = new Map(
@@ -401,7 +401,7 @@ function findKeywords(
  * @param grants The keywords that its detachment gives to units.
  */
 export function readStratagem(
-	row: Row,
+	row: Row<"Stratagems">,
 	known: Known = { keywords: [], weapons: new Map() },
 	grants: KeywordGrant[] = [],
 ): Omit<Stratagem, "id" | "detachment"> {

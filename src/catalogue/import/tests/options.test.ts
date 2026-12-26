@@ -21,7 +21,7 @@ function createModel(name: string, count: number, maxCount = count) {
 
 /** Returns what the wargear options allow of each weapon, by its name. Footnotes start with stars. */
 function importLimits(
-	wargear: Row[],
+	wargear: Row<"Datasheets_wargear">[],
 	loadout: string,
 	options: string[],
 	models = [createModel("Trooper", 5, 10)],
@@ -373,7 +373,11 @@ describe("lists of weapons to choose between", () => {
 });
 
 /** Returns what each weapon replaces, which option adds it, and what comes with it, by its name. */
-function importSwaps(wargear: Row[], loadout: string, options: string[]) {
+function importSwaps(
+	wargear: Row<"Datasheets_wargear">[],
+	loadout: string,
+	options: string[],
+) {
 	const rows = options.map((description) => ({ description, button: "•" }));
 	const weapons = importWeapons(wargear, rows, loadout, [
 		createModel("Trooper", 5, 10),

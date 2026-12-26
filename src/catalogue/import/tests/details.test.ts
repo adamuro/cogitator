@@ -8,7 +8,9 @@ const DEEP_STRIKE =
 	'<div class="abWrap BreakInsideAvoid"><div class="abNameWrap"><div class="abName">DEEP STRIKE<span class="h_number">24.09</span></div><div class="abIcon"></div></div><p class="ShowFluff abLegend">There are many ways to deploy troops.</p>Each time this unit makes an <b>ingress move</b> (<span class="tooltip00008"><span class="tt kwbu">20.04</span></span>), it can be set up more than 8" from all enemy units.</div>';
 
 function createTables(tables: Partial<Tables>): Tables {
-	const empty = Object.fromEntries(TABLES.map((name) => [name, []]));
+	const empty = Object.fromEntries(
+		Object.keys(TABLES).map((name) => [name, []]),
+	);
 	return { ...empty, ...tables } as Tables;
 }
 

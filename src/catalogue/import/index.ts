@@ -206,7 +206,7 @@ export function buildCatalogue(
 }
 
 /** Books such as "Blood Angels" are more specific than the faction they belong to. */
-function getFaction(faction: string, source?: Row): string {
+function getFaction(faction: string, source?: Row<"Source">): string {
 	const isCodex = ["App", "Faction Pack"].includes(source?.type ?? "");
 	const name = isCodex ? source?.name?.replace(/ \(.*\)$/, "") : faction;
 	return toPlainText(name || faction);
@@ -216,8 +216,11 @@ function getFaction(faction: string, source?: Row): string {
  * Finds the dice that an army keeps to use instead of rolling, like the Miracle dice of Acts of Faith. Units get
  * them from such an ability, or from their army if no unit has the ability, like the Fate dice of the Aeldari.
  */
-function getDice(abilities: Row[], links: Row[]) {
-	const pools = new Map<string, Row & { dice: string }>();
+function getDice(
+	abilities: Row<"Abilities">[],
+	links: Row<"Datasheets_abilities">[],
+) {
+	const pools = new Map<string, Row<"Abilities"> & { dice: string }>();
 	for (const row of abilities) {
 		const text = toPlainText(row.description ?? "");
 		const name = /substitute that dice roll/i.test(text)
@@ -233,7 +236,10 @@ function getDice(abilities: Row[], links: Row[]) {
 			.map(({ faction_id, dice }) => [faction_id ?? "", dice]),
 	);
 
-	return (unitAbilities: Row[], faction: string): { dice?: string } => {
+	return (
+		unitAbilities: Row<"Datasheets_abilities">[],
+		faction: string,
+	): { dice?: string } => {
 		const dice =
 			unitAbilities
 				.map(({ ability_id }) => pools.get(ability_id ?? "")?.dice)
@@ -243,7 +249,10 @@ function getDice(abilities: Row[], links: Row[]) {
 }
 
 /** Feel No Pain is a core ability, but belongs with the other characteristics. */
-function getFeelNoPain(abilities: Row[], names: Map<string, string>) {
+function getFeelNoPain(
+	abilities: Row<"Datasheets_abilities">[],
+	names: Map<string, string>,
+) {
 	const ability = abilities.find(
 		(row) =>
 			row.type === "Core" &&

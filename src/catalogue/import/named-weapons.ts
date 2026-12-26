@@ -49,7 +49,9 @@ const BESIDES = / in addition to its (?:melee )?weapons «[^»]*»/i;
  * Returns the names of the weapons of every datasheet, to find the ones that rules mention. Rules can leave out how a
  * name starts, as in "your model's Wailing Doom" for "The Wailing Doom".
  */
-export function getWeaponNames(wargear: Row[]): WeaponNames {
+export function getWeaponNames(
+	wargear: Row<"Datasheets_wargear">[],
+): WeaponNames {
 	const weapons = new Map<string, { name: string; type?: AttackType }>();
 	for (const row of wargear) {
 		const [written = ""] = toPlainText(row.name ?? "").split(" - ");

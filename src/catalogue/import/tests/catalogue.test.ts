@@ -74,7 +74,8 @@ function importUnit(tables?: Partial<Tables>) {
 }
 
 test("parses tables with cells that span several lines", () => {
-	expect(parseTable("﻿id|text|\r\n1|one\r\ntwo|\r\n2|three|\r\n")).toEqual([
+	const { rows } = parseTable("﻿id|text|\r\n1|one\r\ntwo|\r\n2|three|\r\n");
+	expect(rows).toEqual([
 		{ id: "1", text: "one\ntwo" },
 		{ id: "2", text: "three" },
 	]);
