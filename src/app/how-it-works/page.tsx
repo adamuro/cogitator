@@ -246,7 +246,10 @@ export default function HowItWorks() {
 					install it like an app from the menu of your browser.
 				</Question>
 				<Question title="What if I find a mistake?">
-					Please write to <ContactEmail />, best with a link to the fight.
+					<Term>Report a bug</Term>, at the top of the page or in the menu on
+					phones, opens a form on GitHub with the link to the fight filled in.
+					Without a GitHub account, please write to <ContactEmail />, best with
+					a link to the fight.
 				</Question>
 			</TextSection>
 		</TextPage>

@@ -7,6 +7,7 @@ import {
 	importLists,
 	openApp,
 	openFight,
+	openMenu,
 	openSavedFights,
 	pressInHeader,
 	read,
@@ -132,6 +133,25 @@ test("a saved fight opens again after another one", async ({ page }) => {
 	await page
 		.getByRole("button", { name: /^Hellblaster Squad vs Nobz/ })
 		.click();
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+});
+
+test("a bug is reported on GitHub, with the link to the fight on show", async ({
+	page,
+}) => {
+	await openFight(page);
+	await openMenu(page);
+	const report = page.getByRole("link", { name: "Report a bug" });
+	await expect(report).toHaveAttribute("target", "_blank");
+	await expect(report).toHaveAttribute(
+		"href",
+		/^https:\/\/github\.com\/adamuro\/cogitator\/issues\/new\/choose\?link=/,
+	);
+
+	const address = new URL((await report.getAttribute("href")) ?? "");
+	const link = new URL(address.searchParams.get("link") ?? "");
+	await page.evaluate(() => localStorage.clear());
+	await page.goto(link.pathname);
 	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
 });
 

@@ -127,6 +127,7 @@ import { MobileMenu } from "./mobile-menu";
 import { MyLists, type MyListsProps } from "./my-lists";
 import { Panel } from "./panel";
 import { PanelSections } from "./panel-section";
+import { ReportButton } from "./report-button";
 import { SavedFightsMenu } from "./saved-fights";
 import { ShareButton } from "./share-button";
 import { UnitBrowser } from "./unit-browser";
@@ -531,6 +532,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		: "Back to your fight";
 	const backLabelRoom = aside.battle ? "max-lg:sr-only" : undefined;
 	const shareProps = { battle, datasheets, stratagems, detachments };
+	const sharedFight = described?.fight ?? null;
 	/** What a list of saved fights needs, or one of saved units, for the part of the fight on show that it's about. */
 	const getSavedProps = <T extends SavedKind>(kind: T, part: Battle) => ({
 		kind,
@@ -645,16 +647,13 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								}
 								onSwap={onSwap}
 								share={isComplete ? shareProps : null}
+								fight={sharedFight}
 								savedFights={savedFightsProps}
 								lists={myListsProps}
 							/>
 						</div>
 						<div className="col-start-1 row-start-1 hidden max-w-full min-w-0 justify-self-start md:flex">
 							{/* Only their icons on tablets while the way back is there, which leaves it room. */}
-							<SavedFightsMenu
-								{...savedFightsProps}
-								labelClassName={backLabelRoom}
-							/>
 							<MyLists {...myListsProps}>
 								<Button
 									ref={listsButton}
@@ -666,6 +665,10 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									<span className={backLabelRoom}>My lists</span>
 								</Button>
 							</MyLists>
+							<SavedFightsMenu
+								{...savedFightsProps}
+								labelClassName={backLabelRoom}
+							/>
 							{aside.battle && (
 								<Button
 									variant="ghost"
@@ -691,9 +694,10 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						<Logo />
 					</button>
 				</div>
-				<div className="col-start-3 row-start-1 flex justify-self-end">
+				<div className="col-start-3 row-start-1 flex items-center justify-self-end">
+					{/* What's about the fight, with a line between it and what's about the app. */}
 					{!isOpening && isComplete && (
-						<div className="hidden md:flex">
+						<div className="hidden items-center md:flex">
 							{onSwap && (
 								<Button
 									variant="ghost"
@@ -707,10 +711,16 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								</Button>
 							)}
 							<ShareButton {...shareProps} labelClassName="max-lg:sr-only" />
+							<span aria-hidden className="mr-3.5 ml-2.5 h-5 w-px bg-border" />
 						</div>
 					)}
-					{/* Phones have it in the menu. Apart from the buttons, so that it isn't pressed for one of them. */}
-					<ThemeSwitch className="mr-4 ml-3 self-center max-md:hidden" />
+					{/* Phones have both in the menu. They're there before the app has loaded, so that neither moves then. */}
+					<ThemeSwitch className="mx-1.5 max-md:hidden" />
+					<ReportButton
+						fight={sharedFight}
+						className="max-md:hidden"
+						labelClassName="sr-only"
+					/>
 					<AccountMenu providers={providers} />
 				</div>
 			</header>

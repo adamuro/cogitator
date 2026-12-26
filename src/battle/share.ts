@@ -40,9 +40,14 @@ export async function shareFight(
 	stratagems: ReadonlyMap<string, Stratagem>,
 	detachments: ReadonlyMap<string, Detachment> = new Map(),
 ): Promise<string> {
-	return encode(
-		JSON.stringify(describeFight(battle, datasheets, stratagems, detachments)),
+	return encodeFight(
+		describeFight(battle, datasheets, stratagems, detachments),
 	);
+}
+
+/** Turns a fight that's described already into the code of a link. */
+export function encodeFight(fight: SharedFight): Promise<string> {
+	return encode(JSON.stringify(fight));
 }
 
 /** The address of a link to a fight, from the code of the fight. */

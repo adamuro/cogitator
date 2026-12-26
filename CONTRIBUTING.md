@@ -7,8 +7,8 @@ Thanks for helping to make Cogitator better. It's a hobby project with one maint
 This is the most useful help of all, because no test knows every datasheet.
 
 1. Check [docs/rules.md](docs/rules.md) first. Some rules are left out on purpose, and some abilities start switched off because they depend on something that only you know, such as an objective marker.
-2. Press **Share** on the page of the fight, and copy the link. It holds both units with everything that you set.
-3. Open an issue with the [rule form](https://github.com/adamuro/cogitator/issues/new?template=1-rule.yml), and say what the app does and what should happen.
+2. Open the fight and press **Report a bug**, at the top of the page or in the menu on phones. It opens the forms on GitHub with the link to the fight filled in, which holds both units with everything that you set.
+3. Pick **A rule is wrong**, and say what the app does and what should happen.
 
 Please describe rules in your own words, and say where they're from, such as a codex, a FAQ or a page of Wahapedia. Their text belongs to Games Workshop, so don't paste it into issues.
 

@@ -2,6 +2,7 @@
 
 import {
 	ArrowLeftRight,
+	ArrowUpRight,
 	ChevronRight,
 	Menu,
 	ScrollText,
@@ -9,6 +10,7 @@ import {
 	X,
 } from "lucide-react";
 import { type ComponentProps, type Ref, useState } from "react";
+import type { SharedFight } from "@/battle/share";
 import { ThemeRow } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,11 +24,13 @@ import { keepOpenForToasts } from "@/components/ui/toast";
 import { useImportedLists } from "@/hooks/imported-lists";
 import { cn } from "@/lib/utils";
 import { MyLists, type MyListsProps } from "./my-lists";
+import { ReportButton } from "./report-button";
 import { keepOpenWhileRenaming, SavedFights } from "./saved-fights";
 import { ShareButton } from "./share-button";
 
-/** The buttons of the menu fill its width, and are big enough to tap. */
-const ITEM = "h-11 w-full justify-start gap-3 px-3 text-base font-normal";
+/** The buttons of the menu fill its width, are big enough to tap, and all start at the same place. */
+const ITEM =
+	"h-11 w-full justify-start gap-3 px-3 text-base font-normal has-[>svg]:px-3";
 
 interface MobileMenuProps {
 	/** The button that opens the menu. */
@@ -37,6 +41,8 @@ interface MobileMenuProps {
 	onSwap: (() => void) | null;
 	/** What a link to the fight needs, once there's a fight to share. */
 	share: ComponentProps<typeof ShareButton> | null;
+	/** The fight on show, which goes with a report of a bug. */
+	fight: SharedFight | null;
 	savedFights: Omit<ComponentProps<typeof SavedFights>, "onDone">;
 	/** What the lists that the player imported need, which open from the menu. */
 	lists: MyListsProps;
@@ -51,6 +57,7 @@ export function MobileMenu({
 	back,
 	onSwap,
 	share,
+	fight,
 	savedFights,
 	lists,
 }: MobileMenuProps) {
@@ -80,6 +87,7 @@ export function MobileMenu({
 					</SheetClose>
 					<SheetTitle className="sr-only">Menu</SheetTitle>
 				</div>
+				{/* The player's own lists come first, then what's about the fight on show, then the app itself. */}
 				<div className="grid shrink-0 border-b p-2">
 					{back && (
 						<SheetClose asChild>
@@ -94,18 +102,6 @@ export function MobileMenu({
 							</Button>
 						</SheetClose>
 					)}
-					{onSwap && (
-						<SheetClose asChild>
-							<Button variant="ghost" onClick={onSwap} className={ITEM}>
-								<ArrowLeftRight />
-								Swap sides
-							</Button>
-						</SheetClose>
-					)}
-					{/* It stays open, so that it can say that the link was copied. */}
-					{share && <ShareButton {...share} className={ITEM} />}
-					{/* Here too, so that the player sees the colours change. */}
-					<ThemeRow className={ITEM} />
 					{/* The lists open in a window of their own, which has more room for their units. */}
 					<MyLists {...lists} onDone={() => setOpen(false)}>
 						<Button variant="ghost" className={ITEM}>
@@ -124,6 +120,26 @@ export function MobileMenu({
 							/>
 						</Button>
 					</MyLists>
+					{onSwap && (
+						<SheetClose asChild>
+							<Button variant="ghost" onClick={onSwap} className={ITEM}>
+								<ArrowLeftRight />
+								Swap sides
+							</Button>
+						</SheetClose>
+					)}
+					{/* It stays open, so that it can say that the link was copied. */}
+					{share && <ShareButton {...share} className={ITEM} />}
+					{/* Here too, so that the player sees the colours change. */}
+					<ThemeRow className={ITEM} />
+					<ReportButton
+						fight={fight}
+						onOpen={() => setOpen(false)}
+						className={ITEM}
+					>
+						{/* It leaves the app, unlike the others. */}
+						<ArrowUpRight className="ml-auto text-muted-foreground" />
+					</ReportButton>
 				</div>
 				<h2 className="px-3 pt-4 text-sm font-medium">Saved fights</h2>
 				<SavedFights
