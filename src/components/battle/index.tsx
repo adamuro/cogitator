@@ -158,6 +158,10 @@ function getFirstFolded(): Folded {
 const PANEL_WIDTH = "clamp(20.5rem,23vw,28rem)";
 const FOLDED_WIDTH = "3.5rem";
 
+/** The questions of the first page. On phones, their letters leave room for the longest word in the name of a unit. */
+const QUESTION =
+	"text-4xl font-bold [font-stretch:115%] max-[27rem]:text-[8.25vw]";
+
 /** Which of several attackers is on show. */
 interface Shown {
 	/** Its place in their order. Its settings are in the panel. */
@@ -944,14 +948,14 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								{...measure}
 								isOutdated={sequence.analysis.attacks !== attacks}
 							/>
+						) : (isAlone ? [attack] : attacks).some(getFight) ? (
+							<FirstResult />
 						) : (
-							(isAlone || !attacks.some(getFight)) && (
-								<Message>
-									{facts.attackerEngaged || facts.targetEngaged
-										? `Nothing can shoot while the ${facts.attackerEngaged ? "attacker" : "target"} is engaged.`
-										: "Add at least one weapon and one model to see the result."}
-								</Message>
-							)
+							<Message>
+								{facts.attackerEngaged || facts.targetEngaged
+									? `Nothing can shoot while the ${facts.attackerEngaged ? "attacker" : "target"} is engaged.`
+									: "Add at least one weapon and one model to see the result."}
+							</Message>
 						)}
 						{/* The page ends in this column, so the lines of the columns next to it reach the bottom. */}
 						<Footer className="mx-3 mt-auto px-5" />
@@ -962,7 +966,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					<div className="mb-6 space-y-3">
 						{attacker ? (
 							<>
-								<h1 className="text-4xl font-bold [font-stretch:115%]">
+								<h1 className={QUESTION}>
 									Who does {attacker.parts[0]?.name} attack?
 								</h1>
 								<Button
@@ -977,7 +981,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 							</>
 						) : defender ? (
 							<>
-								<h1 className="text-4xl font-bold [font-stretch:115%]">
+								<h1 className={QUESTION}>
 									Who attacks {defender.parts[0]?.name}?
 								</h1>
 								<Button
@@ -995,9 +999,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								<h1 className="text-sm font-medium text-muted-foreground">
 									Warhammer 40k damage calculator
 								</h1>
-								<h2 className="text-4xl font-bold [font-stretch:115%]">
-									Who attacks?
-								</h2>
+								<h2 className={QUESTION}>Who attacks?</h2>
 								<p className="text-pretty text-muted-foreground">
 									Pick two Warhammer 40,000 units, and Cogitator plays out their
 									fight 10,000 times to show how it usually ends.
@@ -1117,4 +1119,16 @@ function getDatasheet(unit: BattleUnit | null): string | undefined {
 /** Says why there's no result. */
 function Message({ children }: { children: ReactNode }) {
 	return <p className="p-5 text-muted-foreground">{children}</p>;
+}
+
+/**
+ * Keeps the place of the first result until it's there, so that the footer doesn't show up there for a moment. That's
+ * soon, so it only says what's going on if it takes longer, as on slow phones.
+ */
+function FirstResult() {
+	return (
+		<div className="min-h-dvh animate-in delay-700 duration-300 fill-mode-backwards fade-in">
+			<Message>Playing out the fight…</Message>
+		</div>
+	);
 }

@@ -8,10 +8,14 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - A fight that you open from Best attackers, or from two compared lists, leads back there, so that you can try the next one. ([7698b0b])
 - Report a bug, the bug at the top of the page (in the menu on phones), opens a form on GitHub with the link to the fight on show filled in. ([31372f9])
 - My lists comes first now, at the top of the page and in the menu on phones. ([31372f9])
-- In My lists on phones, the buttons above a list's units no longer stick out of the window when the defender has a long name.
+- In My lists on phones, the buttons above a list's units no longer stick out of the window when the defender has a long name. ([8cf720a])
+- A fight no longer asks you to add a weapon for a moment before its first result shows.
+- On phones, the question on the start page no longer makes the page wider than the screen when a unit's name has a very long word, such as Technoarcheologist.
+- On phones, the names below a chart have a line each when they're too long to fit next to each other, such as those of units with a character.
 - If Cogitator ever crashes, the page that says so has Report a bug too. It fills in what went wrong and the link to the fight, so that the crash can be found and fixed. ([40dc0fe])
 - Install the app, in the menu on phones, puts Cogitator on the home screen. On Android, your browser asks you right away, and on iPhones the menu shows the two steps. ([40dc0fe])
 - For developers: the icon for tabs is 17 kB instead of 107, a tenth of what a first visit downloads. ([40dc0fe])
+- For developers: the browser tests that check that everything fits every screen use the longest names of real units, models, weapons and rules, which run out of room first.
 - For developers: `npm run update-units` checks the data before it saves any of it. If a table isn't complete, or there's far less of anything than before, it says what's wrong and the site stays as it is. The weekly update does the same before it deploys, so that GitHub sends an email. Reading the export takes 8 seconds instead of 18. ([1cebc17])
 
 ## 2026-12-25
@@ -141,6 +145,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 [7698b0b]: https://github.com/adamuro/cogitator/commit/7698b0b
 [31372f9]: https://github.com/adamuro/cogitator/commit/31372f9
+[8cf720a]: https://github.com/adamuro/cogitator/commit/8cf720a
 [40dc0fe]: https://github.com/adamuro/cogitator/commit/40dc0fe
 [1cebc17]: https://github.com/adamuro/cogitator/commit/1cebc17
 [02cceb5]: https://github.com/adamuro/cogitator/commit/02cceb5

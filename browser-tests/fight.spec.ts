@@ -66,6 +66,41 @@ test("the example is one press away, and leads to the player's own units", async
 	await expect(note).toBeHidden();
 });
 
+test("nothing asks for a weapon while the first result is on its way", async ({
+	page,
+}) => {
+	// The script that plays out the fights only comes once the test lets it.
+	let send = () => {};
+	const isSent = new Promise<void>((resolve) => {
+		send = resolve;
+	});
+	await page.route("**/turbopack-worker-*", async (route) => {
+		await isSent;
+		await route.continue();
+	});
+	await openApp(page);
+	await page.getByRole("button", { name: "See an example" }).click();
+	await expect(page.getByText("Playing out the fight…")).toBeVisible();
+	await expect(page.getByText("Add at least one weapon")).toBeHidden();
+	await expect(page.getByRole("contentinfo")).not.toBeInViewport();
+
+	send();
+	await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
+	await expect(page.getByText("Playing out the fight…")).toBeHidden();
+});
+
+test("a unit without a weapon for its attack asks for one", async ({
+	page,
+}) => {
+	await openApp(page);
+	await chooseUnit(page, "Orks", "Warboss");
+	await chooseUnit(page, "Space Marines", "Captain");
+	await expect(getFigure(page, "destroyed")).toBeVisible();
+	await showPanel(page, "attacker");
+	await page.getByRole("button", { name: "Shooting" }).click();
+	await expect(page.getByText("Add at least one weapon")).toBeVisible();
+});
+
 test("the sides swap, and swap back from a toast", async ({ page }) => {
 	await openFight(page);
 	await pressInHeader(page, "Swap sides");

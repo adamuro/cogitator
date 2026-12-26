@@ -343,7 +343,20 @@ export const CATALOGUE: Catalogue = {
 			name: "Gladius Task Force",
 			army: "Space Marines",
 			abilities: [],
-			enhancements: [],
+			enhancements: [
+				{
+					id: "fire-discipline",
+					name: "Fire Discipline",
+					cost: 25,
+					abilities: [
+						{
+							name: "Fire Discipline",
+							side: "attack",
+							effects: [{ type: "keyword", value: "SUSTAINED HITS 1" }],
+						},
+					],
+				},
+			],
 		},
 		{
 			id: "firestorm",
