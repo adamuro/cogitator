@@ -3,7 +3,7 @@ import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { type KeywordName, parseKeyword } from "@/simulation/keywords";
 import { getActivationsNeeded } from "@/simulation/repeats";
 import { simulate } from "@/simulation/simulate";
-import type { AttackType, Fight } from "@/simulation/types";
+import type { AttackType, Fight, SimulationResult } from "@/simulation/types";
 import { getModelId, sumAmounts } from "./amounts";
 import { copySwitched } from "./army-rules";
 import { getArmy, keepSwitchedOf } from "./detachments";
@@ -49,15 +49,20 @@ const CLOSE_LOOKS = 3;
 /** Only something going wrong takes more changes than this. */
 const MAX_CHANGES = 50;
 
+/** What a unit attacks with: a weapon, or a rule that inflicts mortal wounds, which has no count. */
+export interface RankedWeapon {
+	name: string;
+	count?: number;
+	/** The wounds that the target loses to all of them on average. */
+	damage: number;
+}
+
 /** How well a unit attacks the target, with the weapons that do the most damage to it. */
 export interface Ranking {
 	/** The unit with those weapons. */
 	unit: BattleUnit;
-	/**
-	 * The weapons that it attacks with. Rules that inflict mortal wounds are among them, without a count, and so is the
-	 * stratagem of a saved attacker.
-	 */
-	weapons: { name: string; count?: number }[];
+	/** Its weapons, and the stratagem of a saved attacker. */
+	weapons: RankedWeapon[];
 	/** Null if its price isn't known. */
 	points: number | null;
 	/**
@@ -342,12 +347,14 @@ export function sortRankings(rankings: Ranking[]): Ranking[] {
  * those of the fight that the battle then has.
  * @param loadouts The characters with their best weapons, by their ids. Those that are missing are added, so that a
  * character that can join several units only needs them once.
+ * @param runs How often each of them is played out in the end. Left out for as often as the app does.
  */
 export function rankCandidate(
 	battle: Battle,
 	{ unit, characters }: Candidate,
 	army: string,
 	loadouts = new Map<string, BattleUnit>(),
+	runs?: number,
 ): Ranking[] {
 	const alone = equip(battle, createUnit(unit, army));
 	// The weapons that are best for both on their own are enough to choose by.
@@ -358,7 +365,7 @@ export function rankCandidate(
 				equip(battle, createUnit(datasheet, army));
 			loadouts.set(datasheet.id, character);
 			const pair = combineUnits(alone, character);
-			const needed = rank(battle, pair, PAIR_RUNS)?.needed;
+			const needed = rankUnit(battle, pair, PAIR_RUNS)?.needed;
 			const isNamed = datasheet.keywords.includes("EPIC HERO");
 			return needed ? { pair, needed, isNamed } : [];
 		})
@@ -368,7 +375,9 @@ export function rankCandidate(
 	const chosen = [...new Set([...best, ...regular])].map(({ pair }) =>
 		equip(battle, pair),
 	);
-	return [alone, ...chosen].flatMap((equipped) => rank(battle, equipped) ?? []);
+	return [alone, ...chosen].flatMap(
+		(equipped) => rankUnit(battle, equipped, runs) ?? [],
+	);
 }
 
 /**
@@ -384,13 +393,13 @@ export function rankListCandidate(
 	const best = characters
 		.flatMap((character) => {
 			const pair = combineUnits(alone, switchLikeAttacker(battle, character));
-			const needed = rank(battle, pair, PAIR_RUNS)?.needed;
+			const needed = rankUnit(battle, pair, PAIR_RUNS)?.needed;
 			return needed ? { pair, needed } : [];
 		})
 		.sort((a, b) => a.needed - b.needed)
 		.slice(0, 1);
 	return [alone, ...best.map(({ pair }) => pair)].flatMap(
-		(listed) => rank(battle, listed) ?? [],
+		(listed) => rankUnit(battle, listed) ?? [],
 	);
 }
 
@@ -414,7 +423,7 @@ export function rankSavedAttack(attack: Battle, id: string): Ranking[] {
 			...ranking,
 			weapons: isListed
 				? ranking.weapons
-				: [...ranking.weapons, { name: used.name }],
+				: [...ranking.weapons, { name: used.name, damage: 0 }],
 			saved: id,
 		},
 	];
@@ -432,8 +441,15 @@ function switchLikeAttacker(
 	return copySwitched(unit, attacker, detachments.attacker);
 }
 
-/** Null if the unit can't attack the defender. */
-function rank(battle: Battle, unit: BattleUnit, runs?: number): Ranking | null {
+/**
+ * Ranks a unit in the place of the attacker of a battle, just as it is. Null if it can't attack the defender.
+ * @param runs How often it's played out. Left out for as often as the app does.
+ */
+export function rankUnit(
+	battle: Battle,
+	unit: BattleUnit,
+	runs?: number,
+): Ranking | null {
 	const fight = getFightWith(battle, unit);
 	return fight && rankFight(unit, fight, runs);
 }
@@ -444,7 +460,7 @@ function rankFight(unit: BattleUnit, fight: Fight, runs?: number): Ranking {
 	const damage = result.damage.mean;
 	return {
 		unit,
-		weapons: listWeapons(unit, fight),
+		weapons: listWeapons(unit, fight, result),
 		points,
 		needed:
 			points === null
@@ -457,15 +473,26 @@ function rankFight(unit: BattleUnit, fight: Fight, runs?: number): Ranking {
 	};
 }
 
-/** The weapons that a unit attacks with, and its rules that inflict mortal wounds. */
-function listWeapons(unit: BattleUnit, { attack }: Fight): Ranking["weapons"] {
+/** The weapons that a unit attacks with, and its rules that inflict mortal wounds, each name once. */
+function listWeapons(
+	unit: BattleUnit,
+	{ attack }: Fight,
+	{ weapons }: SimulationResult,
+): RankedWeapon[] {
 	const names = new Map(unit.weapons.map(({ id, name }) => [id, name]));
-	const listed = new Map<string, Ranking["weapons"][number]>();
+	// Weapons that share an id share their result too, so it only counts for the first one.
+	const damages = new Map(weapons.map(({ id, damage }) => [id, damage.mean]));
+	const listed = new Map<string, RankedWeapon>();
 	for (const { id, count, mortalWounds } of attack.weapons) {
 		const name = mortalWounds?.name ?? names.get(id);
 		if (name === undefined) continue;
-		const before = listed.get(name)?.count ?? 0;
-		listed.set(name, mortalWounds ? { name } : { name, count: before + count });
+		const before = listed.get(name);
+		listed.set(name, {
+			name,
+			...(!mortalWounds && { count: (before?.count ?? 0) + count }),
+			damage: (before?.damage ?? 0) + (damages.get(id) ?? 0),
+		});
+		damages.delete(id);
 	}
 	return [...listed.values()];
 }

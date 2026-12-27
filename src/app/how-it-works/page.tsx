@@ -6,6 +6,7 @@ import { MAX_ATTACKERS } from "@/battle/attackers";
 import { ContactEmail, TextPage, TextSection } from "@/components/text-page";
 import { Button } from "@/components/ui/button";
 import { TEXT_LINK } from "@/components/ui/text-link";
+import { TARGETS_PATH } from "@/targets/page";
 
 export const metadata: Metadata = {
 	title: "How it works: Warhammer 40k mathhammer – Cogitator",
@@ -145,7 +146,7 @@ export default function HowItWorks() {
 				</ul>
 			</TextSection>
 
-			<TextSection title="How the best attackers are found">
+			<TextSection id="best-attackers" title="How the best attackers are found">
 				<p>
 					<Term>Best attackers</Term>, in the panel of the defender, ranks the
 					units of an army against your target, alone and together with their
@@ -168,6 +169,17 @@ export default function HowItWorks() {
 					on average. A unit that costs 100 points and needs two attacks like
 					its own for that takes 200 points. So a cheap unit can beat a stronger
 					one that costs much more.
+				</p>
+				<p>
+					<Link href={TARGETS_PATH} className={TEXT_LINK}>
+						Best units
+					</Link>{" "}
+					has the same ready for many targets that you often meet, with the five
+					best units of every army. They attack as in a new fight: without
+					detachments, stratagems, enhancements or cover, on the move and from
+					more than half range. Units that fight have charged. A unit is only
+					there if it can destroy the target on its own within the five rounds
+					of a battle.
 				</p>
 			</TextSection>
 

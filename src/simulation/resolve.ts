@@ -576,8 +576,11 @@ function resolveDefence(
 	};
 }
 
-/** The Save of a model with everything that changes it, as the number that it has to roll. */
-function getSave(base: number, own: Effect[], change: number): number {
+/**
+ * The Save of a model with everything that changes it, as the number that it has to roll.
+ * @param change What the attacker adds to it.
+ */
+export function getSave(base: number, own: Effect[], change = 0): number {
 	const effects = own
 		.filter((effect) => effect.type === "save")
 		// How far one that has a limit can improve it depends on all of the others.

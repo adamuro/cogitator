@@ -1,22 +1,17 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type {
-	Catalogue,
 	Detachment,
 	DetailsCatalogue,
 	Stratagem,
 	Unit,
 } from "@/catalogue/types";
+import { loadUnits } from "@/lib/units";
 
-/** Where the units created by `npm run update-units` come from, which are only loaded once. */
+/** The units with everything that belongs to them, which are only loaded once. */
 export const catalogue = queryOptions({
 	queryKey: ["catalogue"],
-	queryFn: async (): Promise<Catalogue> => {
-		const response = await fetch("/units.json");
-		if (!response.ok) throw new Error("The unit data is missing.");
-
-		return response.json();
-	},
+	queryFn: loadUnits,
 	staleTime: Number.POSITIVE_INFINITY,
 	retry: 1,
 });

@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 /** Next to the development server, which can keep running on port 3000. */
 const URL = "http://localhost:3100";
 const isCI = Boolean(process.env.CI);
+/** What the build makes the pages with the best units from. */
+const TARGETS_FILE = "test-results/targets.json";
 
 /** Text is as wide as on real devices, rather than each letter being rounded to whole pixels, as Chrome does on Linux. */
 const CHROME = { launchOptions: { args: ["--font-render-hinting=none"] } };
@@ -40,12 +42,17 @@ export default defineConfig({
 		{ name: "iphone", use: devices["iPhone 15"] },
 	],
 	webServer: {
-		command: `npm run build && npm start -- --port ${new globalThis.URL(URL).port}`,
+		command: [
+			`npx tsx browser-tests/save-targets.ts ${TARGETS_FILE}`,
+			"npm run build",
+			`npm start -- --port ${new globalThis.URL(URL).port}`,
+		].join(" && "),
 		url: URL,
 		timeout: 180_000,
 		reuseExistingServer: !isCI,
 		// In place of those of .env, so that the tests never reach a real database or a real account.
 		env: {
+			TARGETS_FILE,
 			SKIP_ENV_VALIDATION: "1",
 			DATABASE_URL: "postgresql://localhost:1/none",
 			BETTER_AUTH_SECRET: "",

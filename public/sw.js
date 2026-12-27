@@ -14,7 +14,10 @@ const PAGES = "cogitator-pages";
 /** The files that the pages need, whose names change with their content. */
 const FILES = "cogitator-files";
 
-/** The pages of the app. Without a connection, others show the first one, which can open a link to a fight itself. */
+/**
+ * The pages of the app, but for the many ones of the best units, which need a connection. Links to fights show the
+ * first page without one, which can open them itself.
+ */
 const PAGE_PATHS = ["/", "/how-it-works", "/changelog", "/privacy", "/terms"];
 /** What's saved as soon as the app is installed, the first page first. */
 const SAVED_PATHS = [

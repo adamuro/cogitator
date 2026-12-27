@@ -16,6 +16,7 @@ flowchart TD
     fight --> worker["Simulation worker<br>src/simulation"]
     worker -- "SimulationResult" --> results["Charts and tables<br>src/components/results"]
     battle --> ranking["Best attackers and matchups<br>their own workers"]
+    ranking -- "npm run update-targets" --> targets[("Best units against each target<br>best-units.json")]
     battle <-- "SharedFight" --> links["Links and saved fights<br>src/battle/share.ts"]
     links <--> server["Server<br>previews, accounts"]
 ```
@@ -30,7 +31,7 @@ flowchart TD
 
 Before anything is saved, [check.ts](../src/catalogue/import/check.ts) makes sure that the export is complete, see [development.md](development.md#unit-data). Only the numbers, keywords and effects are saved, in `public/units.json`. `public/details.json` has what only the full profiles show: the names of the abilities and the faction keywords. Neither file has the text of the rules, and neither is in git. The types of the catalogue are in [src/catalogue/types.ts](../src/catalogue/types.ts), and the effects that the simulation knows in [src/simulation/effects.ts](../src/simulation/effects.ts).
 
-In the browser, `useCatalogue()` ([src/hooks/catalogue.ts](../src/hooks/catalogue.ts)) loads the units, and [src/catalogue/search.ts](../src/catalogue/search.ts) groups them by army and finds them by name.
+In the browser, a script in the page asks for the units while the app is still loading ([src/lib/units.ts](../src/lib/units.ts)), so that both arrive together. `useCatalogue()` ([src/hooks/catalogue.ts](../src/hooks/catalogue.ts)) takes them from there, and [src/catalogue/search.ts](../src/catalogue/search.ts) groups them by army and finds them by name.
 
 ## A battle
 
@@ -68,6 +69,12 @@ The charts and tables of [src/components/results](../src/components/results/inde
 
 [src/battle/ranking.ts](../src/battle/ranking.ts) ranks the units of an army or of an imported list against the defender. For an army, it looks for the weapons that do the most damage, one change at a time, and pairs units with their best characters. The attackers that the player saved for the army are ranked too, each by the attack that it was saved with. [src/hooks/ranking.ts](../src/hooks/ranking.ts) has the units ranked by [ranking-worker.ts](../src/battle/ranking-worker.ts), and shows the list once all of them are. It remembers an army apart from its saved attackers, so that saving another one doesn't rank the whole army again.
 
+## Best units against each target
+
+The pages below `/best-units-against` have the best attackers ready, for the targets in [src/targets/list.ts](../src/targets/list.ts). Ranking every army against one of them takes about a minute, too long for a visit, and against all of them about an hour, too long for a build, so `npm run update-targets` ([scripts/update-targets.ts](../scripts/update-targets.ts)) does it in advance, see [development.md](development.md#best-units). [best-units.ts](../src/targets/best-units.ts) picks the units: five of each army for shooting and for fighting, which have charged, and only those that can destroy the target within the five rounds of a battle. A chapter only lists its own units, next to those of the Space Marines.
+
+The numbers are in `best-units.json`, with the fight of each unit as a link carries it. A workflow makes the file every week, and each build downloads it and makes the pages from it ([read.ts](../src/targets/read.ts)), so visitors only ever load the page that they open. Everything is in the HTML from the start, where search engines find it, and [unit-cards.tsx](../src/components/targets/unit-cards.tsx) shows the type of attack and the army that the player chooses. A unit opens its fight in the app, which shows the same numbers. Until what a link leads to is there, the link itself shows that it's loading ([links.tsx](../src/components/targets/links.tsx)).
+
 ## Matchups
 
 [src/battle/matchups.ts](../src/battle/matchups.ts) has each unit of an imported list attack each unit of another one, and picks those that do the most to each target, or the targets that each unit does the most to. [matchups.tsx](../src/components/battle/matchups.tsx) shows either, from the same fights. The battle that it opens for one of them is the one that was played out, so the page shows the same numbers, only more exact. Several units that the player picked for the same target open as one battle with several attackers, which [joint-attack.tsx](../src/components/battle/joint-attack.tsx) plays out at the bottom of the window as the page does.
@@ -91,7 +98,9 @@ The app is a single page, so going back, which phones do with a button or a swip
 
 A link carries a `SharedFight` ([src/battle/share.ts](../src/battle/share.ts)): the ids of the datasheets, stratagems, detachments and enhancements, and only what the player changed about them, so that it stays short. Opening `/fight/<code>` rebuilds the fight from the catalogue, with the latest rules.
 
-The page of a link plays the fight out on the server too, for the title and picture of its preview ([src/server/fight-preview.ts](../src/server/fight-preview.ts) and [opengraph-image.tsx](<../src/app/fight/[code]/opengraph-image.tsx>)). It uses the same simulation and seed, so the preview shows what the app does.
+The page of a link plays the fight out on the server too, for the title and picture of its preview ([src/server/fight-preview.ts](../src/server/fight-preview.ts) and [opengraph-image.tsx](<../src/app/fight/[code]/opengraph-image.tsx>)). It uses the same simulation and seed, so the preview shows what the app does. The pages of the best units link to thousands of fights that nobody shares, so they use `/#fight=<code>` instead: the first page without a preview, which finds the fight in the address.
+
+Until the fight is there, a turning cog says that it's loading ([working.tsx](../src/components/ui/working.tsx)). It's in the HTML from the start, and a script in the head of [layout.tsx](../src/app/layout.tsx) shows it if the address has a fight, so that neither a blank page nor the units to choose from come first.
 
 If the app crashes, a page with Report a bug takes its place ([failsafe.tsx](../src/components/battle/failsafe.tsx)). The report has the error, where in the built files it happened, and the link to the fight that the browser remembers, which shows the same crash.
 
@@ -99,17 +108,19 @@ Saved fights, attackers and defenders are kept the same way as links. Without an
 
 ## Pages
 
-| Route                    | What it is                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------ |
-| `/`                      | The app, `BattleSimulator` in [src/components/battle](../src/components/battle/index.tsx). |
-| `/fight/<code>`          | The app with a shared fight, and its preview.                                              |
-| `/how-it-works`          | How a fight is played out, for players.                                                    |
-| `/changelog`             | What's new, read from [CHANGELOG.md](../CHANGELOG.md) when the app is built.               |
-| `/privacy`, `/terms`     | The small print.                                                                           |
-| `/api/auth`, `/api/trpc` | Signing in, and the saved fights and imported lists of accounts.                           |
-| `/api/yellowscribe`      | Lists from Yellowscribe.                                                                   |
+| Route                          | What it is                                                                                 |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `/`                            | The app, `BattleSimulator` in [src/components/battle](../src/components/battle/index.tsx). |
+| `/fight/<code>`                | The app with a shared fight, and its preview.                                              |
+| `/best-units-against`          | Every target that has a page.                                                              |
+| `/best-units-against/<target>` | The best units against a target, see [above](#best-units-against-each-target).             |
+| `/how-it-works`                | How a fight is played out, for players.                                                    |
+| `/changelog`                   | What's new, read from [CHANGELOG.md](../CHANGELOG.md) when the app is built.               |
+| `/privacy`, `/terms`           | The small print.                                                                           |
+| `/api/auth`, `/api/trpc`       | Signing in, and the saved fights and imported lists of accounts.                           |
+| `/api/yellowscribe`            | Lists from Yellowscribe.                                                                   |
 
-[public/sw.js](../public/sw.js) keeps every page and the unit data working without a connection, see [development.md](development.md#without-a-connection).
+[public/sw.js](../public/sw.js) keeps the unit data and every page but those of the best units working without a connection, see [development.md](development.md#without-a-connection).
 
 ## Where a change goes
 
@@ -123,5 +134,6 @@ Saved fights, attackers and defenders are kept the same way as links. Without an
 | A chart or table                      | [src/components/results](../src/components/results/index.tsx)                                             |
 | What going back leads to              | [src/battle/steps.ts](../src/battle/steps.ts) and [src/hooks/back.ts](../src/hooks/back.ts)               |
 | A format of army lists                | [src/lists/read.ts](../src/lists/read.ts)                                                                 |
+| Which targets have a page             | [src/targets/list.ts](../src/targets/list.ts), see [development.md](development.md#best-units)            |
 
 Each of these has tests in the `tests` folder next to it. A rule gets a test with the situation that it's for. What players do on the page, and whether every page and window fits their screens, is tested in a browser ([browser-tests](../browser-tests), see [development.md](development.md#tests-in-a-browser)).

@@ -444,7 +444,7 @@ describe("a ranked unit", () => {
 		const result = simulate(fight);
 
 		expect(ranking.points).toBe(80);
-		expect(ranking.weapons).toEqual([{ name: "Plasma gun", count: 5 }]);
+		expect(ranking.weapons).toMatchObject([{ name: "Plasma gun", count: 5 }]);
 		expect(ranking.destroyed).toBe(result.destroyed);
 		expect(ranking.damage).toBe(result.damage.mean);
 		// The target has 15 wounds, which takes this many units like it on average.
@@ -525,9 +525,41 @@ describe("a ranked unit", () => {
 			],
 		});
 
-		expect(rankUnit(createBattle(), spores)?.weapons).toEqual([
+		expect(rankUnit(createBattle(), spores)?.weapons).toMatchObject([
 			{ name: "Floating Death" },
 		]);
+	});
+
+	test("says how much of the damage each of them does", () => {
+		const unit = createTroop([
+			{
+				name: "Plasma gun",
+				profiles: [PLASMA],
+				replaces: ["Rifle"],
+				limit: SERGEANT,
+			},
+		]);
+		const ranking = rankUnit(createBattle(), {
+			...unit,
+			abilities: [
+				{
+					name: "Exploding",
+					side: "attack",
+					effects: [{ type: "mortalWounds", value: 2, dice: 1 }],
+				},
+			],
+		});
+
+		expect(ranking?.weapons).toMatchObject([
+			{ name: "Exploding" },
+			{ name: "Rifle", count: 4 },
+			{ name: "Plasma gun", count: 1 },
+		]);
+		const damages = ranking?.weapons.map(({ damage }) => damage) ?? [];
+		for (const damage of damages) expect(damage).toBeGreaterThan(0);
+		expect(damages.reduce((sum, damage) => sum + damage, 0)).toBeCloseTo(
+			ranking?.damage ?? 0,
+		);
 	});
 
 	test("is left out if it can't attack", () => {
@@ -595,7 +627,7 @@ describe("a unit that characters can join", () => {
 		const [alone, led] = rankings;
 		expect(led?.points).toBe(130);
 		expect(led?.needed).toBeLessThan(alone?.needed ?? 0);
-		expect(led?.weapons).toEqual([
+		expect(led?.weapons).toMatchObject([
 			{ name: "Knife", count: 5 },
 			{ name: "Sword", count: 1 },
 		]);
@@ -653,8 +685,8 @@ describe("a unit that characters can join", () => {
 		const guide = createHero("Guide", 10, "1", { abilities: [STRENGTH] });
 		const [alone, led] = rankWith([guide], unit);
 
-		expect(alone?.weapons).toEqual([{ name: "Maul", count: 5 }]);
-		expect(led?.weapons).toEqual([
+		expect(alone?.weapons).toMatchObject([{ name: "Maul", count: 5 }]);
+		expect(led?.weapons).toMatchObject([
 			{ name: "Claws", count: 5 },
 			{ name: "Sword", count: 1 },
 		]);
@@ -753,7 +785,7 @@ describe("the units of a list", () => {
 
 		expect(count(equip(troop), "Plasma")).toBe(1);
 		expect(ranking?.unit).toEqual(squad);
-		expect(ranking?.weapons).toEqual([{ name: "Rifle", count: 5 }]);
+		expect(ranking?.weapons).toMatchObject([{ name: "Rifle", count: 5 }]);
 	});
 
 	test("are ranked on their own and with the character that needs the fewest points", () => {
@@ -1044,12 +1076,13 @@ describe("the saved attackers of an army", () => {
 		const fight = getFight(boosted);
 		const result = fight && simulate(fight);
 
-		expect(plain?.weapons).toEqual([{ name: "Rifle", count: 5 }]);
+		expect(plain?.weapons).toMatchObject([{ name: "Rifle", count: 5 }]);
 		expect(ranking?.saved).toBe("boosted");
 		expect(ranking?.unit).toEqual(attacker);
-		expect(ranking?.weapons).toEqual([
+		expect(ranking?.weapons).toMatchObject([
 			{ name: "Rifle", count: 5 },
-			{ name: "Hit harder" },
+			// What it adds is part of what the rifles do.
+			{ name: "Hit harder", damage: 0 },
 		]);
 		expect(ranking?.damage).toBe(result?.damage.mean);
 		expect(ranking?.destroyed).toBe(result?.destroyed);
@@ -1066,7 +1099,7 @@ describe("the saved attackers of an army", () => {
 			"saved",
 		);
 
-		expect(ranking?.weapons).toEqual([{ name: "Knife", count: 5 }]);
+		expect(ranking?.weapons).toMatchObject([{ name: "Knife", count: 5 }]);
 	});
 
 	test("are left out if they can't attack", () => {

@@ -2,7 +2,7 @@ import "@/styles/globals.css";
 
 import type { Metadata, Viewport } from "next";
 import { Mona_Sans } from "next/font/google";
-
+import { FIGHT_HASH, FIGHT_PATH } from "@/battle/share";
 import { OfflineSupport } from "@/components/offline-support";
 import { INSTALL_SCRIPT } from "@/lib/install";
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
@@ -13,6 +13,7 @@ import {
 	THEME_BACKGROUNDS,
 	THEME_SCRIPT,
 } from "@/lib/theme";
+import { UNITS_SCRIPT } from "@/lib/units";
 import { TRPCReactProvider } from "@/trpc/react";
 
 export const metadata: Metadata = {
@@ -42,8 +43,11 @@ export const viewport: Viewport = {
 	colorScheme: "light dark",
 };
 
-/** Marks the page before it's shown when the app remembers a fight, which the page then waits for. */
-const SAVED_FIGHT_SCRIPT = `try{if(localStorage.getItem(${JSON.stringify(BATTLE_KEY)}))document.documentElement.dataset.saved=""}catch{}`;
+/**
+ * Marks the page before it's shown if a fight opens in place of the units to choose from: one from its address, which
+ * the app has to load first, or else the one that the app remembers.
+ */
+const OPENING_SCRIPT = `try{if(location.hash.startsWith(${JSON.stringify(FIGHT_HASH)})||location.pathname.startsWith(${JSON.stringify(FIGHT_PATH)}))document.documentElement.dataset.opening="link";else if(localStorage.getItem(${JSON.stringify(BATTLE_KEY)}))document.documentElement.dataset.opening="remembered"}catch{}`;
 
 const mona = Mona_Sans({
 	subsets: ["latin"],
@@ -61,7 +65,8 @@ export default function RootLayout({
 				<script
 					// biome-ignore lint/security/noDangerouslySetInnerHtml: fixed scripts of our own
 					dangerouslySetInnerHTML={{
-						__html: SAVED_FIGHT_SCRIPT + THEME_SCRIPT + INSTALL_SCRIPT,
+						__html:
+							OPENING_SCRIPT + THEME_SCRIPT + INSTALL_SCRIPT + UNITS_SCRIPT,
 					}}
 				/>
 			</head>

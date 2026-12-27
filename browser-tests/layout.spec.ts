@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { EXAMPLE_IDS } from "@/battle/example";
 import { encodeFight, getFightPath } from "@/battle/share";
+import { getTargetPath, TARGETS_PATH } from "@/targets/page";
 import {
 	breakFight,
 	chooseUnit,
@@ -232,9 +233,25 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		await expect(picks).toHaveCount(3);
 		for (const pick of await picks.all()) await pick.click();
 	},
+	"a fight that's still loading": async (page) => {
+		// Its units never come.
+		await page.route("/units.json", () => {});
+		await page.goto(getFightPath("anything"));
+		await expect(page.getByText("Loading the fight…")).toBeVisible();
+	},
 	"the page of a crash": async (page) => {
 		await openFight(page);
 		await breakFight(page);
+	},
+	"the list of targets": (page) => page.goto(TARGETS_PATH),
+	"the best units against a target": (page) =>
+		page.goto(getTargetPath("long-names")),
+	"the best units of a chapter against a target": async (page) => {
+		await page.goto(getTargetPath("long-names"));
+		const menu = page.getByRole("button", { name: "Army: all" });
+		await menu.click();
+		await page.getByRole("option", { name: "Blood Angels" }).click();
+		await page.getByRole("button", { name: "Army: Blood Angels" }).click();
 	},
 	"How it works": (page) => page.goto("/how-it-works"),
 	"What's new": (page) => page.goto("/changelog"),

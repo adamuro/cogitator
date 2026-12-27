@@ -1,3 +1,5 @@
+import { EXAMPLE_IDS } from "@/battle/example";
+import { encodeFight, getFightAddress, getFightPath } from "@/battle/share";
 import {
 	breakFight,
 	chooseUnit,
@@ -5,6 +7,7 @@ import {
 	getFight,
 	getFigure,
 	getWindow,
+	holdBack,
 	importLists,
 	ON_PURPOSE,
 	openApp,
@@ -69,15 +72,7 @@ test("the example is one press away, and leads to the player's own units", async
 test("nothing asks for a weapon while the first result is on its way", async ({
 	page,
 }) => {
-	// The script that plays out the fights only comes once the test lets it.
-	let send = () => {};
-	const isSent = new Promise<void>((resolve) => {
-		send = resolve;
-	});
-	await page.route("**/turbopack-worker-*", async (route) => {
-		await isSent;
-		await route.continue();
-	});
+	const send = await holdBack(page, "**/turbopack-worker-*");
 	await openApp(page);
 	await page.getByRole("button", { name: "See an example" }).click();
 	await expect(page.getByText("Playing out the fight…")).toBeVisible();
@@ -87,6 +82,64 @@ test("nothing asks for a weapon while the first result is on its way", async ({
 	send();
 	await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
 	await expect(page.getByText("Playing out the fight…")).toBeHidden();
+});
+
+for (const [link, getAddress] of [
+	["a shared link", getFightPath],
+	["a link from Best units", getFightAddress],
+] as const) {
+	test(`${link} says that its fight is loading, from the first moment until it's there`, async ({
+		page,
+	}) => {
+		const code = await encodeFight({
+			v: 1,
+			u: [[EXAMPLE_IDS.attacker], ["nobz"]],
+			g: [null, null],
+		});
+		const loading = page.getByText("Loading the fight…");
+		let asked = 0;
+		page.on("request", (request) => {
+			if (request.url().endsWith("/units.json")) asked++;
+		});
+		const sendScripts = await holdBack(page, "**/_next/static/chunks/*.js");
+		const sendUnits = await holdBack(page, "/units.json");
+		await page.goto(getAddress(code), { waitUntil: "commit" });
+		await expect(loading).toBeVisible();
+		await expect(page.getByText("Who attacks?")).toBeHidden();
+		// The units are on their way before the app can ask for them.
+		await expect.poll(() => asked).toBe(1);
+
+		// The app has loaded once it asks for what plays out the fights, and then waits for the units.
+		const simulation = page.waitForRequest("**/turbopack-worker-*");
+		sendScripts();
+		await simulation;
+		await expect(loading).toBeVisible();
+		sendUnits();
+		await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+		await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
+		await expect(loading).toBeHidden();
+		// It didn't ask for them again.
+		expect(asked).toBe(1);
+	});
+}
+
+test("a link from Best units also opens where the app is open already", async ({
+	page,
+}) => {
+	const open = async (defender: string) => {
+		const code = await encodeFight({
+			v: 1,
+			u: [[EXAMPLE_IDS.attacker], [defender]],
+			g: [null, null],
+		});
+		await page.goto(getFightAddress(code));
+	};
+	await openApp(page);
+	await open("nobz");
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+	await expect(getFigure(page, "destroyed")).toBeVisible();
+	await open("captain");
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Captain");
 });
 
 test("what plays out the fights loads before there's one", async ({ page }) => {

@@ -10,6 +10,7 @@ import {
 import { useMemo, useState } from "react";
 import { ATTACK_TYPES } from "@/battle/describe";
 import { formatChance, formatCount } from "@/battle/outcome";
+import { formatPoints } from "@/battle/points";
 import {
 	getAttackingArmy,
 	getCandidates,
@@ -517,13 +518,6 @@ function RankedUnit({
 			)}
 		</button>
 	);
-}
-
-/** Points are whole numbers. Of very many, only the size matters, such as "1.2m". */
-function formatPoints(points: number): string {
-	return points < 100_000
-		? Math.round(points).toLocaleString("en-GB")
-		: points.toLocaleString("en-GB", { notation: "compact" });
 }
 
 interface ValueProps {

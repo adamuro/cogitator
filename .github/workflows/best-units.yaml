@@ -1,0 +1,75 @@
+name: Best units
+
+# Works out the best units against each target again every week, which takes about an hour, and then redeploys the app.
+# Nothing is committed: the numbers are a file of the "best-units" release, which every build of the app downloads.
+# If something fails, GitHub sends an email, and the app keeps the numbers that it has.
+on:
+  schedule:
+    - cron: "0 7 * * 1" # Mondays at 07:00 UTC, after the unit data
+  # So that a new target doesn't wait until Monday.
+  push:
+    branches: [main]
+    paths: ["src/targets/*"]
+  workflow_dispatch:
+
+# The numbers of an older run would be out of date.
+concurrency:
+  group: best-units
+  cancel-in-progress: true
+
+jobs:
+  best-units:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # For the release.
+    steps:
+      # Only the step of the release gets the token that can write.
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the unit data
+        run: npm run update-units
+
+      # They only say on which day each target last changed, so it goes on without them.
+      - name: Download the numbers of the last run
+        continue-on-error: true
+        run: npm run download-targets
+
+      - name: Work out the best units
+        run: npm run update-targets
+
+      - name: Check the numbers
+        run: npx jest src/targets
+
+      - name: Attach the numbers to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: >-
+            The numbers of the [Best units](https://www.cogitator.pro/best-units-against) pages.
+            A workflow replaces them every Monday, and every build of the app downloads them.
+        run: |
+          gzip --best best-units.json
+          gh release view best-units > /dev/null ||
+            gh release create best-units --title "Best units" --notes "$NOTES" --latest=false
+          gh release upload best-units best-units.json.gz --clobber
+
+      - name: Trigger a Vercel deployment
+        env:
+          DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::error::Add the URL of a Vercel deploy hook as the VERCEL_DEPLOY_HOOK secret."
+            exit 1
+          fi
+          curl --fail --silent --show-error --request POST "$DEPLOY_HOOK"

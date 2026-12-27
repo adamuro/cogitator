@@ -25,18 +25,20 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 
 ## Commands
 
-| Command                | What it does                                                                                         |
-| ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| `npm run dev`          | Starts the development server.                                                                       |
-| `npm test`             | Runs the tests with Jest.                                                                            |
-| `npm run test:browser` | Runs the tests in a browser. See [Tests in a browser](#tests-in-a-browser).                          |
-| `npm run typecheck`    | Checks the types of the app and of the service worker.                                               |
-| `npm run check`        | Lints and checks the formatting with Biome. `npm run check:write` fixes what it can.                 |
-| `npm run update-units` | Downloads the unit data and checks it. See [Unit data](#unit-data).                                  |
-| `npm run check-rules`  | Compares the core rules with the version that the simulation follows. See [Core rules](#core-rules). |
-| `npm run changelog`    | Links the new lines of `CHANGELOG.md` to their commits. See [Changelog](#changelog).                 |
-| `npm run preview`      | Builds the app and serves the build, which is the only way to try the service worker.                |
-| `npm run db:push`      | Creates or changes the tables of the database to match `src/server/db/schema.ts`.                    |
+| Command                    | What it does                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `npm run dev`              | Starts the development server.                                                                       |
+| `npm test`                 | Runs the tests with Jest.                                                                            |
+| `npm run test:browser`     | Runs the tests in a browser. See [Tests in a browser](#tests-in-a-browser).                          |
+| `npm run typecheck`        | Checks the types of the app and of the service worker.                                               |
+| `npm run check`            | Lints and checks the formatting with Biome. `npm run check:write` fixes what it can.                 |
+| `npm run update-units`     | Downloads the unit data and checks it. See [Unit data](#unit-data).                                  |
+| `npm run download-targets` | Downloads the numbers of the best units. See [Best units](#best-units).                              |
+| `npm run update-targets`   | Works out the numbers of the best units again.                                                       |
+| `npm run check-rules`      | Compares the core rules with the version that the simulation follows. See [Core rules](#core-rules). |
+| `npm run changelog`        | Links the new lines of `CHANGELOG.md` to their commits. See [Changelog](#changelog).                 |
+| `npm run preview`          | Builds the app and serves the build, which is the only way to try the service worker.                |
+| `npm run db:push`          | Creates or changes the tables of the database to match `src/server/db/schema.ts`.                    |
 
 ## Where things are
 
@@ -46,12 +48,13 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 | `src/catalogue`          | The units of the game: the search, and the import of the Wahapedia tables, which reads rules into effects. |
 | `src/battle`             | The units as the player has set them up, and what the simulation needs to know about them.                 |
 | `src/lists`              | Reading army lists and matching them to the catalogue.                                                     |
+| `src/targets`            | The best units against each target that has a page: which targets, and how the units are picked.           |
 | `src/components/battle`  | The page, and the panels of both sides.                                                                    |
 | `src/components/results` | The charts and tables.                                                                                     |
 | `src/app`                | The pages and API routes of Next.js.                                                                       |
 | `src/server`             | Accounts, saved fights and the database.                                                                   |
 | `browser-tests`          | The tests in a browser. See [Tests in a browser](#tests-in-a-browser).                                     |
-| `scripts`                | The unit data update, the core rules check and the links of the changelog.                                 |
+| `scripts`                | The updates of the unit data and the best units, the core rules check and the links of the changelog.      |
 | `public/sw.js`           | The service worker. See [Without a connection](#without-a-connection).                                     |
 
 Tests are in a `tests` folder next to the code that they're for. How the parts work together is in [architecture.md](architecture.md).
@@ -64,7 +67,7 @@ Tests are in a `tests` folder next to the code that they're for. How the parts w
 npx playwright install --with-deps chromium webkit
 ```
 
-The tests are in `browser-tests`, with a few units and army lists of their own, so they need neither the unit data nor `.env`, and they never reach a database. Each of them also fails if there's an error in the console.
+The tests are in `browser-tests`, with a few units, army lists and targets of their own, so they need neither the unit data, the numbers of the best units nor `.env`, and they never reach a database. Each of them also fails if there's an error in the console.
 
 `layout.spec.ts` opens every page and window at eight sizes, from a small phone to a large screen, and looks for what's wrong on any of them ([layout.ts](../browser-tests/layout.ts)): text that's cut off, sticks out of its button or covers other text, buttons that can't be pressed or aren't level with the one next to them, fields that iPhones zoom in on, and windows that don't fit. Its units, models, weapons and rules have the longest names of real ones ([long-names.ts](../browser-tests/long-names.ts)), which run out of room first. A new page or window only needs a line in its list. It doesn't compare pictures, which look different on every system.
 
@@ -91,6 +94,20 @@ npm run update-units && npm run build
 
 Without the files, players can still create custom units.
 
+## Best units
+
+The [Best units](https://www.cogitator.pro/best-units-against) pages are built from `best-units.json`, which has the numbers of every target. It isn't in git either, since it's large and changes every week. `npm run download-targets` gets the latest one, and a deployment does that before the build. Without the file, the app has no such pages.
+
+The "Best units" workflow makes the file every Monday, which takes about an hour, attaches it to the [best-units release](https://github.com/adamuro/cogitator/releases/tag/best-units) and redeploys the site. It commits nothing. It also runs for each push that changes `src/targets`, and can be started by hand from the Actions tab, such as after a change of the simulation or the ranking, which the pages would otherwise follow on the next Monday.
+
+To see a change on your own computer, run `npm run update-targets` after `npm run update-units`. It uses all processors, and can do just some of the targets, by the ends of their addresses:
+
+```sh
+npm run update-targets -- boyz mortarion
+```
+
+To add a target, put it in [src/targets/list.ts](../src/targets/list.ts). It gets its page once the workflow is done. A target that's gone from the unit data loses its page.
+
 ## Core rules
 
 The core rules, such as the attack sequence, cover and the weapon abilities, are written into `src/simulation`, so updating the unit data doesn't bring new ones. `npm run check-rules` compares the [core rules](https://wahapedia.ru/wh40k11ed/the-rules/core-rules/) and their [appendix](https://wahapedia.ru/wh40k11ed/the-rules/rules-appendix/) with the version that the simulation was last checked against, errata and FAQs included, and lists what's different. Once the simulation follows the new rules, `npm run check-rules -- --update` saves that version in `scripts/core-rules.json`. The file only has hashes, because the text belongs to Games Workshop.
@@ -105,12 +122,12 @@ How the simulation reads the rules is in [rules.md](rules.md).
 
 ## Without a connection
 
-Built apps register `public/sw.js`, a service worker that keeps the app working once it has been opened. It saves the pages, the unit data and every file that they need, and updates them whenever the network answers within 3 seconds. Phones can install the app from the browser's menu, with the manifest in `src/app/manifest.ts`. Offline, links to fights still open, and signed-in players see the fights that their account had when it was last reached, but can't change them.
+Built apps register `public/sw.js`, a service worker that keeps the app working once it has been opened. It saves the unit data, every page but those of the best units, and every file that they need, and updates them whenever the network answers within 3 seconds. Phones can install the app from the browser's menu, with the manifest in `src/app/manifest.ts`. Offline, links to fights still open, and signed-in players see the fights that their account had when it was last reached, but can't change them.
 
 `npm run dev` removes the service worker. On localhost it waits for the server however long it takes, so the development server always takes over from `npm run preview`. `npm run typecheck` also checks the service worker, with `tsconfig.sw.json`.
 
 ## Deploying
 
-The site runs on Vercel, where `vercel.json` downloads the unit data before each build. The "Update units" workflow checks the data every Monday and then redeploys, so that new rules arrive without a code change. If the data isn't right, it fails instead, so that GitHub sends an email, and the page of the run shows what's wrong. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab.
+The site runs on Vercel, where `vercel.json` downloads the unit data and the numbers of the [best units](#best-units) before each build. The "Update units" workflow checks the data every Monday and then redeploys, so that new rules arrive without a code change. If the data isn't right, it fails instead, so that GitHub sends an email, and the page of the run shows what's wrong. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab. The "Best units" workflow uses the same deploy hook.
 
 The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request, and the tests in a browser in jobs of their own, one for each engine.

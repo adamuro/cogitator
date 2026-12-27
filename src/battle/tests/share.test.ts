@@ -3,9 +3,11 @@ import type { Stratagem, Unit } from "@/catalogue/types";
 import { NO_DETACHMENTS } from "../detachments";
 import {
 	describeFight,
+	getFightAddress,
 	getFightPath,
 	isSharedFight,
 	openFight,
+	readFightHash,
 	readFightPath,
 	rebuildFight,
 	shareFight,
@@ -266,5 +268,19 @@ describe("A link to a fight", () => {
 		expect(readFightPath("/fight/")).toBeUndefined();
 		expect(readFightPath("/fight/abc/opengraph-image")).toBeUndefined();
 		expect(readFightPath("/privacy")).toBeUndefined();
+	});
+});
+
+describe("The address of the first page", () => {
+	test("opens a fight with the code of a link to it", () => {
+		const address = new URL(getFightAddress("a-b_c"), "https://example.com");
+		expect(address.pathname).toBe("/");
+		expect(readFightHash(address.hash)).toBe("a-b_c");
+	});
+
+	test("opens none otherwise", () => {
+		for (const hash of ["", "#", "#fight", "#fight=", "#other=a-b_c"]) {
+			expect(readFightHash(hash)).toBeUndefined();
+		}
 	});
 });

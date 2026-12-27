@@ -167,7 +167,10 @@ function inspect({ width, height }: { width: number; height: number }) {
 	const lines: {
 		node: Node;
 		text: string;
+		/** The part that's on show. */
 		box: Box;
+		/** How high all of it is. */
+		height: number;
 		layer: Element | null;
 	}[] = [];
 	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -192,7 +195,13 @@ function inspect({ width, height }: { width: number; height: number }) {
 			if (button && isCutOff(rest, button.getBoundingClientRect())) {
 				problems.add(`${text} sticks out of its button`);
 			}
-			lines.push({ node, text, box, layer: getLayer(parent) });
+			lines.push({
+				node,
+				text,
+				box,
+				height: line.height,
+				layer: getLayer(parent),
+			});
 		}
 	}
 	lines.sort((a, b) => a.box.top - b.box.top);
@@ -202,10 +211,8 @@ function inspect({ width, height }: { width: number; height: number }) {
 			// A name that ends with three dots has its line twice: with them, and all of it.
 			if (other.node === one.node || other.layer !== one.layer) continue;
 			const shared = intersect(one.box, other.box);
-			const lower = Math.min(
-				one.box.bottom - one.box.top,
-				other.box.bottom - other.box.top,
-			);
+			// Lines of a text overlap a little, which is most of what's left of one that's nearly scrolled away.
+			const lower = Math.min(one.height, other.height);
 			if (
 				shared.right - shared.left > 2 &&
 				shared.bottom - shared.top > lower * 0.4

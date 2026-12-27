@@ -23,11 +23,13 @@
 		"db:push": "drizzle-kit push",
 		"db:studio": "drizzle-kit studio",
 		"dev": "next dev",
+		"download-targets": "tsx scripts/download-targets.ts",
 		"preview": "next build && next start",
 		"start": "next start",
 		"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.sw.json",
 		"test": "jest",
 		"test:browser": "playwright test",
+		"update-targets": "tsx scripts/update-targets.ts",
 		"update-units": "tsx scripts/update-units.ts"
 	},
 	"dependencies": {

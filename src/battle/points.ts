@@ -46,6 +46,13 @@ function getPartPoints(
 	return price ? price.cost + extra : null;
 }
 
+/** Points are whole numbers. Of very many, only the size matters, such as "1.2m". */
+export function formatPoints(points: number): string {
+	return points < 100_000
+		? Math.round(points).toLocaleString("en-GB")
+		: points.toLocaleString("en-GB", { notation: "compact" });
+}
+
 function addUp(values: (number | null)[]): number | null {
 	return values.reduce(
 		(sum, value) => (sum === null || value === null ? null : sum + value),

@@ -50,15 +50,36 @@ export function encodeFight(fight: SharedFight): Promise<string> {
 	return encode(JSON.stringify(fight));
 }
 
+/** What the address of a link to a fight starts with. */
+export const FIGHT_PATH = "/fight/";
+
 /** The address of a link to a fight, from the code of the fight. */
 export function getFightPath(code: string): string {
-	return `/fight/${code}`;
+	return `${FIGHT_PATH}${code}`;
 }
 
 /** The code of the fight in the address of a link to it, or undefined for any other address. */
 export function readFightPath(pathname: string): string | undefined {
 	const [, code] = /^\/fight\/([^/]+)$/.exec(pathname) ?? [];
 	return code;
+}
+
+/** What the address of the first page ends with if it opens a fight. */
+export const FIGHT_HASH = "#fight=";
+
+/**
+ * The address of the first page that opens a fight, from the code of the fight. It has no preview, unlike the links that
+ * players share, so the server doesn't have to play out each of the many fights that a page can link to.
+ */
+export function getFightAddress(code: string): string {
+	return `/${FIGHT_HASH}${code}`;
+}
+
+/** The code of the fight at the end of an address, or undefined if there's none. */
+export function readFightHash(hash: string): string | undefined {
+	return hash.startsWith(FIGHT_HASH)
+		? hash.slice(FIGHT_HASH.length) || undefined
+		: undefined;
 }
 
 /** Opens the fight of a link with the current rules. Throws if the link is broken. */

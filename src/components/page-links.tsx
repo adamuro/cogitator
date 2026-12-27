@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { TEXT_LINK } from "@/components/ui/text-link";
+import { TARGETS_PATH } from "@/targets/page";
 
 interface LegalLinksProps {
 	/** Opens them in a tab of their own, for players in the middle of something. */
@@ -21,12 +22,15 @@ export function LegalLinks({ isNewTab = false }: LegalLinksProps) {
 	);
 }
 
-/** Every page of text, which the ends of pages link to. */
+/** The pages next to the app, which the ends of pages link to. */
 export function PageLinks() {
 	return (
 		<div className="flex flex-wrap gap-x-4 gap-y-1">
 			<Link href="/how-it-works" className={TEXT_LINK}>
 				How it works
+			</Link>
+			<Link href={TARGETS_PATH} className={TEXT_LINK}>
+				Best units
 			</Link>
 			<Link href="/changelog" className={TEXT_LINK}>
 				What's new

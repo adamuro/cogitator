@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, test } from "@jest/globals";
 import sitemap from "@/app/sitemap";
+import { TARGETS_PATH } from "@/targets/page";
 
 const ORIGIN = "https://cogitator.test";
 /** Where developers run the app. */
@@ -262,13 +263,18 @@ describe("The service worker", () => {
 		expect(isPage("/api/trpc/fights.list")).toBe(false);
 	});
 
-	test("shows every page of the sitemap", () => {
+	test("shows every page of the sitemap, but the best units need a connection", () => {
 		const { call } = startWorker();
 		const pages = sitemap().map(({ url }) => new URL(url).pathname);
 		expect(pages).toContain("/how-it-works");
-		expect(
-			pages.filter((path) => !call<boolean>("isPage", new URL(path, ORIGIN))),
-		).toEqual([]);
+		const unsaved = pages.filter(
+			(path) => !call<boolean>("isPage", new URL(path, ORIGIN)),
+		);
+		// There are far too many of them to save, and the app itself has the same.
+		expect(unsaved).toContain(TARGETS_PATH);
+		expect(unsaved.filter((path) => !path.startsWith(TARGETS_PATH))).toEqual(
+			[],
+		);
 	});
 
 	test("saves every file that the saved pages need, and deletes the others", async () => {

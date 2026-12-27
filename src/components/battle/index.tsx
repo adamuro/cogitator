@@ -58,6 +58,7 @@ import { FIRST_SECTIONS, type Sections } from "@/battle/sections";
 import {
 	describeFight,
 	openFight,
+	readFightHash,
 	readFightPath,
 	rebuildFight,
 } from "@/battle/share";
@@ -95,6 +96,7 @@ import { SequenceResults } from "@/components/results/sequence-results";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import { type Toast, ToastProvider, useToast } from "@/components/ui/toast";
+import { Working } from "@/components/ui/working";
 import { pickAttack, useAnalysis, useSequence } from "@/hooks/analysis";
 import {
 	useCatalogue,
@@ -269,7 +271,6 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const sections = storedSections ?? FIRST_SECTIONS;
 	const changeSections = (side: Side, changed: Sections) =>
 		setSections({ ...sections, [side]: changed });
-	const example = useMemo(() => createExample(datasheets), [datasheets]);
 	/** Whether the player opened the example, and hasn't put other units in it or opened another fight since. */
 	const [isExampleOpen, setExampleOpen] = useStoredState(EXAMPLE_KEY, false);
 	useEffect(() => {
@@ -428,6 +429,13 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		setAside(swapped[1]);
 	};
 	const isOpening = sharing === "opening";
+	// Setting the example up takes a moment. The first page does it before the player asks for it, but a fight that opens
+	// with the page shouldn't have to wait for that.
+	const isFirstPage = !isOpening && !attacker && !defender;
+	const example = useMemo(
+		() => (isFirstPage ? createExample(datasheets) : null),
+		[isFirstPage, datasheets],
+	);
 	const { analysis: latest, isFailed } = useAnalysis(attack);
 	const sequence = useSequence(isSeveral ? attacks : null);
 	// What an attacker does on its own is known once all of them are, so that choosing another one shows it at once.
@@ -622,13 +630,16 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		canSignIn: providers.length > 0,
 	};
 
+	// What goes with a fight that's there already isn't shown until the app has loaded and knows that one opens.
+	const hiddenForLink = !stored && "in-data-[opening=link]:invisible";
+
 	return (
-		// The script in the layout marks a remembered fight before the page is shown. The page then waits for the fight
-		// instead of flashing the first page, and without one it shows at once.
+		// The script in the layout marks the page before it's shown if a fight opens in it, so that the first page doesn't
+		// flash up. A remembered fight is there in a moment, and one from a link takes longer, so the page says so.
 		<div
 			className={cn(
 				"transition-opacity duration-300",
-				!stored && "in-data-saved:opacity-0",
+				!stored && "in-data-[opening=remembered]:opacity-0",
 			)}
 		>
 			{/*
@@ -642,7 +653,12 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			>
 				{!isOpening && (
 					<>
-						<div className="col-start-1 row-start-1 justify-self-start md:hidden">
+						<div
+							className={cn(
+								"col-start-1 row-start-1 justify-self-start md:hidden",
+								hiddenForLink,
+							)}
+						>
 							<MobileMenu
 								ref={menuButton}
 								back={
@@ -659,7 +675,12 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								lists={myListsProps}
 							/>
 						</div>
-						<div className="col-start-1 row-start-1 hidden max-w-full min-w-0 justify-self-start md:flex">
+						<div
+							className={cn(
+								"col-start-1 row-start-1 hidden max-w-full min-w-0 justify-self-start md:flex",
+								hiddenForLink,
+							)}
+						>
 							{/* Only their icons on tablets while the way back is there, which leaves it room. */}
 							<MyLists {...myListsProps}>
 								<Button
@@ -754,7 +775,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 						variant="ghost"
 						size="icon-sm"
 						aria-label="Close"
-						onClick={() => setSharing("opened")}
+						onClick={() => setSharing("none")}
 					>
 						<X />
 					</Button>
@@ -779,11 +800,15 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					</Button>
 				</div>
 			)}
-			{isOpening ? (
-				<main className="px-5 pt-10 text-muted-foreground">
+			{/* The same one before and after the app has loaded, so that the cog keeps turning. */}
+			{(isOpening || !stored) && (
+				<Working
+					className={cn(!isOpening && "hidden in-data-[opening=link]:grid")}
+				>
 					Loading the fight…
-				</main>
-			) : attacker && defender ? (
+				</Working>
+			)}
+			{isOpening ? null : attacker && defender ? (
 				<main
 					style={
 						{
@@ -949,7 +974,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								isOutdated={sequence.analysis.attacks !== attacks}
 							/>
 						) : (isAlone ? [attack] : attacks).some(getFight) ? (
-							<FirstResult />
+							<FirstResult isContinued={sharing === "opened"} />
 						) : (
 							<Message>
 								{facts.attackerEngaged || facts.targetEngaged
@@ -962,7 +987,12 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 					</section>
 				</main>
 			) : (
-				<main className="flex min-h-[calc(100dvh-3.5rem)] flex-col px-5 pt-10">
+				<main
+					className={cn(
+						"flex min-h-[calc(100dvh-3.5rem)] flex-col px-5 pt-10",
+						!stored && "in-data-[opening=link]:hidden",
+					)}
+				>
 					<div className="mb-6 space-y-3">
 						{attacker ? (
 							<>
@@ -1060,7 +1090,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	);
 }
 
-type Sharing = "opening" | "opened" | "failed";
+/** How far the fight of a link is, if there is one. */
+type Sharing = "none" | "opening" | "opened" | "failed";
 
 /**
  * Opens the fight of a link once the catalogue has loaded, in place of the saved one. The address is then
@@ -1075,19 +1106,29 @@ function useSharedFight(
 ) {
 	const { isError } = useCatalogue();
 	const [code, setCode] = useState(shared);
-	const [sharing, setSharing] = useState<Sharing>(
-		shared ? "opening" : "opened",
-	);
+	const [sharing, setSharing] = useState<Sharing>(shared ? "opening" : "none");
 	const isStarted = useRef(false);
 
-	// Without a connection, a link shows the app's first page, which finds the fight in the address.
+	// The pages of the best units link to the first page with a fight in its address. Without a connection, a link that
+	// a player shared shows the first page too.
 	useEffect(() => {
 		if (shared) return;
-		const found = readFightPath(window.location.pathname);
+		const { pathname, hash } = window.location;
+		const found = readFightPath(pathname) ?? readFightHash(hash);
 		if (!found) return;
 		setCode(found);
 		setSharing("opening");
 	}, [shared]);
+
+	// Browsers don't load anything for a link that only changes the end of the address, as when the player pastes one
+	// from the best units where the app is open already.
+	useEffect(() => {
+		const reload = () => {
+			if (readFightHash(window.location.hash)) window.location.reload();
+		};
+		window.addEventListener("hashchange", reload);
+		return () => window.removeEventListener("hashchange", reload);
+	}, []);
 
 	useEffect(() => {
 		if (!code || !open || isStarted.current) return;
@@ -1121,14 +1162,27 @@ function Message({ children }: { children: ReactNode }) {
 	return <p className="p-5 text-muted-foreground">{children}</p>;
 }
 
+interface FirstResultProps {
+	/** Whether the player has been waiting for the fight itself already. */
+	isContinued: boolean;
+}
+
 /**
  * Keeps the place of the first result until it's there, so that the footer doesn't show up there for a moment. That's
- * soon, so it only says what's going on if it takes longer, as on slow phones.
+ * soon, so it only says what's going on if it takes longer, as on slow phones, or if the page said that it's loading
+ * just before.
  */
-function FirstResult() {
+function FirstResult({ isContinued }: FirstResultProps) {
 	return (
-		<div className="min-h-dvh animate-in delay-700 duration-300 fill-mode-backwards fade-in">
-			<Message>Playing out the fight…</Message>
+		<div className="min-h-dvh">
+			<Working
+				className={cn(
+					!isContinued &&
+						"animate-in delay-700 duration-300 fill-mode-backwards fade-in",
+				)}
+			>
+				Playing out the fight…
+			</Working>
 		</div>
 	);
 }

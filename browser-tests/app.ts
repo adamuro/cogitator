@@ -102,6 +102,22 @@ export async function read(locator: Locator): Promise<string> {
 	return (await locator.textContent())?.trim() ?? "";
 }
 
+/** Holds back what the page asks for at some addresses, until the test calls the function that this returns. */
+export async function holdBack(
+	page: Page,
+	url: Parameters<Page["route"]>[0],
+): Promise<() => void> {
+	let send = () => {};
+	const isSent = new Promise<void>((resolve) => {
+		send = resolve;
+	});
+	await page.route(url, async (route) => {
+		await isSent;
+		await route.fallback();
+	});
+	return send;
+}
+
 /** Goes back, as with the button or a swipe of a phone. */
 export async function goBack(page: Page) {
 	// Players take longer than this to go back after they close something, which the browser has to catch up with first.
