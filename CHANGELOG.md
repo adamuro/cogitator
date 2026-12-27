@@ -2,6 +2,11 @@
 
 What changed in Cogitator, newest first. Each line links to the commits that made it. The units and their rules also update every Monday, and those updates aren't listed here. The [What's new](https://www.cogitator.pro/changelog) page of the site shows the same lines, apart from those for developers.
 
+## 2026-12-28
+
+- The first result of a visit shows sooner, because what plays out the fights already loads while you choose the units.
+- A fight that couldn't be played out, because the connection was lost for example, is tried again with your next change.
+
 ## 2026-12-26
 
 - Going back, with the button or a swipe on phones, closes the window or the menu that's open, or returns to the units and armies that you chose from, as far down the list as you were. Before, it left Cogitator. Going forward, or the cross next to the search, brings the fight back as you set it up. ([7698b0b])
@@ -9,13 +14,13 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - Report a bug, the bug at the top of the page (in the menu on phones), opens a form on GitHub with the link to the fight on show filled in. ([31372f9])
 - My lists comes first now, at the top of the page and in the menu on phones. ([31372f9])
 - In My lists on phones, the buttons above a list's units no longer stick out of the window when the defender has a long name. ([8cf720a])
-- A fight no longer asks you to add a weapon for a moment before its first result shows.
-- On phones, the question on the start page no longer makes the page wider than the screen when a unit's name has a very long word, such as Technoarcheologist.
-- On phones, the names below a chart have a line each when they're too long to fit next to each other, such as those of units with a character.
+- A fight no longer asks you to add a weapon for a moment before its first result shows. ([1b2b18c])
+- On phones, the question on the start page no longer makes the page wider than the screen when a unit's name has a very long word, such as Technoarcheologist. ([1b2b18c])
+- On phones, the names below a chart have a line each when they're too long to fit next to each other, such as those of units with a character. ([1b2b18c])
 - If Cogitator ever crashes, the page that says so has Report a bug too. It fills in what went wrong and the link to the fight, so that the crash can be found and fixed. ([40dc0fe])
 - Install the app, in the menu on phones, puts Cogitator on the home screen. On Android, your browser asks you right away, and on iPhones the menu shows the two steps. ([40dc0fe])
 - For developers: the icon for tabs is 17 kB instead of 107, a tenth of what a first visit downloads. ([40dc0fe])
-- For developers: the browser tests that check that everything fits every screen use the longest names of real units, models, weapons and rules, which run out of room first.
+- For developers: the browser tests that check that everything fits every screen use the longest names of real units, models, weapons and rules, which run out of room first. ([1b2b18c])
 - For developers: `npm run update-units` checks the data before it saves any of it. If a table isn't complete, or there's far less of anything than before, it says what's wrong and the site stays as it is. The weekly update does the same before it deploys, so that GitHub sends an email. Reading the export takes 8 seconds instead of 18. ([1cebc17])
 
 ## 2026-12-25
@@ -146,6 +151,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 [7698b0b]: https://github.com/adamuro/cogitator/commit/7698b0b
 [31372f9]: https://github.com/adamuro/cogitator/commit/31372f9
 [8cf720a]: https://github.com/adamuro/cogitator/commit/8cf720a
+[1b2b18c]: https://github.com/adamuro/cogitator/commit/1b2b18c
 [40dc0fe]: https://github.com/adamuro/cogitator/commit/40dc0fe
 [1cebc17]: https://github.com/adamuro/cogitator/commit/1cebc17
 [02cceb5]: https://github.com/adamuro/cogitator/commit/02cceb5

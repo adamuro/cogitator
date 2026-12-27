@@ -89,6 +89,34 @@ test("nothing asks for a weapon while the first result is on its way", async ({
 	await expect(page.getByText("Playing out the fight…")).toBeHidden();
 });
 
+test("what plays out the fights loads before there's one", async ({ page }) => {
+	const script = page.waitForRequest("**/turbopack-worker-*");
+	await openApp(page);
+	await script;
+});
+
+test("a fight that couldn't be played out is tried again with the next change", async ({
+	page,
+}) => {
+	// The script that plays out the fights is broken when the page opens, and for the first fight.
+	let sent = 0;
+	await page.route("**/turbopack-worker-*", (route) =>
+		++sent <= 2
+			? route.fulfill({
+					contentType: "text/javascript",
+					body: `throw new Error("${ON_PURPOSE}")`,
+				})
+			: route.continue(),
+	);
+	await openApp(page);
+	await expect.poll(() => sent).toBe(1);
+	await page.getByRole("button", { name: "See an example" }).click();
+	await expect(page.getByText("can't be simulated")).toBeVisible();
+
+	await pressInHeader(page, "Swap sides");
+	await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
+});
+
 test("a unit without a weapon for its attack asks for one", async ({
 	page,
 }) => {
@@ -209,11 +237,14 @@ test("a crash is reported with what went wrong and the fight, which then makes w
 	await expect(
 		page.getByRole("heading", { name: "Who attacks?" }),
 	).toBeVisible();
+	await expect(page.getByRole("option").first()).toBeVisible();
 
 	// Whoever reads the report sees the same crash.
 	const link = new URL(address.searchParams.get("link") ?? "");
 	await page.goto(link.pathname);
-	await expect(report).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: "The Cogitator has failed" }),
+	).toBeVisible();
 });
 
 test("phones install the app from the menu", async ({

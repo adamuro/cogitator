@@ -35,7 +35,7 @@ interface AnalysisState<Analysis> {
 
 /** Simulates a battle in the background every time it changes. */
 export function useAnalysis(battle: Battle): AnalysisState<BattleAnalysis> {
-	const simulate = useSimulator();
+	const simulate = useSimulator(true);
 	const [analysis, setAnalysis] = useState<BattleAnalysis | null>(null);
 	const [failed, setFailed] = useState<Battle | null>(null);
 
@@ -110,21 +110,35 @@ export function useSequence(
 	return { analysis, isFailed: attacks !== null && failed === attacks };
 }
 
+const startWorker = () =>
+	new Worker(new URL("../simulation/worker.ts", import.meta.url));
+
 /**
  * Returns a function that simulates something in the background, or nothing. Only what was asked for last is answered,
  * in as many parts as it takes.
+ * @param isEarly Whether the worker starts before there's anything to simulate, so that the first result doesn't have to
+ * wait for its files too.
  */
-function useSimulator() {
+function useSimulator(isEarly = false) {
 	const worker = useRef<Worker>(null);
 	const lastId = useRef(0);
 
-	useEffect(
-		() => () => {
-			worker.current?.terminate();
-			worker.current = null;
-		},
-		[],
-	);
+	const stop = useCallback(() => {
+		worker.current?.terminate();
+		worker.current = null;
+	}, []);
+
+	useEffect(() => {
+		if (isEarly && !worker.current) {
+			worker.current = startWorker();
+			// The first fight tries again with another one, and says so if that fails too.
+			worker.current.onerror = (event) => {
+				event.preventDefault();
+				stop();
+			};
+		}
+		return stop;
+	}, [isEarly, stop]);
 
 	return useCallback(
 		(
@@ -134,17 +148,17 @@ function useSimulator() {
 			const id = ++lastId.current;
 			if (!simulated) return;
 
-			worker.current ??= new Worker(
-				new URL("../simulation/worker.ts", import.meta.url),
-			);
+			worker.current ??= startWorker();
 			worker.current.onmessage = ({
 				data,
 			}: MessageEvent<SimulationResponse>) => {
 				if (data.id === lastId.current) onResponse(data);
 			};
-			// Failures of the fights themselves come as messages. This is for the worker itself.
+			// Failures of the fights themselves come as messages. This is for the worker itself, so the next fight gets
+			// another one.
 			worker.current.onerror = (event) => {
 				event.preventDefault();
+				stop();
 				onResponse({ isFailed: true });
 			};
 			worker.current.postMessage({
@@ -152,6 +166,6 @@ function useSimulator() {
 				id,
 			} satisfies SimulationRequest);
 		},
-		[],
+		[stop],
 	);
 }
