@@ -4,11 +4,12 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 ## 2026-12-28
 
-- Best units, linked at the end of every page, shows which units of every army destroy a target with the fewest points, for 92 targets that you often meet, from Boyz to the Silent King. You can choose shooting or fighting and your army, and pressing a unit opens its fight.
+- Best units, linked at the end of every page, shows which units of every army destroy a target with the fewest points, for 92 targets that you often meet, from Boyz to the Silent King. You can choose shooting or fighting and your army, and pressing a unit opens its fight. ([8ab7e73])
 - The first result of a visit shows sooner, because what plays out the fights already loads while you choose the units. ([7038c6b])
-- A link to a fight says that the fight is loading, instead of showing a blank page first. The fight is also there a little sooner, because the units now load together with the app.
+- A link to a fight says that the fight is loading, instead of showing a blank page first. The fight is also there a little sooner, because the units now load together with the app. ([8ab7e73])
 - A fight that couldn't be played out, because the connection was lost for example, is tried again with your next change. ([7038c6b])
-- For developers: `npm run update-targets` works out the numbers of the Best units pages. A workflow does it every week and attaches them to a release, from where each build downloads them.
+- Saving a fight or a list to your account takes less time, because the server now runs next to its database, in Frankfurt.
+- For developers: `npm run update-targets` works out the numbers of the Best units pages. A workflow does it every week and attaches them to a release, from where each build downloads them. ([8ab7e73])
 
 ## 2026-12-26
 
@@ -151,6 +152,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
 
+[8ab7e73]: https://github.com/adamuro/cogitator/commit/8ab7e73
 [7038c6b]: https://github.com/adamuro/cogitator/commit/7038c6b
 [7698b0b]: https://github.com/adamuro/cogitator/commit/7698b0b
 [31372f9]: https://github.com/adamuro/cogitator/commit/31372f9

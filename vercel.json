@@ -1,4 +1,5 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
-	"buildCommand": "npm run update-units && npm run download-targets && npm run build"
+	"buildCommand": "npm run update-units && npm run download-targets && npm run build",
+	"regions": ["fra1"]
 }

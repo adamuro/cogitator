@@ -128,6 +128,8 @@ Built apps register `public/sw.js`, a service worker that keeps the app working 
 
 ## Deploying
 
-The site runs on Vercel, where `vercel.json` downloads the unit data and the numbers of the [best units](#best-units) before each build. The "Update units" workflow checks the data every Monday and then redeploys, so that new rules arrive without a code change. If the data isn't right, it fails instead, so that GitHub sends an email, and the page of the run shows what's wrong. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab. The "Best units" workflow uses the same deploy hook.
+The site runs on Vercel. `vercel.json` has it download the unit data and the numbers of the [best units](#best-units) before each build, and run its functions in Frankfurt, next to the database. A save takes several trips to the database, so the two belong together.
+
+The "Update units" workflow checks the data every Monday and then redeploys, so that new rules arrive without a code change. If the data isn't right, it fails instead, so that GitHub sends an email, and the page of the run shows what's wrong. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab. The "Best units" workflow uses the same deploy hook.
 
 The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request, and the tests in a browser in jobs of their own, one for each engine.
