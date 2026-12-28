@@ -114,7 +114,7 @@ export function UnitCards({ best, armies }: UnitCardsProps) {
 				>
 					<Button
 						variant="secondary"
-						aria-label={`Army: ${chosen?.name ?? "all"}`}
+						aria-label={`Army: ${chosen?.name ?? "All armies"}`}
 						className="min-w-0 justify-between sm:w-58"
 					>
 						<span className="truncate">{chosen?.name ?? "All armies"}</span>

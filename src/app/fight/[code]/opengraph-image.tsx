@@ -11,6 +11,7 @@ import {
 } from "@/battle/outcome";
 import type { FightPreview } from "@/battle/preview";
 import { BLADE } from "@/components/blade";
+import { formatFixed } from "@/lib/number";
 import { getFightPreview } from "@/server/fight-preview";
 
 export const alt =
@@ -274,7 +275,7 @@ function Total({ total, size }: { total: number; size: number }) {
 		<span
 			style={{ marginLeft: 14, fontSize: size, fontWeight: 600, color: MUTED }}
 		>
-			{`/ ${total.toLocaleString("en-GB")}`}
+			{`/ ${formatFixed(total)}`}
 		</span>
 	);
 }

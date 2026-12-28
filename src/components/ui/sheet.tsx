@@ -3,7 +3,7 @@
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import type * as React from "react";
 
-import { useWindow, WindowContext } from "@/hooks/back";
+import { useIsNeeded, useWindow, WindowContext } from "@/hooks/back";
 import { cn } from "@/lib/utils";
 
 /** A panel that slides in from the left edge, over the page, such as a menu on phones. Going back closes it. */
@@ -31,6 +31,7 @@ function SheetContent({
 	children,
 	...props
 }: React.ComponentProps<typeof SheetPrimitive.Content>) {
+	if (!useIsNeeded()) return null;
 	return (
 		<SheetPrimitive.Portal>
 			<SheetPrimitive.Overlay

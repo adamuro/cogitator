@@ -1,3 +1,4 @@
+import { formatFixed } from "@/lib/number";
 import { countModels, countWounds } from "@/simulation/groups";
 import type { Progress } from "@/simulation/progress";
 import type { Distribution, SimulationResult } from "@/simulation/types";
@@ -81,11 +82,7 @@ export function getChanceOfAtLeast(chances: number[], minimum: number): number {
 }
 
 export function formatNumber(value: number): string {
-	const digits = value < 99.95 ? 1 : 0;
-	return value.toLocaleString("en-GB", {
-		minimumFractionDigits: digits,
-		maximumFractionDigits: digits,
-	});
+	return formatFixed(value, value < 99.95 ? 1 : 0);
 }
 
 /** Chances below this are shown as "<1%". Results this unlikely are left out where they'd only take room. */
@@ -104,8 +101,7 @@ export function formatRange(low: number, high: number): string {
 
 /** Returns texts such as "1 model" and "3 models". */
 export function formatCount(count: number | string, noun: string): string {
-	const text =
-		typeof count === "number" ? count.toLocaleString("en-GB") : count;
+	const text = typeof count === "number" ? formatFixed(count) : count;
 	return `${text} ${noun}${text === "1" ? "" : "s"}`;
 }
 

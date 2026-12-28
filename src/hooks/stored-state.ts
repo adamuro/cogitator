@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import {
 	ACCOUNT_FIGHTS_KEY,
 	ACCOUNT_KEY,
@@ -18,7 +18,9 @@ export function useStoredState<T>(key: string, initial: T | (() => T)) {
 
 	useEffect(() => {
 		const stored = read(key) as T | null;
-		setState(stored ?? (isFunction(initial) ? initial() : initial));
+		const value = stored ?? (isFunction(initial) ? initial() : initial);
+		// Much of the page can change with it. React does that in small steps, so that phones still answer to touches.
+		startTransition(() => setState(value));
 	}, [key, initial]);
 
 	function setStoredState(value: T) {

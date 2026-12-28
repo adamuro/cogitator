@@ -4,6 +4,7 @@ import { Logo } from "@/components/logo";
 import { PageLinks } from "@/components/page-links";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { TEXT_LINK } from "@/components/ui/text-link";
+import { formatDay } from "@/lib/day";
 import { SITE_CONTACT } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -58,7 +59,7 @@ export function PageFrame({
 			<div className={cn("mx-auto px-5", className)}>{children}</div>
 			<footer
 				className={cn(
-					"mx-auto flex flex-wrap gap-x-6 gap-y-1 border-t px-5 py-5 text-xs text-muted-foreground",
+					"mx-auto flex flex-wrap gap-x-6 border-t px-5 py-4 text-xs/6 text-muted-foreground",
 					className,
 				)}
 			>
@@ -107,12 +108,5 @@ export function ContactEmail() {
 
 /** A day, given as YYYY-MM-DD, as the pages of text write it: 23 December 2026. */
 export function Day({ date }: { date: string }) {
-	return (
-		<time dateTime={date}>
-			{new Date(date).toLocaleDateString("en-GB", {
-				dateStyle: "long",
-				timeZone: "UTC",
-			})}
-		</time>
-	);
+	return <time dateTime={date}>{formatDay(date)}</time>;
 }

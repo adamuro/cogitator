@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { startTransition, useDeferredValue, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { ACCOUNT_KEY } from "@/lib/storage";
 
@@ -26,7 +26,9 @@ interface Session {
  * the session.
  */
 export function useSession(): Session {
-	const { data, error, isPending } = authClient.useSession();
+	// Much of the page changes once it's known. Deferred, React does that in small steps, so that phones still answer to
+	// touches.
+	const { data, error, isPending } = useDeferredValue(authClient.useSession());
 	// The account refuses players who aren't signed in. Anything else means that it couldn't answer.
 	const isUnreachable = error !== null && error.status !== 401;
 	const user = data?.user;
@@ -35,12 +37,10 @@ export function useSession(): Session {
 
 	useEffect(() => {
 		if (isPending) return;
-		if (isUnreachable) {
-			setRemembered(readPlayer());
-			return;
-		}
 		// Read again the next time that the account can't be reached, since another tab may have signed in or out.
-		setRemembered(undefined);
+		const last = isUnreachable ? readPlayer() : undefined;
+		startTransition(() => setRemembered(last));
+		if (isUnreachable) return;
 		if (user) {
 			const { name, email, image } = user;
 			writePlayer({ name, email, image: image ?? null });

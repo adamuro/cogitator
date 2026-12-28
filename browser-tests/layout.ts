@@ -2,8 +2,9 @@ import type { Page } from "@playwright/test";
 
 /**
  * Finds what looks wrong on any page, without knowing what's on it: text that's cut off, sticks out of its button or
- * covers other text, buttons that can't be pressed or aren't level with the one next to them, fields that iPhones zoom
- * in on, and anything that scrolls though it shouldn't. Returns a sentence for each problem.
+ * covers other text, buttons that can't be pressed, aren't level with the one next to them or are too close to it for a
+ * finger, fields that iPhones zoom in on, and anything that scrolls though it shouldn't. Returns a sentence for each
+ * problem.
  */
 export async function findProblems(page: Page): Promise<string[]> {
 	const size = page.viewportSize();
@@ -252,12 +253,62 @@ function inspect({ width, height }: { width: number; height: number }) {
 		}
 	});
 
-	// iPhones zoom in on a field with smaller text once the player types in it, and stay that way.
 	if (matchMedia("(pointer: coarse)").matches) {
+		// iPhones zoom in on a field with smaller text once the player types in it, and stay that way.
 		for (const field of buttons) {
 			if (!field.matches("input:not([type=checkbox]), textarea")) continue;
 			const size = Number.parseFloat(getComputedStyle(field).fontSize);
 			if (size < 16) problems.add(`The text in ${name(field)} is ${size}px`);
+		}
+
+		// A finger covers 24px around the middle of what it presses, so nothing else may be that close. What's partly
+		// scrolled away isn't where it seems to be.
+		const targets = buttons
+			.filter(
+				(button) =>
+					!isOutside(
+						button.getBoundingClientRect(),
+						getFrame(button.parentElement).shown,
+					),
+			)
+			.map((button) => {
+				const { left, top, right, bottom } = button.getBoundingClientRect();
+				const x = (left + right) / 2;
+				const y = (top + bottom) / 2;
+				return {
+					button,
+					box: { left, top, right, bottom },
+					middle: { left: x, top: y, right: x, bottom: y },
+					isSmall: Math.min(right - left, bottom - top) < 23.5,
+					layer: getLayer(button),
+				};
+			});
+		const measure = (a: Box, b: Box) =>
+			Math.hypot(
+				Math.max(a.left - b.right, b.left - a.right, 0),
+				Math.max(a.top - b.bottom, b.top - a.bottom, 0),
+			);
+		for (const one of targets) {
+			// A link within a sentence can't be larger than its text.
+			const isInText = getComputedStyle(one.button).display === "inline";
+			if (!one.isSmall || isInText) continue;
+			for (const other of targets) {
+				if (
+					other.layer !== one.layer ||
+					other.button.contains(one.button) ||
+					one.button.contains(other.button)
+				) {
+					continue;
+				}
+				const isTooClose =
+					measure(one.middle, other.box) < 11.5 ||
+					(other.isSmall && measure(one.middle, other.middle) < 23.5);
+				if (isTooClose) {
+					problems.add(
+						`${name(one.button)} is too close to ${name(other.button)} for a finger`,
+					);
+				}
+			}
 		}
 	}
 

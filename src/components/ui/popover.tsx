@@ -3,7 +3,7 @@
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import type * as React from "react";
 
-import { useWindow, WindowContext } from "@/hooks/back";
+import { useIsNeeded, useWindow, WindowContext } from "@/hooks/back";
 import { cn } from "@/lib/utils";
 
 /** A menu below its button, which going back closes. */
@@ -28,6 +28,7 @@ function PopoverContent({
 	sideOffset = 4,
 	...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+	if (!useIsNeeded()) return null;
 	return (
 		<PopoverPrimitive.Portal>
 			<PopoverPrimitive.Content

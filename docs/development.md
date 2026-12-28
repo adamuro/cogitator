@@ -70,11 +70,22 @@ npx playwright install --with-deps chromium webkit
 
 The tests are in `browser-tests`, with a few units, army lists and targets of their own, so they need neither the unit data, the numbers of the best units nor `.env`, and they never reach a database. Each of them also fails if there's an error in the console.
 
-`layout.spec.ts` opens every page and window at eight sizes, from a small phone to a large screen, and looks for what's wrong on any of them ([layout.ts](../browser-tests/layout.ts)): text that's cut off, sticks out of its button or covers other text, buttons that can't be pressed or aren't level with the one next to them, fields that iPhones zoom in on, and windows that don't fit. Its units, models, weapons and rules have the longest names of real ones ([long-names.ts](../browser-tests/long-names.ts)), which run out of room first. A new page or window only needs a line in its list. It doesn't compare pictures, which look different on every system.
+`layout.spec.ts` opens every page and window at eight sizes, from a small phone to a large screen, and looks for what's wrong on any of them ([layout.ts](../browser-tests/layout.ts)): text that's cut off, sticks out of its button or covers other text, buttons that can't be pressed, aren't level with the one next to them or are too close to it for a finger, fields that iPhones zoom in on, and windows that don't fit. Its units, models, weapons and rules have the longest names of real ones ([long-names.ts](../browser-tests/long-names.ts)), which run out of room first. A new page or window only needs a line in its list. It doesn't compare pictures, which look different on every system.
 
 `npx playwright test lists` only runs the tests of `lists.spec.ts`, `npx playwright test --project iphone` only those on an iPhone (the others are `computer`, `phone` and `mac`), and `npx playwright test --ui` shows what they do. When one fails, there's a picture of the page in `test-results`, which CI keeps with its run for a week.
 
 Safari itself has parts that its engine doesn't, so choosing a file, the share sheet and the keyboard are worth a look on a real iPhone when they change.
+
+## Measuring with Lighthouse
+
+Lighthouse, in the developer tools of Chrome, measures how quickly a page opens on a slow phone. For numbers that can be compared:
+
+- Use an incognito window, since the extensions of a browser count as part of the page.
+- Measure the live site or a build, never the development server, which is far slower. `npm run preview -- --port 3001` builds the app and serves it next to a running `npm run dev`.
+- Measure both the first page and a fight. Lighthouse opens the page with what the app remembers, so once you've set up a fight, that's what it measures.
+- Run it several times and take the middle, since a single run can be far off.
+
+What the app does to open quickly is in [architecture.md](architecture.md#opening-quickly).
 
 ## Unit data
 

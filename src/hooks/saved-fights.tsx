@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	createContext,
 	type ReactNode,
+	startTransition,
 	useCallback,
 	useContext,
 	useEffect,
@@ -191,7 +192,10 @@ function useBrowserFights(): BrowserFights {
 	const [fights, setFights] = useState<SavedFight[]>();
 
 	useEffect(() => {
-		const read = () => setFights(readStored(SAVED_KEY));
+		const read = () => {
+			const stored = readStored(SAVED_KEY);
+			startTransition(() => setFights(stored));
+		};
 		read();
 		const readChange = (event: StorageEvent) => {
 			if (event.key === SAVED_KEY || event.key === null) read();
@@ -479,7 +483,8 @@ function useKeptFights(
 	const [kept, setKept] = useState<SavedFight[] | null>();
 
 	useEffect(() => {
-		setKept(readKept());
+		const read = readKept();
+		startTransition(() => setKept(read));
 	}, []);
 
 	useEffect(() => {

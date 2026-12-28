@@ -39,7 +39,10 @@ export function usePageSteps(fight: Battle) {
 			if (there) setTrail(there);
 			return there !== null;
 		},
-		restart: () => setTrail(FIRST_STEPS),
+		restart: () => {
+			// Even the same steps would have React go through the whole page again, just as the player opens it.
+			if (trail !== FIRST_STEPS) setTrail(FIRST_STEPS);
+		},
 	});
 	useEffect(() => {
 		// The browser itself goes back to how far down the page was after another one.

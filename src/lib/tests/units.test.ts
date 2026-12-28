@@ -1,11 +1,28 @@
 import { runInNewContext } from "node:vm";
-import { describe, expect, it } from "@jest/globals";
-import { loadUnits, UNITS_SCRIPT } from "../units";
+import { describe, expect, it, jest } from "@jest/globals";
+import { BATTLE_KEY, FOLDED_KEY } from "../storage";
+import { loadUnits, startUnits, UNITS_SCRIPT } from "../units";
 
 const UNITS = { units: ["Boyz", "Nobz"] };
+const FIGHT = { attacker: { name: "Boyz" }, defender: { name: "Nobz" } };
+
+interface Opening {
+	/** What the app remembers, and the page says that it opens with. */
+	remembered?: unknown;
+	/** Which panels the player has folded, if they have. */
+	folded?: { attacker: boolean; defender: boolean };
+	/** Whether a fight from a link opens in place of that. */
+	isLink?: boolean;
+	/** Whether the screen is as wide as a computer's. */
+	isWide?: boolean;
+}
 
 /** Opens a page of the site and runs its script. The server sends these answers in turn, null for no answer at all. */
-function openPage(pathname: string, answers: (Response | null)[]) {
+function openPage(
+	pathname: string,
+	answers: (Response | null)[],
+	{ remembered, folded, isLink = false, isWide = false }: Opening = {},
+) {
 	const asked: string[] = [];
 	const fetch = async (address: string) => {
 		asked.push(address);
@@ -16,7 +33,28 @@ function openPage(pathname: string, answers: (Response | null)[]) {
 	const window = {};
 	// The app runs in the same window as the script.
 	Object.assign(globalThis, { window, fetch });
-	runInNewContext(UNITS_SCRIPT, { window, fetch, location: { pathname } });
+	const opening = isLink ? "link" : remembered ? "remembered" : undefined;
+	const stored: Record<string, unknown> = {
+		[BATTLE_KEY]: remembered,
+		[FOLDED_KEY]: folded,
+	};
+	runInNewContext(UNITS_SCRIPT, {
+		window,
+		fetch,
+		location: { pathname },
+		document: { documentElement: { dataset: { opening } } },
+		localStorage: {
+			getItem: (key: string) => {
+				const value = stored[key];
+				return typeof value === "string"
+					? value
+					: JSON.stringify(value ?? null);
+			},
+		},
+		matchMedia: () => ({ matches: isWide }),
+		// The tests don't wait for it once they're done.
+		setTimeout: (run: () => void, ms: number) => setTimeout(run, ms).unref(),
+	});
 	return asked;
 }
 
@@ -35,6 +73,59 @@ describe("loading the units", () => {
 			const asked = openPage(path, [Response.json(UNITS)]);
 			expect(asked).toEqual([]);
 			expect(await loadUnits()).toEqual(UNITS);
+			expect(asked).toEqual(["/units.json"]);
+		}
+	});
+
+	it("waits for the result of a remembered fight on phones", async () => {
+		// Both panels are folded there until the player unfolds one.
+		for (const folded of [undefined, { attacker: true, defender: true }]) {
+			const asked = openPage("/", [Response.json(UNITS)], {
+				remembered: FIGHT,
+				folded,
+			});
+			const units = loadUnits();
+			expect(asked).toEqual([]);
+			startUnits();
+			expect(await units).toEqual(UNITS);
+			// The app can say so again, such as when the player changes the fight.
+			startUnits();
+			expect(asked).toEqual(["/units.json"]);
+		}
+	});
+
+	it("doesn't wait for a result forever", async () => {
+		jest.useFakeTimers();
+		try {
+			const asked = openPage("/", [Response.json(UNITS)], {
+				remembered: FIGHT,
+			});
+			await jest.advanceTimersByTimeAsync(4000);
+			expect(asked).toEqual([]);
+			await jest.advanceTimersByTimeAsync(1000);
+			expect(asked).toEqual(["/units.json"]);
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
+	it("doesn't wait where something else needs them, or if there's no fight", () => {
+		const openings: Opening[] = [
+			// The panels are open on wide screens, and a link needs the units for its fight.
+			{ remembered: FIGHT, isWide: true },
+			{ remembered: FIGHT, isLink: true },
+			// So does a panel that the player has left open.
+			{ remembered: FIGHT, folded: { attacker: true, defender: false } },
+			{ remembered: FIGHT, folded: { attacker: false, defender: true } },
+			// The player still chooses a unit.
+			{ remembered: { attacker: FIGHT.attacker, defender: null } },
+			{ remembered: { attacker: null, defender: null } },
+			// Something went wrong.
+			{ remembered: "null" },
+			{ remembered: "{" },
+		];
+		for (const opening of openings) {
+			const asked = openPage("/", [Response.json(UNITS)], opening);
 			expect(asked).toEqual(["/units.json"]);
 		}
 	});

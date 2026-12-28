@@ -4,7 +4,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
 
-import { useWindow, WindowContext } from "@/hooks/back";
+import { useIsNeeded, useWindow, WindowContext } from "@/hooks/back";
 import { cn } from "@/lib/utils";
 
 /** A window, which going back closes. */
@@ -65,6 +65,7 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
 	showCloseButton?: boolean;
 }) {
+	if (!useIsNeeded()) return null;
 	return (
 		<DialogPortal data-slot="dialog-portal">
 			<DialogOverlay />

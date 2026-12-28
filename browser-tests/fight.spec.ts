@@ -16,6 +16,7 @@ import {
 	openSavedFights,
 	pressInHeader,
 	read,
+	seeCrash,
 	shareFight,
 	showPanel,
 	test,
@@ -77,11 +78,38 @@ test("nothing asks for a weapon while the first result is on its way", async ({
 	await page.getByRole("button", { name: "See an example" }).click();
 	await expect(page.getByText("Playing out the fight…")).toBeVisible();
 	await expect(page.getByText("Add at least one weapon")).toBeHidden();
-	await expect(page.getByRole("contentinfo")).not.toBeInViewport();
+	const footer = page.locator("footer");
+	await expect(footer).toBeAttached();
+	await expect(footer).not.toBeInViewport();
 
 	send();
 	await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
 	await expect(page.getByText("Playing out the fight…")).toBeHidden();
+});
+
+test("the last fight's result doesn't wait for the units, which phones only ask for after it", async ({
+	page,
+	isMobile,
+}) => {
+	await openFight(page);
+	const destroyed = await read(getFigure(page, "destroyed"));
+
+	const asked: string[] = [];
+	page.on("request", (request) => {
+		const { pathname } = new URL(request.url());
+		if (pathname === "/units.json") asked.push("units");
+		if (pathname.includes("turbopack-worker")) asked.push("simulation");
+	});
+	const sendUnits = await holdBack(page, "/units.json");
+	await page.reload();
+	await expect(getFigure(page, "destroyed")).toHaveText(destroyed);
+	await expect(page.getByText("Unit data from")).toBeHidden();
+
+	sendUnits();
+	await expect(page.getByText("Unit data from")).toBeVisible();
+	expect(asked).toEqual(
+		isMobile ? ["simulation", "units"] : ["units", "simulation"],
+	);
 });
 
 for (const [link, getAddress] of [
@@ -295,9 +323,7 @@ test("a crash is reported with what went wrong and the fight, which then makes w
 	// Whoever reads the report sees the same crash.
 	const link = new URL(address.searchParams.get("link") ?? "");
 	await page.goto(link.pathname);
-	await expect(
-		page.getByRole("heading", { name: "The Cogitator has failed" }),
-	).toBeVisible();
+	await seeCrash(page);
 });
 
 test("phones install the app from the menu", async ({

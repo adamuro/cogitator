@@ -248,7 +248,7 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		page.goto(getTargetPath("long-names")),
 	"the best units of a chapter against a target": async (page) => {
 		await page.goto(getTargetPath("long-names"));
-		const menu = page.getByRole("button", { name: "Army: all" });
+		const menu = page.getByRole("button", { name: "Army: All armies" });
 		await menu.click();
 		await page.getByRole("option", { name: "Blood Angels" }).click();
 		await page.getByRole("button", { name: "Army: Blood Angels" }).click();

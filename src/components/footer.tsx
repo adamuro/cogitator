@@ -3,6 +3,7 @@
 import { PageLinks } from "@/components/page-links";
 import { TEXT_LINK } from "@/components/ui/text-link";
 import { useCatalogue } from "@/hooks/catalogue";
+import { formatDay } from "@/lib/day";
 import { cn } from "@/lib/utils";
 
 /** Ends the column of the results, or the page where a unit is chosen. */
@@ -12,7 +13,7 @@ export function Footer({ className }: { className?: string }) {
 	return (
 		<footer
 			className={cn(
-				"flex flex-wrap gap-x-6 gap-y-1 border-t py-5 text-xs text-muted-foreground",
+				"flex flex-wrap gap-x-6 border-t py-4 text-xs/6 text-muted-foreground",
 				className,
 			)}
 		>
@@ -24,11 +25,11 @@ export function Footer({ className }: { className?: string }) {
 						href="https://wahapedia.ru"
 						target="_blank"
 						rel="noreferrer"
-						className={TEXT_LINK}
+						className={cn(TEXT_LINK, "inline-block")}
 					>
 						Wahapedia
 					</a>
-					{`, ${new Date(catalogue.updated).toLocaleDateString("en-GB", { dateStyle: "long" })}`}
+					{`, ${formatDay(catalogue.updated)}`}
 				</p>
 			)}
 			<PageLinks />

@@ -3,6 +3,7 @@
 import { ArrowDown } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { formatFixed } from "@/lib/number";
 import { cn } from "@/lib/utils";
 import type { Figure } from "./figures";
 
@@ -122,7 +123,7 @@ function Item({ figure: { label, value, total }, isMain }: ItemProps) {
 				{total !== undefined && (
 					<span className="text-sm text-muted-foreground">
 						{" "}
-						/ {total.toLocaleString("en-GB")}
+						/ {formatFixed(total)}
 					</span>
 				)}
 			</span>

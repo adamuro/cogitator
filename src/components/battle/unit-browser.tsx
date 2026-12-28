@@ -3,7 +3,6 @@
 import {
 	ArrowLeft,
 	Check,
-	LoaderCircle,
 	Pencil,
 	RotateCw,
 	Trash2,
@@ -276,7 +275,7 @@ function Choices({
 	onSelect,
 	onSelectImported,
 }: ChoicesProps) {
-	const { data: catalogue, isError, isFetching, refetch } = useCatalogue();
+	const { data: catalogue, isError, retry } = useCatalogue();
 	const datasheets = useDatasheets();
 	const { fights = [] } = useSavedFights(side);
 	if (isError) {
@@ -285,17 +284,8 @@ function Choices({
 				The units couldn't be loaded.
 				{process.env.NODE_ENV === "development" &&
 					' Run "npm run update-units" to download them.'}
-				<Button
-					variant="outline"
-					disabled={isFetching}
-					onClick={() => refetch()}
-					className="mx-auto mt-4 flex"
-				>
-					{isFetching ? (
-						<LoaderCircle className="animate-spin" />
-					) : (
-						<RotateCw />
-					)}
+				<Button variant="outline" onClick={retry} className="mx-auto mt-4 flex">
+					<RotateCw />
 					Try again
 				</Button>
 			</Message>

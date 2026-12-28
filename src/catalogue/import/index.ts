@@ -199,7 +199,10 @@ export function buildCatalogue(
 			shareWithChapters(merged, getFactionKeywords),
 			armyRules,
 			tables.Datasheets_abilities,
-		).sort((a, b) => a.name.localeCompare(b.name)),
+		)
+			// In the same order for every unit, so that the lists of an army repeat, which makes the file smaller to send.
+			.map((unit) => ({ ...unit, stratagems: [...unit.stratagems].sort() }))
+			.sort((a, b) => a.name.localeCompare(b.name)),
 		detachments: detachments.sort((a, b) => a.name.localeCompare(b.name)),
 		stratagems,
 	};

@@ -1,6 +1,15 @@
+"use client";
+
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useDeferredValue,
+	useMemo,
+} from "react";
 import type {
+	Catalogue,
 	Detachment,
 	DetailsCatalogue,
 	Stratagem,
@@ -16,8 +25,53 @@ export const catalogue = queryOptions({
 	retry: 1,
 });
 
-export function useCatalogue() {
-	return useQuery(catalogue);
+interface CatalogueState {
+	/** Undefined until the units have loaded. */
+	data: Catalogue | undefined;
+	/** Whether the units couldn't be loaded. */
+	isError: boolean;
+	/** Tries to load them once more after that. */
+	retry: () => void;
+	datasheets: ReadonlyMap<string, Unit>;
+	stratagems: ReadonlyMap<string, Stratagem>;
+	detachments: ReadonlyMap<string, Detachment>;
+}
+
+const CatalogueContext = createContext<CatalogueState | null>(null);
+
+/** Loads the units for everything that's inside it. */
+export function CatalogueProvider({ children }: { children: ReactNode }) {
+	const { data: loaded, isError, refetch } = useQuery(catalogue);
+	// Much of the page changes once they're there. Deferred, React does that in small steps, so that phones still answer
+	// to touches.
+	const data = useDeferredValue(loaded);
+	const byId = useMemo(
+		() => ({
+			datasheets: toMap(data?.units),
+			stratagems: toMap(data?.stratagems),
+			detachments: toMap(data?.detachments),
+		}),
+		[data],
+	);
+	const value = useMemo(
+		() => ({ data, isError, retry: () => void refetch(), ...byId }),
+		[data, isError, refetch, byId],
+	);
+	return (
+		<CatalogueContext.Provider value={value}>
+			{children}
+		</CatalogueContext.Provider>
+	);
+}
+
+function toMap<T extends { id: string }>(items: T[] = []) {
+	return new Map(items.map((item) => [item.id, item]));
+}
+
+export function useCatalogue(): CatalogueState {
+	const state = useContext(CatalogueContext);
+	if (!state) throw new Error("The units need a CatalogueProvider.");
+	return state;
 }
 
 const details = queryOptions({
@@ -50,21 +104,12 @@ export function usePrefetchDetails(): () => void {
 
 /** The units of the catalogue by their ids. Empty until the catalogue has loaded. */
 export function useDatasheets(): ReadonlyMap<string, Unit> {
-	const { data } = useCatalogue();
-	return useMemo(
-		() => new Map(data?.units.map((unit) => [unit.id, unit])),
-		[data],
-	);
+	return useCatalogue().datasheets;
 }
 
 /** The stratagems of the catalogue by their ids. Empty until the catalogue has loaded. */
 export function useStratagems(): ReadonlyMap<string, Stratagem> {
-	const { data } = useCatalogue();
-	return useMemo(
-		() =>
-			new Map(data?.stratagems.map((stratagem) => [stratagem.id, stratagem])),
-		[data],
-	);
+	return useCatalogue().stratagems;
 }
 
 const NO_DETACHMENTS: Detachment[] = [];
@@ -76,12 +121,5 @@ export function useDetachments(): Detachment[] {
 
 /** The detachments of the catalogue by their ids. Empty until the catalogue has loaded. */
 export function useDetachmentsById(): ReadonlyMap<string, Detachment> {
-	const { data } = useCatalogue();
-	return useMemo(
-		() =>
-			new Map(
-				data?.detachments.map((detachment) => [detachment.id, detachment]),
-			),
-		[data],
-	);
+	return useCatalogue().detachments;
 }

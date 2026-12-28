@@ -481,6 +481,31 @@ test("units can use the stratagems that change their attacks", () => {
 	expect(catalogue.units[0]?.stratagems).toEqual(["fire"]);
 });
 
+test("units name their stratagems in the same order, whatever order the export has them in", () => {
+	const ids = ["blaze", "ash", "cinder"];
+	const catalogue = buildCatalogue(
+		createTables({
+			Detachments: [{ id: "gladius", faction_id: "SM", name: "Gladius" }],
+			Stratagems: ids.map((id) => ({
+				id,
+				name: id.toUpperCase(),
+				faction_id: "SM",
+				turn: "Your turn",
+				phase: "Shooting phase",
+				cp_cost: "1",
+				detachment_id: "gladius",
+				description: "<b>EFFECT:</b> Your unit's attacks have [IGNORES COVER].",
+			})),
+			Datasheets_stratagems: ids.map((id) => ({
+				datasheet_id: "1",
+				stratagem_id: id,
+			})),
+		}),
+	);
+
+	expect(catalogue.units[0]?.stratagems).toEqual(["ash", "blaze", "cinder"]);
+});
+
 describe("wargear of the faction", () => {
 	// A unit of the T'au Empire, whose drones only the faction's page describes.
 	const tables = createTables({

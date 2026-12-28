@@ -1,5 +1,5 @@
 import type { Unit } from "@/catalogue/types";
-import { EMPTY_BATTLE, setUnit } from "./sides";
+import { EMPTY_BATTLE } from "./sides";
 import type { Battle } from "./types";
 import { createUnit } from "./unit";
 
@@ -16,13 +16,18 @@ export function createExample(
 	const attacker = datasheets.get(EXAMPLE_IDS.attacker);
 	const defender = datasheets.get(EXAMPLE_IDS.defender);
 	if (!attacker || !defender) return null;
-	const attacking = createUnit(attacker, attacker.faction);
-	const defending = createUnit(defender, defender.faction);
-	return setUnit(
-		setUnit(EMPTY_BATTLE, "attacker", attacking),
-		"defender",
-		defending,
-	);
+	return {
+		...EMPTY_BATTLE,
+		attacker: createUnit(attacker, attacker.faction),
+		defender: createUnit(defender, defender.faction),
+		// What Hellblasters are better at, which picking them would play out first.
+		attackType: "ranged",
+	};
+}
+
+/** Whether the catalogue has both units of the example. */
+export function hasExample(datasheets: ReadonlyMap<string, Unit>): boolean {
+	return Object.values(EXAMPLE_IDS).every((id) => datasheets.has(id));
 }
 
 /** Whether the units of the example still fight each other, however the player has changed them. */

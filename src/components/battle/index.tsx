@@ -44,7 +44,7 @@ import {
 	setAttacks,
 } from "@/battle/attackers";
 import { listAttacking } from "@/battle/colors";
-import { createExample, isExample } from "@/battle/example";
+import { createExample, hasExample, isExample } from "@/battle/example";
 import type { Outcome } from "@/battle/outcome";
 import { getPoints } from "@/battle/points";
 import { fitBattle } from "@/battle/refresh";
@@ -99,6 +99,7 @@ import { type Toast, ToastProvider, useToast } from "@/components/ui/toast";
 import { Working } from "@/components/ui/working";
 import { pickAttack, useAnalysis, useSequence } from "@/hooks/analysis";
 import {
+	CatalogueProvider,
 	useCatalogue,
 	useDatasheets,
 	useDetachmentsById,
@@ -116,7 +117,13 @@ import {
 import { forgetStoredState, useStoredState } from "@/hooks/stored-state";
 import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
-import { BATTLE_KEY, OLD_ASIDE_KEY, STORAGE_PREFIX } from "@/lib/storage";
+import {
+	BATTLE_KEY,
+	FOLDED_KEY,
+	OLD_ASIDE_KEY,
+	STORAGE_PREFIX,
+} from "@/lib/storage";
+import { startUnits } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { About } from "./about";
 import { AddAttacker } from "./add-attacker";
@@ -136,7 +143,6 @@ import { ShareButton } from "./share-button";
 import { UnitBrowser } from "./unit-browser";
 import { UnitSetup } from "./unit-header";
 
-const FOLDED_KEY = `${STORAGE_PREFIX}folded`;
 const SECTIONS_KEY = `${STORAGE_PREFIX}sections`;
 const EXAMPLE_KEY = `${STORAGE_PREFIX}example`;
 
@@ -201,11 +207,13 @@ export function BattleSimulator(props: BattleSimulatorProps) {
 	return (
 		<Failsafe>
 			<ToastProvider>
-				<SavedFightsProvider canSignIn={props.providers.length > 0}>
-					<ImportedListsProvider canSignIn={props.providers.length > 0}>
-						<Simulator {...props} />
-					</ImportedListsProvider>
-				</SavedFightsProvider>
+				<CatalogueProvider>
+					<SavedFightsProvider canSignIn={props.providers.length > 0}>
+						<ImportedListsProvider canSignIn={props.providers.length > 0}>
+							<Simulator {...props} />
+						</ImportedListsProvider>
+					</SavedFightsProvider>
+				</CatalogueProvider>
 			</ToastProvider>
 		</Failsafe>
 	);
@@ -429,13 +437,6 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		setAside(swapped[1]);
 	};
 	const isOpening = sharing === "opening";
-	// Setting the example up takes a moment. The first page does it before the player asks for it, but a fight that opens
-	// with the page shouldn't have to wait for that.
-	const isFirstPage = !isOpening && !attacker && !defender;
-	const example = useMemo(
-		() => (isFirstPage ? createExample(datasheets) : null),
-		[isFirstPage, datasheets],
-	);
 	const { analysis: latest, isFailed } = useAnalysis(attack);
 	const sequence = useSequence(isSeveral ? attacks : null);
 	// What an attacker does on its own is known once all of them are, so that choosing another one shows it at once.
@@ -444,6 +445,14 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			? pickAttack(sequence.analysis, index)
 			: null;
 	const analysis = known ? { ...known, repeats: latest?.repeats } : latest;
+	const isAwaited =
+		isComplete &&
+		!(isAlone ? isFailed || analysis : sequence.isFailed || sequence.analysis);
+	/** Whether the first result is on its way, which it isn't if nothing can attack. */
+	const isResultDue = useMemo(
+		() => isAwaited && (isAlone ? [attack] : attacks).some(getFight),
+		[isAwaited, isAlone, attack, attacks],
+	);
 	const colors = useColors(listAttacking(attack));
 	const resultColors = useResultColors(colors, analysis?.battle);
 	const keys = getAttackerKeys(attacks);
@@ -454,6 +463,11 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, getFirstFolded);
 	const folded = storedFolded ?? NOT_FOLDED;
 	const isAllFolded = folded.attacker && folded.defender;
+	// The result of a remembered fight goes first, as long as nothing else on the page needs the units.
+	const needsUnits = stored !== null && !(isResultDue && isAllFolded);
+	useEffect(() => {
+		if (needsUnits) startUnits();
+	}, [needsUnits]);
 	// Panels fold smoothly once the player folds one, but not when the page opens with them folded.
 	const [isFoldAnimated, setFoldAnimated] = useState(false);
 	const fold = (side: keyof Folded, isFolded: boolean) => {
@@ -613,6 +627,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const header = useRef<HTMLElement>(null);
 	useHideOnScrollDown(header);
 	const { window: pageWindow } = page.step;
+	const isRankingOpen = pageWindow?.kind === "attackers";
 	const listsButton = useRef<HTMLButtonElement>(null);
 	const menuButton = useRef<HTMLButtonElement>(null);
 	/** Gives the focus back to the button that the lists were opened with, in the header or in the menu on phones. */
@@ -897,6 +912,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 							title="Defender"
 							name={getUnitName(defender)}
 							points={getPoints(defender)}
+							isUsed={isRankingOpen}
 							className="border-t wide:order-last wide:border-t-0 wide:border-l"
 						>
 							<PanelSections
@@ -919,7 +935,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								>
 									<BestAttackers
 										attack={attack}
-										isOpen={pageWindow?.kind === "attackers"}
+										isOpen={isRankingOpen}
 										onOpen={() => page.openWindow({ kind: "attackers" })}
 										onChoose={replaceAttacker}
 										onClose={page.closeWindow}
@@ -973,7 +989,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 								{...measure}
 								isOutdated={sequence.analysis.attacks !== attacks}
 							/>
-						) : (isAlone ? [attack] : attacks).some(getFight) ? (
+						) : isResultDue ? (
 							<FirstResult isContinued={sharing === "opened"} />
 						) : (
 							<Message>
@@ -1035,12 +1051,13 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 									fight 10,000 times to show how it usually ends.
 								</p>
 								{/* It's there at once, so that nothing moves once the units have loaded. */}
-								{(example || datasheets.size === 0) && (
+								{(datasheets.size === 0 || hasExample(datasheets)) && (
 									<Button
 										variant="secondary"
 										size="sm"
-										disabled={!example}
+										disabled={datasheets.size === 0}
 										onClick={() => {
+											const example = createExample(datasheets);
 											if (!example) return;
 											openFromTop(example);
 											setExampleOpen(true);

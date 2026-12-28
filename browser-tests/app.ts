@@ -64,7 +64,7 @@ export async function openFight(page: Page) {
 	await expect(getFigure(page, "destroyed")).toBeVisible();
 }
 
-/** Opens the app again with a part of its fight that it can't show, as a fight from another version could have. */
+/** Opens the app again with an attacker that it can't show, as a fight from another version could have. */
 export async function breakFight(page: Page) {
 	await page.evaluate(
 		([key, broken]) => {
@@ -75,9 +75,21 @@ export async function breakFight(page: Page) {
 		[BATTLE_KEY, ON_PURPOSE] as const,
 	);
 	await page.reload();
-	await expect(
-		page.getByRole("heading", { name: "The Cogitator has failed" }),
-	).toBeVisible();
+	await seeCrash(page);
+}
+
+/** Waits for the page of a crash. Phones show the result until the player opens the settings of the attacker. */
+export async function seeCrash(page: Page) {
+	const failure = page.getByRole("heading", {
+		name: "The Cogitator has failed",
+	});
+	const show = page.getByRole("button", { name: "Show the attacker" });
+	await expect(failure.or(show)).toBeVisible();
+	if (await show.isVisible()) {
+		await expect(getFigure(page, "destroyed")).toBeVisible();
+		await show.click();
+	}
+	await expect(failure).toBeVisible();
 }
 
 /** Unfolds the settings of a unit, which phones have folded at first. */

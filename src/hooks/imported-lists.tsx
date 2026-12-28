@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	createContext,
 	type ReactNode,
+	startTransition,
 	useContext,
 	useEffect,
 	useMemo,
@@ -56,15 +57,21 @@ const listeners = new Set<() => void>();
 let cache: StoredList[] | undefined;
 
 function getLists(): StoredList[] {
-	if (!cache) {
-		try {
-			const stored = localStorage.getItem(LISTS_KEY);
-			cache = parseStoredLists(stored ? JSON.parse(stored) : null);
-		} catch {
-			cache = NO_LISTS;
-		}
-	}
+	cache ??= readLists(LISTS_KEY);
 	return cache;
+}
+
+function readLists(
+	key: typeof LISTS_KEY | typeof ACCOUNT_LISTS_KEY,
+): StoredList[] {
+	try {
+		const stored = localStorage.getItem(key);
+		const lists = parseStoredLists(stored ? JSON.parse(stored) : null);
+		// Without any, they're the same ones as before they were read, so that nothing on the page changes.
+		return lists.length > 0 ? lists : NO_LISTS;
+	} catch {
+		return NO_LISTS;
+	}
 }
 
 function setLists(lists: StoredList[]) {
@@ -295,35 +302,48 @@ function AccountLists({ children }: { children: ReactNode }) {
 		return mergeLists(waiting.filter(isShown), inAccount.filter(isShown));
 	}, [inAccount, waiting, deleted]);
 
-	const value: ImportedLists = {
-		lists,
-		place: isPending ? null : isSignedIn ? "account" : "browser",
-		add: (list) => {
-			setDeleted((ids) => without(ids, list.id));
-			// The account can still be about to delete a list that the player takes back, so it's sent again even if the
-			// account has it.
-			attempt.current = null;
-			queryClient.setQueryData(trpc.lists.list.queryKey(), (lists) =>
-				lists?.filter(({ id }) => id !== list.id),
-			);
-			addToBrowser(list);
-		},
-		// One on its way to the account is renamed in the browser too, which the account then catches up with.
-		rename: (id, name) => {
-			renameInBrowser(id, name);
-			const renamed = toListName(name);
-			const there = inAccount.find((list) => list.id === id);
-			if (canChange && renamed && there && there.name !== renamed) {
-				renameInAccount({ id, name: renamed });
-			}
-		},
-		remove: (id) => {
-			setDeleted((ids) => new Set(ids).add(id));
-			removeFromBrowser([id]);
-			if (canChange) removeFromAccount({ id });
-		},
-		canChange: (id) => canChange || !inAccount.some((list) => list.id === id),
-	};
+	const place = isPending ? null : isSignedIn ? "account" : "browser";
+	const value = useMemo(
+		(): ImportedLists => ({
+			lists,
+			place,
+			add: (list) => {
+				setDeleted((ids) => without(ids, list.id));
+				// The account can still be about to delete a list that the player takes back, so it's sent again even if the
+				// account has it.
+				attempt.current = null;
+				queryClient.setQueryData(trpc.lists.list.queryKey(), (lists) =>
+					lists?.filter(({ id }) => id !== list.id),
+				);
+				addToBrowser(list);
+			},
+			// One on its way to the account is renamed in the browser too, which the account then catches up with.
+			rename: (id, name) => {
+				renameInBrowser(id, name);
+				const renamed = toListName(name);
+				const there = inAccount.find((list) => list.id === id);
+				if (canChange && renamed && there && there.name !== renamed) {
+					renameInAccount({ id, name: renamed });
+				}
+			},
+			remove: (id) => {
+				setDeleted((ids) => new Set(ids).add(id));
+				removeFromBrowser([id]);
+				if (canChange) removeFromAccount({ id });
+			},
+			canChange: (id) => canChange || !inAccount.some((list) => list.id === id),
+		}),
+		[
+			lists,
+			place,
+			inAccount,
+			canChange,
+			renameInAccount,
+			removeFromAccount,
+			queryClient,
+			trpc,
+		],
+	);
 	return (
 		<ImportedListsContext.Provider value={value}>
 			{children}
@@ -350,7 +370,8 @@ function useKeptLists(
 	const [kept, setKept] = useState<StoredList[]>();
 
 	useEffect(() => {
-		setKept(readKept());
+		const read = readLists(ACCOUNT_LISTS_KEY);
+		startTransition(() => setKept(read));
 	}, []);
 
 	useEffect(() => {
@@ -363,15 +384,6 @@ function useKeptLists(
 	}, [live, isSignedOut]);
 
 	return kept;
-}
-
-function readKept(): StoredList[] {
-	try {
-		const stored = localStorage.getItem(ACCOUNT_LISTS_KEY);
-		return parseStoredLists(stored ? JSON.parse(stored) : null);
-	} catch {
-		return NO_LISTS;
-	}
 }
 
 /** A list whose names were looked up in the catalogue, with the detachments that come with its units. */

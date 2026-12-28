@@ -396,6 +396,26 @@ test("a ranked attacker leads back to the ranking", async ({ page }) => {
 	await expect(getQuestion(page, /attack\?$/)).toBeVisible();
 });
 
+test("the ranking is still there after another page, even if its panel is folded", async ({
+	page,
+}) => {
+	await openFight(page);
+	await showPanel(page, "defender");
+	await page.getByRole("button", { name: "Best attackers" }).click();
+	const ranking = getWindow(page, "Best attackers against Nobz");
+	const units = ranking.getByRole("listitem");
+	await units.filter({ hasText: "Redemptor Dreadnought" }).click();
+	await expect(getFight(page)).toHaveText("Redemptor Dreadnought vs Nobz");
+	await page.getByRole("button", { name: "Hide the defender" }).click();
+
+	await page.getByRole("link", { name: "How it works" }).click();
+	await expect(getQuestion(page, "How it works")).toBeVisible();
+	await goBack(page);
+	await expect(getFight(page)).toHaveText("Redemptor Dreadnought vs Nobz");
+	await goBack(page);
+	await expect(units.first()).toBeVisible();
+});
+
 test("a fight from a link has nothing to go back from but what the player opens", async ({
 	page,
 }) => {

@@ -102,7 +102,8 @@ export function SortableItem({
 					{...listeners}
 					aria-label={`Move ${name}`}
 					title={hint}
-					className="absolute inset-y-0 left-0 z-10 flex w-4 cursor-grab touch-none items-center justify-center text-muted-foreground opacity-40 outline-none group-hover/item:opacity-100 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+					// Fingers need more room than the icon has, which there is to the left of the item.
+					className="absolute inset-y-0 left-0 z-10 flex w-4 cursor-grab touch-none items-center justify-center text-muted-foreground opacity-40 outline-none group-hover/item:opacity-100 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:-left-2 pointer-coarse:w-6 pointer-coarse:pl-2"
 				>
 					<GripVertical className="size-4" />
 				</button>

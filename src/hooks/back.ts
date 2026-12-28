@@ -8,6 +8,7 @@ import {
 	useState,
 } from "react";
 import { OpenSteps, type PageSteps } from "@/lib/open-steps";
+import { useHasBeen } from "./has-been";
 
 /** How long it takes windows to open and close, in milliseconds, with some time to spare. */
 const ANIMATION = 500;
@@ -33,6 +34,14 @@ function skipAnimations({ hasUAVisualTransition }: PopStateEvent) {
 
 /** Whether the windows that a component is in are open. What's in one that closes is there a moment longer. */
 export const WindowContext = createContext(true);
+
+/**
+ * Whether what's in a window is needed, which it is from the first time that the window opens. Until then, the page has
+ * less to do, above all as it opens itself. It then stays, so that the window can close smoothly.
+ */
+export function useIsNeeded(): boolean {
+	return useHasBeen(useContext(WindowContext));
+}
 
 /**
  * Has going back, such as with a swipe on phones, take back what the player opened, rather than leave the app.

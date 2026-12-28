@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
-import { createExample, EXAMPLE_IDS, isExample } from "../example";
+import { createExample, EXAMPLE_IDS, hasExample, isExample } from "../example";
 import { getFightName } from "../saved";
 import { EMPTY_BATTLE, setUnit } from "../sides";
 import { attachUnit, createUnit } from "../unit";
@@ -38,10 +38,13 @@ describe("the example", () => {
 	});
 
 	it("needs both of its units", () => {
-		expect(createExample(new Map())).toBeNull();
-		expect(
-			createExample(new Map([[hellblasters.id, hellblasters]])),
-		).toBeNull();
+		const attackerOnly = new Map([[hellblasters.id, hellblasters]]);
+
+		expect(hasExample(datasheets)).toBe(true);
+		for (const incomplete of [new Map(), attackerOnly]) {
+			expect(hasExample(incomplete)).toBe(false);
+			expect(createExample(incomplete)).toBeNull();
+		}
 	});
 
 	it("stays the example while the player changes its units", () => {

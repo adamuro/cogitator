@@ -53,17 +53,14 @@ export function LossChart({ defender, result, outcome }: LossChartProps) {
 	useLayoutEffect(() => {
 		const row = rowRef.current;
 		if (!row) return;
-		let isShown = true;
-		const refit = () => {
-			if (isShown) setCaptions(keepIfSame(fitCaptions(row)));
-		};
+		const refit = () => setCaptions(keepIfSame(fitCaptions(row)));
 		const observer = new ResizeObserver(refit);
 		observer.observe(row);
 		// The names get wider once the font has loaded.
-		document.fonts.ready.then(refit);
+		document.fonts.addEventListener("loadingdone", refit);
 		return () => {
-			isShown = false;
 			observer.disconnect();
+			document.fonts.removeEventListener("loadingdone", refit);
 		};
 	}, []);
 

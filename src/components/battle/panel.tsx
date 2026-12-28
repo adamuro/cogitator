@@ -20,6 +20,8 @@ interface PanelProps {
 	/** What they cost, or null if that isn't known. */
 	points: number | null;
 	isFolded: boolean;
+	/** Whether a window that was opened from it is on show, which it can be while it's folded. */
+	isUsed?: boolean;
 	/** Whether the other panel is folded too, so that their column is narrow on smaller screens. */
 	isNarrow: boolean;
 	/** Whether it moves when it folds, which it only does once the player has folded something. */
@@ -36,6 +38,7 @@ export function Panel({
 	name,
 	points,
 	isFolded,
+	isUsed,
 	isNarrow,
 	isAnimated,
 	onFold,
@@ -69,7 +72,12 @@ export function Panel({
 					details={details}
 					onFold={onFold}
 				/>
-				<Fold id={details} isFolded={isFolded} isAnimated={isAnimated}>
+				<Fold
+					id={details}
+					isFolded={isFolded}
+					isUsed={isUsed}
+					isAnimated={isAnimated}
+				>
 					{children}
 				</Fold>
 			</div>

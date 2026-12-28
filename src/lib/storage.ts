@@ -4,6 +4,9 @@ export const STORAGE_PREFIX = "cogitator-";
 /** The fight that the app shows again when it's opened. */
 export const BATTLE_KEY = `${STORAGE_PREFIX}battle`;
 
+/** Whether the player has folded away the panel of each side. */
+export const FOLDED_KEY = `${STORAGE_PREFIX}folded`;
+
 /** The theme that the player switched to, while it isn't the one that their device is set to. */
 export const THEME_KEY = `${STORAGE_PREFIX}theme`;
 

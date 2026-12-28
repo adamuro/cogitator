@@ -22,10 +22,10 @@ export function LegalLinks({ isNewTab = false }: LegalLinksProps) {
 	);
 }
 
-/** The pages next to the app, which the ends of pages link to. */
+/** The pages next to the app, which the ends of pages link to, in lines that are high enough for fingers. */
 export function PageLinks() {
 	return (
-		<div className="flex flex-wrap gap-x-4 gap-y-1">
+		<div className="flex flex-wrap gap-x-4">
 			<Link href="/how-it-works" className={TEXT_LINK}>
 				How it works
 			</Link>

@@ -31,7 +31,7 @@ flowchart TD
 
 Before anything is saved, [check.ts](../src/catalogue/import/check.ts) makes sure that the export is complete, see [development.md](development.md#unit-data). Only the numbers, keywords and effects are saved, in `public/units.json`. `public/details.json` has what only the full profiles show: the names of the abilities and the faction keywords. Neither file has the text of the rules, and neither is in git. The types of the catalogue are in [src/catalogue/types.ts](../src/catalogue/types.ts), and the effects that the simulation knows in [src/simulation/effects.ts](../src/simulation/effects.ts).
 
-In the browser, a script in the page asks for the units while the app is still loading ([src/lib/units.ts](../src/lib/units.ts)), so that both arrive together. `useCatalogue()` ([src/hooks/catalogue.ts](../src/hooks/catalogue.ts)) takes them from there, and [src/catalogue/search.ts](../src/catalogue/search.ts) groups them by army and finds them by name.
+In the browser, a script in the page asks for the units while the app is still loading ([src/lib/units.ts](../src/lib/units.ts)), so that both arrive together. `CatalogueProvider` ([src/hooks/catalogue.tsx](../src/hooks/catalogue.tsx)) takes them from there for the whole page, which gets them with `useCatalogue()`, and [src/catalogue/search.ts](../src/catalogue/search.ts) groups them by army and finds them by name.
 
 ## A battle
 
@@ -52,7 +52,7 @@ The simulation knows nothing about datasheets, armies or the player's choices. A
 
 ## Playing out a fight
 
-[useAnalysis()](../src/hooks/analysis.ts) sends each new fight to a web worker ([src/simulation/worker.ts](../src/simulation/worker.ts)), so that the page stays smooth. A newer fight stops the one before, and the page keeps showing the last result until the new one is ready.
+[useAnalysis()](../src/hooks/analysis.ts) sends each new fight to a web worker ([src/simulation/worker.ts](../src/simulation/worker.ts)), so that the page stays smooth. The worker starts with the app's script, before there's a fight, so that the first result doesn't have to wait for its files too. A newer fight stops the one before, and the page keeps showing the last result until the new one is ready.
 
 `simulate()` ([simulate.ts](../src/simulation/simulate.ts)) plays the fight out 10,000 times, or as few as 500 if it has a huge number of attacks:
 
@@ -93,6 +93,17 @@ The app is a single page, so going back, which phones do with a button or a swip
 
 - **Windows and menus** do this on their own: `Dialog`, `Sheet` and `Popover` in [src/components/ui](../src/components/ui) use `useWindow()` ([back.ts](../src/hooks/back.ts)). What has steps of its own in one, such as the armies in the choice of another unit, uses `useBack()`.
 - **The page** goes back through the choice of both units, the fight, and the windows that fights open from ([src/battle/steps.ts](../src/battle/steps.ts), [page-steps.ts](../src/hooks/page-steps.ts)). A step only says which part of the battle is on show, so nothing that the player has set up is lost, and going forward shows it again.
+
+## Opening quickly
+
+Phones take longest to open the app, above all on a slow connection. That's why what's on show goes first, and everything else waits:
+
+- **The units** wait for the result of a remembered fight on phones ([units.ts](../src/lib/units.ts)). They're a third of all that loads, and the fight has what its result needs of them.
+- **Windows and menus** are only drawn once they first open, see `useIsNeeded()` in [back.ts](../src/hooks/back.ts). What's folded away, such as both panels on phones, is prepared once the rest is on show ([collapse.tsx](../src/components/ui/collapse.tsx)). If something in it is broken, the app only crashes once the player unfolds it.
+- **What changes much of the page**, such as the units, a result or what the browser remembers, goes through `startTransition()` or `useDeferredValue()`. React then draws it in small steps, so that the page still answers to touches.
+- **Numbers and days** are written by [number.ts](../src/lib/number.ts) and [day.ts](../src/lib/day.ts). What browsers have for that takes slow phones up to 90 milliseconds the first time.
+
+How to measure it is in [development.md](development.md#measuring-with-lighthouse).
 
 ## Links and saved fights
 

@@ -9,6 +9,7 @@ import {
 	getMostLikely,
 	getQuartiles,
 } from "@/battle/outcome";
+import { formatFixed } from "@/lib/number";
 import { cn } from "@/lib/utils";
 import type { Distribution } from "@/simulation/types";
 import {
@@ -112,17 +113,14 @@ export function Figures({ figures, main }: FiguresProps) {
 	useLayoutEffect(() => {
 		const element = ref.current;
 		if (!element) return;
-		let isShown = true;
-		const refit = () => {
-			if (isShown) setLayout(fitFigures(element));
-		};
+		const refit = () => setLayout(fitFigures(element));
 		const observer = new ResizeObserver(refit);
 		observer.observe(element);
 		// The figures get wider once the font has loaded.
-		document.fonts.ready.then(refit);
+		document.fonts.addEventListener("loadingdone", refit);
 		return () => {
-			isShown = false;
 			observer.disconnect();
+			document.fonts.removeEventListener("loadingdone", refit);
 		};
 	}, []);
 
@@ -226,7 +224,7 @@ function Item({ figure, isMain, children, className }: ItemProps) {
 				{figure.total !== undefined && (
 					<span className="text-sm text-muted-foreground">
 						{" "}
-						/ {figure.total.toLocaleString("en-GB")}
+						/ {formatFixed(figure.total)}
 					</span>
 				)}
 			</dd>

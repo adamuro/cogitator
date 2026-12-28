@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	startTransition,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { getAttackers } from "@/battle/attackers";
 import { getFight } from "@/battle/simulation";
 import type { Battle } from "@/battle/types";
@@ -41,19 +47,23 @@ export function useAnalysis(battle: Battle): AnalysisState<BattleAnalysis> {
 
 	useEffect(() => {
 		const fight = getFight(battle);
-		if (!fight) setAnalysis(null);
-		simulate(fight && { fight }, ({ result, repeats, isFailed }) => {
-			if (isFailed) setFailed(battle);
-			if (fight && result) {
-				setAnalysis((previous) => ({ ...previous, battle, fight, result }));
-			}
-			if (repeats !== undefined) {
-				setAnalysis(
-					(previous) =>
-						previous && { ...previous, repeats: { battle, value: repeats } },
-				);
-			}
-		});
+		// Together with what else changes once the app has read what it remembers, rather than before it.
+		if (!fight) startTransition(() => setAnalysis(null));
+		// React draws the result in small steps, so that phones still answer to touches.
+		simulate(fight && { fight }, ({ result, repeats, isFailed }) =>
+			startTransition(() => {
+				if (isFailed) setFailed(battle);
+				if (fight && result) {
+					setAnalysis((previous) => ({ ...previous, battle, fight, result }));
+				}
+				if (repeats !== undefined) {
+					setAnalysis(
+						(previous) =>
+							previous && { ...previous, repeats: { battle, value: repeats } },
+					);
+				}
+			}),
+		);
 	}, [battle, simulate]);
 
 	return { analysis, isFailed: failed === battle };
@@ -94,16 +104,17 @@ export function useSequence(
 	useEffect(() => {
 		const attackers = getAttackers(attacks ?? []);
 		const canAttack = attackers.some((attacker) => attacker !== null);
-		if (!canAttack) setAnalysis(null);
+		if (!canAttack) startTransition(() => setAnalysis(null));
 		simulate(
 			canAttack ? { attackers } : null,
-			({ sequence, alone, isFailed }) => {
-				if (isFailed) setFailed(attacks);
-				if (attacks && sequence && alone) {
-					const fights = attackers.map((attacker) => attacker?.fight ?? null);
-					setAnalysis({ attacks, fights, sequence, alone });
-				}
-			},
+			({ sequence, alone, isFailed }) =>
+				startTransition(() => {
+					if (isFailed) setFailed(attacks);
+					if (attacks && sequence && alone) {
+						const fights = attackers.map((attacker) => attacker?.fight ?? null);
+						setAnalysis({ attacks, fights, sequence, alone });
+					}
+				}),
 		);
 	}, [attacks, simulate]);
 
@@ -112,6 +123,26 @@ export function useSequence(
 
 const startWorker = () =>
 	new Worker(new URL("../simulation/worker.ts", import.meta.url));
+
+/**
+ * A worker that starts as soon as the app's script runs. Its files take several requests, one after the other, which a
+ * fight that opens with the page would otherwise wait for. Null if it failed, and undefined once the page has taken it.
+ */
+let early: Worker | null | undefined;
+if (typeof window !== "undefined") {
+	early = startWorker();
+	early.onerror = (event) => {
+		event.preventDefault();
+		early = null;
+	};
+}
+
+/** Returns the early worker, or another one if the player comes back to the page. */
+function takeEarlyWorker(): Worker | null {
+	const worker = early === undefined ? startWorker() : early;
+	early = undefined;
+	return worker;
+}
 
 /**
  * Returns a function that simulates something in the background, or nothing. Only what was asked for last is answered,
@@ -129,10 +160,11 @@ function useSimulator(isEarly = false) {
 	}, []);
 
 	useEffect(() => {
-		if (isEarly && !worker.current) {
-			worker.current = startWorker();
+		const taken = isEarly ? takeEarlyWorker() : null;
+		if (taken) {
+			worker.current = taken;
 			// The first fight tries again with another one, and says so if that fails too.
-			worker.current.onerror = (event) => {
+			taken.onerror = (event) => {
 				event.preventDefault();
 				stop();
 			};

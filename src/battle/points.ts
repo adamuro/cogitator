@@ -1,3 +1,4 @@
+import { formatFixed } from "@/lib/number";
 import type { SimulationResult } from "@/simulation/types";
 import { getModelGroups } from "./simulation";
 import type { BattlePart, BattleUnit } from "./types";
@@ -49,7 +50,7 @@ function getPartPoints(
 /** Points are whole numbers. Of very many, only the size matters, such as "1.2m". */
 export function formatPoints(points: number): string {
 	return points < 100_000
-		? Math.round(points).toLocaleString("en-GB")
+		? formatFixed(points)
 		: points.toLocaleString("en-GB", { notation: "compact" });
 }
 
