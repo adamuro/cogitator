@@ -46,6 +46,7 @@ import {
 import { listAttacking } from "@/battle/colors";
 import { createExample, hasExample, isExample } from "@/battle/example";
 import type { Outcome } from "@/battle/outcome";
+import type { OpenedFight } from "@/battle/played";
 import { getPoints } from "@/battle/points";
 import { fitBattle } from "@/battle/refresh";
 import {
@@ -85,7 +86,6 @@ import type {
 	Side,
 } from "@/battle/types";
 import { getUnitName } from "@/battle/unit";
-import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { AccountMenu } from "@/components/account-menu";
 import { Footer } from "@/components/footer";
 import { Logo } from "@/components/logo";
@@ -194,6 +194,8 @@ function scrollToTop() {
 interface BattleSimulatorProps {
 	/** The code of the fight in the link that the player opened. */
 	shared?: string;
+	/** That fight, which the server has played out for its page already. Missing if it couldn't open it. */
+	opened?: OpenedFight | null;
 	/** The services that players can sign in with. */
 	providers: Provider[];
 }
@@ -219,21 +221,27 @@ export function BattleSimulator(props: BattleSimulatorProps) {
 	);
 }
 
-function Simulator({ shared, providers }: BattleSimulatorProps) {
+function Simulator({ shared, opened, providers }: BattleSimulatorProps) {
 	const [stored, store] = useStoredState(BATTLE_KEY, EMPTY_BATTLE);
 	// Only until the page is reloaded, so that the way back doesn't linger once the player has moved on.
 	const [aside, setAside] = useState<Aside>(NOTHING_ASIDE);
+	const [sharing, setSharing] = useState<Sharing>(shared ? "opening" : "none");
+	const isOpening = sharing === "opening";
+	/** The fight of a link that came with the page, until the app has put the player's own fight aside for it. */
+	const arriving = isOpening ? opened : null;
+	/** Whether there's no fight to show yet, since the app has to open the one of the link itself. */
+	const isLoading = isOpening && !arriving;
 	const datasheets = useDatasheets();
 	const stratagems = useStratagems();
 	const detachments = useDetachmentsById();
+	const present = arriving?.battle ?? stored ?? EMPTY_BATTLE;
 	const whole = useMemo(
-		() =>
-			fitBattle(stored ?? EMPTY_BATTLE, datasheets, stratagems, detachments),
-		[stored, datasheets, stratagems, detachments],
+		() => fitBattle(present, datasheets, stratagems, detachments),
+		[present, datasheets, stratagems, detachments],
 	);
 	const page = usePageSteps(whole);
 	/** The part of the fight that's on show: just one side of it once the player goes back to choose the other one. */
-	const battle = page.shown;
+	const battle = arriving ? whole : page.shown;
 	/** Changes the fight that's on show, which is all that there is of it from then on. */
 	const setBattle = (changed: Battle) => {
 		store(changed);
@@ -326,23 +334,31 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			},
 		});
 	};
+	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, getFirstFolded);
+	const linked = useRef<Battle>(null);
 	// Once the fight that the player left the app with has been read, so that it doesn't replace the shared one.
-	const [sharing, setSharing] = useSharedFight(
+	useSharedFight(
 		shared,
+		arriving,
 		stored &&
-			((opened: Battle) => {
-				setAside(openLink(stored, opened));
+			((battle: Battle) => {
+				linked.current = battle;
+				setAside(openLink(stored, battle));
 				// The player didn't make the changes to a fight that someone else shared.
 				lastFight.set(null);
 				lastAttacker.set(null);
 				lastDefender.set(null);
-				showFight(opened);
+				showFight(battle);
 				page.restart();
+				// Its result stays where it is, at the top, even if the player left a panel unfolded above it.
+				if (getFirstFolded() === ALL_FOLDED) setFolded(ALL_FOLDED);
 			}),
-		datasheets,
-		stratagems,
-		detachments,
+		setSharing,
 	);
+	// The page of a link is named after its fight, which the app shows until the player changes it or opens another one.
+	useEffect(() => {
+		if (!isOpening && stored !== linked.current) document.title = SITE_TITLE;
+	}, [isOpening, stored]);
 	// Earlier versions remembered the fight that was put aside after the page was closed.
 	useEffect(() => forgetStoredState(OLD_ASIDE_KEY), []);
 	/** The fight that was saved, or null if one of its datasheets is gone from the catalogue. */
@@ -436,9 +452,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 		showFight(swapped[0]);
 		setAside(swapped[1]);
 	};
-	const isOpening = sharing === "opening";
-	const { analysis: latest, isFailed } = useAnalysis(attack);
-	const sequence = useSequence(isSeveral ? attacks : null);
+	const { analysis: latest, isFailed } = useAnalysis(attack, arriving?.played);
+	const sequence = useSequence(isSeveral ? attacks : null, arriving?.played);
 	// What an attacker does on its own is known once all of them are, so that choosing another one shows it at once.
 	const known =
 		latest?.battle !== attack && sequence.analysis?.attacks === attacks
@@ -460,11 +475,13 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 	const sequenceColors = useResultColors(attackerColors, sequence.analysis);
 	const [noun, setNoun] = useState<Outcome["noun"] | null>(null);
 	const measure = { noun, onChooseNoun: setNoun };
-	const [storedFolded, setFolded] = useStoredState(FOLDED_KEY, getFirstFolded);
-	const folded = storedFolded ?? NOT_FOLDED;
+	// Until the app has started, only phones show a fight that came with the page, above which the panels are folded.
+	const folded = arriving ? ALL_FOLDED : (storedFolded ?? NOT_FOLDED);
 	const isAllFolded = folded.attacker && folded.defender;
-	// The result of a remembered fight goes first, as long as nothing else on the page needs the units.
-	const needsUnits = stored !== null && !(isResultDue && isAllFolded);
+	// The result goes first, as long as nothing else on the page needs the units.
+	const needsUnits =
+		isLoading ||
+		(!arriving && stored !== null && !(isResultDue && isAllFolded));
 	useEffect(() => {
 		if (needsUnits) startUnits();
 	}, [needsUnits]);
@@ -650,7 +667,8 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 
 	return (
 		// The script in the layout marks the page before it's shown if a fight opens in it, so that the first page doesn't
-		// flash up. A remembered fight is there in a moment, and one from a link takes longer, so the page says so.
+		// flash up. A remembered fight is there in a moment. One from a link can take longer, so the page says so until it's
+		// on show.
 		<div
 			className={cn(
 				"transition-opacity duration-300",
@@ -666,7 +684,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 				ref={header}
 				className="sticky top-0 z-20 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b bg-background px-2 transition-transform duration-200 motion-reduce:transition-none max-lg:data-hidden:-translate-y-full md:px-5"
 			>
-				{!isOpening && (
+				{!isLoading && (
 					<>
 						<div
 							className={cn(
@@ -739,7 +757,7 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 				</div>
 				<div className="col-start-3 row-start-1 flex items-center justify-self-end">
 					{/* What's about the fight, with a line between it and what's about the app. */}
-					{!isOpening && isComplete && (
+					{!isLoading && isComplete && (
 						<div className="hidden items-center md:flex">
 							{onSwap && (
 								<Button
@@ -818,12 +836,15 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 			{/* The same one before and after the app has loaded, so that the cog keeps turning. */}
 			{(isOpening || !stored) && (
 				<Working
-					className={cn(!isOpening && "hidden in-data-[opening=link]:grid")}
+					className={cn(
+						!isOpening && "hidden in-data-[opening=link]:grid",
+						arriving && "max-sm:hidden",
+					)}
 				>
 					Loading the fight…
 				</Working>
 			)}
-			{isOpening ? null : attacker && defender ? (
+			{isLoading ? null : attacker && defender ? (
 				<main
 					style={
 						{
@@ -832,7 +853,10 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 							"--sidebar": isAllFolded ? FOLDED_WIDTH : PANEL_WIDTH,
 						} as CSSProperties
 					}
-					className="transition-[grid-template-columns] duration-300 lg:grid lg:grid-cols-[var(--sidebar)_minmax(0,1fr)] wide:grid-cols-[var(--attacker)_minmax(0,1fr)_var(--defender)]"
+					className={cn(
+						"transition-[grid-template-columns] duration-300 lg:grid lg:grid-cols-[var(--sidebar)_minmax(0,1fr)] wide:grid-cols-[var(--attacker)_minmax(0,1fr)_var(--defender)]",
+						arriving && "sm:hidden lg:hidden",
+					)}
 				>
 					<h1 className="sr-only">{getFightName(battle)}</h1>
 					<div
@@ -1111,19 +1135,19 @@ function Simulator({ shared, providers }: BattleSimulatorProps) {
 type Sharing = "none" | "opening" | "opened" | "failed";
 
 /**
- * Opens the fight of a link once the catalogue has loaded, in place of the saved one. The address is then
- * the app's own again, so that reloading the page keeps what the player has changed since.
+ * Opens the fight of a link in place of the player's own one, as soon as that has been read. One that didn't come with
+ * the page also has to wait for the catalogue. The address is then the app's own again, so that reloading the page keeps
+ * what the player has changed since.
+ * @param arriving The fight as it came with the page.
  */
 function useSharedFight(
 	shared: string | undefined,
+	arriving: OpenedFight | null | undefined,
 	open: ((battle: Battle) => void) | null,
-	datasheets: ReadonlyMap<string, Unit>,
-	stratagems: ReadonlyMap<string, Stratagem>,
-	detachments: ReadonlyMap<string, Detachment>,
+	setSharing: (sharing: Sharing) => void,
 ) {
-	const { isError } = useCatalogue();
+	const { isError, datasheets, stratagems, detachments } = useCatalogue();
 	const [code, setCode] = useState(shared);
-	const [sharing, setSharing] = useState<Sharing>(shared ? "opening" : "none");
 	const isStarted = useRef(false);
 
 	// The pages of the best units link to the first page with a fight in its address. Without a connection, a link that
@@ -1135,7 +1159,7 @@ function useSharedFight(
 		if (!found) return;
 		setCode(found);
 		setSharing("opening");
-	}, [shared]);
+	}, [shared, setSharing]);
 
 	// Browsers don't load anything for a link that only changes the end of the address, as when the player pastes one
 	// from the best units where the app is open already.
@@ -1149,23 +1173,29 @@ function useSharedFight(
 
 	useEffect(() => {
 		if (!code || !open || isStarted.current) return;
-		if (datasheets.size === 0 && !isError) return;
+		if (!arriving && datasheets.size === 0 && !isError) return;
 
 		isStarted.current = true;
-		openFight(code, datasheets, stratagems, detachments)
+		const opening = arriving
+			? Promise.resolve(arriving.battle)
+			: openFight(code, datasheets, stratagems, detachments);
+		opening
 			.then((battle) => {
 				open(battle);
 				setSharing("opened");
 			})
 			.catch(() => setSharing("failed"))
-			.finally(() => {
-				window.history.replaceState(null, "", "/");
-				// The title named the shared fight, which the player can change from now on.
-				document.title = SITE_TITLE;
-			});
-	}, [code, open, datasheets, stratagems, detachments, isError]);
-
-	return [sharing, setSharing] as const;
+			.finally(() => window.history.replaceState(null, "", "/"));
+	}, [
+		code,
+		arriving,
+		open,
+		setSharing,
+		datasheets,
+		stratagems,
+		detachments,
+		isError,
+	]);
 }
 
 /** The id of a unit's datasheet, unless it's a custom one. */

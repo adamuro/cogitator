@@ -9,6 +9,7 @@ import {
 } from "@/battle/sections";
 import type { BattleUnit } from "@/battle/types";
 import { Collapse } from "@/components/ui/collapse";
+import { useCatalogue } from "@/hooks/catalogue";
 import { cn } from "@/lib/utils";
 
 interface SectionsContext {
@@ -32,13 +33,18 @@ interface PanelSectionsProps {
 	children: ReactNode;
 }
 
-/** The sections of a unit's panel. */
+/**
+ * The sections of a unit's panel. Some of them need the units, and would push the others down once those are there. So
+ * next to a result that shows before, all of them wait. Smaller screens have them in a panel that's folded then.
+ */
 export function PanelSections({
 	unit,
 	sections,
 	onChange,
 	children,
 }: PanelSectionsProps) {
+	const { isLoading } = useCatalogue();
+
 	return (
 		<SectionsContext
 			value={{
@@ -47,7 +53,14 @@ export function PanelSections({
 			}}
 		>
 			{/* Wider than the line above it, whose text is then as far from the edge of the panel as it was. */}
-			<div className="-mx-2 space-y-2 pt-2">{children}</div>
+			<div
+				className={cn(
+					"-mx-2 space-y-2 pt-2 transition-opacity duration-300",
+					isLoading && "lg:invisible lg:opacity-0",
+				)}
+			>
+				{children}
+			</div>
 		</SectionsContext>
 	);
 }

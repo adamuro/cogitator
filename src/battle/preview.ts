@@ -1,11 +1,4 @@
-import { simulateSequence } from "@/simulation/sequence";
-import { getRuns, MIN_RUNS } from "@/simulation/simulate";
-import {
-	describeTypes,
-	getAttackers,
-	getAttacks,
-	nameAttackers,
-} from "./attackers";
+import { describeTypes, getAttacks, nameAttackers } from "./attackers";
 import {
 	formatChance,
 	formatNumber,
@@ -13,8 +6,8 @@ import {
 	getOutcomes,
 	type Outcome,
 } from "./outcome";
+import { getTotal, type OpenedFight } from "./played";
 import { getPoints, getPointsLost } from "./points";
-import type { Battle } from "./types";
 import { getUnitName } from "./unit";
 
 /** What a link to a fight shows before it's opened: who fights whom, and how the fight usually ends. */
@@ -32,21 +25,16 @@ export interface FightPreview {
 	points: { total: number; lost: number } | null;
 }
 
-/**
- * Plays out a fight the way the app does, for its preview. Returns null if nothing can happen. Anyone with
- * a link can have the server play out its fight, so a fight that's too big to play out quickly even the
- * fewest times is left out too.
- */
-export function previewFight(battle: Battle): FightPreview | null {
+/** Sums up a fight for its preview. Returns null if the server didn't play it out. */
+export function previewFight({
+	battle,
+	played,
+}: OpenedFight): FightPreview | null {
 	const { defender } = battle;
-	const attacks = getAttacks(battle);
-	const attackers = getAttackers(attacks);
-	const fights = attackers.flatMap((attacker) => attacker?.fight ?? []);
-	if (!defender || fights.length === 0) return null;
-	// The more units attack, the longer it takes to see where the defender needs what only works against one of them.
-	if (getRuns(fights, undefined, fights.length) <= MIN_RUNS) return null;
+	if (!defender || !played) return null;
 
-	const { total: result } = simulateSequence(attackers);
+	const attacks = getAttacks(battle);
+	const result = getTotal(played);
 	const [outcome] = getOutcomes(result);
 	if (!outcome) return null;
 

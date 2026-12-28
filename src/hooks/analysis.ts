@@ -6,6 +6,7 @@ import {
 	useState,
 } from "react";
 import { getAttackers } from "@/battle/attackers";
+import type { Played } from "@/battle/played";
 import { getFight } from "@/battle/simulation";
 import type { Battle } from "@/battle/types";
 import type { Progress } from "@/simulation/progress";
@@ -39,16 +40,24 @@ interface AnalysisState<Analysis> {
 	isFailed: boolean;
 }
 
-/** Simulates a battle in the background every time it changes. */
-export function useAnalysis(battle: Battle): AnalysisState<BattleAnalysis> {
+/**
+ * Simulates a battle in the background every time it changes.
+ * @param played What came out of the first one, if the server has played it out already.
+ */
+export function useAnalysis(
+	battle: Battle,
+	played?: Played | null,
+): AnalysisState<BattleAnalysis> {
 	const simulate = useSimulator(true);
-	const [analysis, setAnalysis] = useState<BattleAnalysis | null>(null);
+	const [first] = useState(() => (played ? analyse(battle, played) : null));
+	const [analysis, setAnalysis] = useState(first);
 	const [failed, setFailed] = useState<Battle | null>(null);
 
 	useEffect(() => {
-		const fight = getFight(battle);
+		const known = first?.battle === battle ? first : null;
+		const fight = known ? null : getFight(battle);
 		// Together with what else changes once the app has read what it remembers, rather than before it.
-		if (!fight) startTransition(() => setAnalysis(null));
+		if (!fight) startTransition(() => setAnalysis(known));
 		// React draws the result in small steps, so that phones still answer to touches.
 		simulate(fight && { fight }, ({ result, repeats, isFailed }) =>
 			startTransition(() => {
@@ -64,9 +73,17 @@ export function useAnalysis(battle: Battle): AnalysisState<BattleAnalysis> {
 				}
 			}),
 		);
-	}, [battle, simulate]);
+	}, [battle, first, simulate]);
 
 	return { analysis, isFailed: failed === battle };
+}
+
+/** Puts together what came out of a battle with one attacker. It's null for one with several. */
+function analyse(battle: Battle, played: Played): BattleAnalysis | null {
+	const fight = "result" in played ? getFight(battle) : null;
+	if (!fight || !("result" in played)) return null;
+	const { result, repeats } = played;
+	return { battle, fight, result, repeats: { battle, value: repeats } };
 }
 
 /** What happens while several units attack the same target, and what each of them does on its own. */
@@ -93,18 +110,24 @@ export function pickAttack(
 /**
  * Simulates the attacks of several units in the background every time they change.
  * @param attacks Null while there's just one, which is an ordinary battle.
+ * @param played What came out of the first ones, if the server has played them out already.
  */
 export function useSequence(
 	attacks: Battle[] | null,
+	played?: Played | null,
 ): AnalysisState<SequenceAnalysis> {
 	const simulate = useSimulator();
-	const [analysis, setAnalysis] = useState<SequenceAnalysis | null>(null);
+	const [first] = useState(() =>
+		attacks && played ? analyseSequence(attacks, played) : null,
+	);
+	const [analysis, setAnalysis] = useState(first);
 	const [failed, setFailed] = useState<Battle[] | null>(null);
 
 	useEffect(() => {
-		const attackers = getAttackers(attacks ?? []);
+		const known = first && first.attacks === attacks ? first : null;
+		const attackers = known ? [] : getAttackers(attacks ?? []);
 		const canAttack = attackers.some((attacker) => attacker !== null);
-		if (!canAttack) startTransition(() => setAnalysis(null));
+		if (!canAttack) startTransition(() => setAnalysis(known));
 		simulate(
 			canAttack ? { attackers } : null,
 			({ sequence, alone, isFailed }) =>
@@ -116,9 +139,21 @@ export function useSequence(
 					}
 				}),
 		);
-	}, [attacks, simulate]);
+	}, [attacks, first, simulate]);
 
 	return { analysis, isFailed: attacks !== null && failed === attacks };
+}
+
+/** Puts together what came out of the attacks of several units. It's null for a battle with one attacker. */
+function analyseSequence(
+	attacks: Battle[],
+	played: Played,
+): SequenceAnalysis | null {
+	if (!("sequence" in played)) return null;
+	const fights = getAttackers(attacks).map(
+		(attacker) => attacker?.fight ?? null,
+	);
+	return { attacks, fights, ...played };
 }
 
 const startWorker = () =>

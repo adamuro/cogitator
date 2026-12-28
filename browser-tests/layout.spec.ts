@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { EXAMPLE_IDS } from "@/battle/example";
-import { encodeFight, getFightPath } from "@/battle/share";
+import { encodeFight, getFightAddress, getFightPath } from "@/battle/share";
 import { getTargetPath, TARGETS_PATH } from "@/targets/page";
 import {
 	breakFight,
@@ -73,7 +73,10 @@ test.beforeEach(async ({ page }) => {
 	}
 });
 
-/** Opens a fight whose units have a character, and everything else that has a name. */
+/**
+ * Opens a fight whose units have a character, and everything else that has a name. The app opens it itself, with the long
+ * names, which the server doesn't have.
+ */
 async function openFight(page: Page) {
 	const code = await encodeFight({
 		v: 1,
@@ -85,7 +88,7 @@ async function openFight(page: Page) {
 		d: [["gladius", "firestorm"], ["war-horde"]],
 		e: ["fire-discipline", null],
 	});
-	await page.goto(getFightPath(code));
+	await page.goto(getFightAddress(code));
 	await expect(getFigure(page, "destroyed")).toBeVisible();
 }
 

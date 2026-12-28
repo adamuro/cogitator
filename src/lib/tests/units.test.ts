@@ -61,7 +61,7 @@ function openPage(
 describe("loading the units", () => {
 	it("starts with the page, and the app takes them from there", async () => {
 		for (const path of ["/", "/fight/1abc"]) {
-			const asked = openPage(path, [Response.json(UNITS)]);
+			const asked = openPage(path, [Response.json(UNITS)], { isWide: true });
 			expect(asked).toEqual(["/units.json"]);
 			expect(await loadUnits()).toEqual(UNITS);
 			expect(asked).toHaveLength(1);
@@ -77,13 +77,24 @@ describe("loading the units", () => {
 		}
 	});
 
-	it("waits for the result of a remembered fight on phones", async () => {
-		// Both panels are folded there until the player unfolds one.
-		for (const folded of [undefined, { attacker: true, defender: true }]) {
-			const asked = openPage("/", [Response.json(UNITS)], {
-				remembered: FIGHT,
-				folded,
-			});
+	it("waits for the result of a fight that's there without them on phones", async () => {
+		const openings: [path: string, Opening][] = [
+			// Both panels are folded there until the player unfolds one.
+			["/", { remembered: FIGHT }],
+			["/", { remembered: FIGHT, folded: { attacker: true, defender: true } }],
+			// The fight of a link comes with its page, and folds them.
+			["/fight/1abc", { isLink: true }],
+			[
+				"/fight/1abc",
+				{
+					remembered: FIGHT,
+					folded: { attacker: false, defender: false },
+					isLink: true,
+				},
+			],
+		];
+		for (const [path, opening] of openings) {
+			const asked = openPage(path, [Response.json(UNITS)], opening);
 			const units = loadUnits();
 			expect(asked).toEqual([]);
 			startUnits();
@@ -111,7 +122,7 @@ describe("loading the units", () => {
 
 	it("doesn't wait where something else needs them, or if there's no fight", () => {
 		const openings: Opening[] = [
-			// The panels are open on wide screens, and a link needs the units for its fight.
+			// The panels are open on wide screens, and the app opens a link to the first page itself.
 			{ remembered: FIGHT, isWide: true },
 			{ remembered: FIGHT, isLink: true },
 			// So does a panel that the player has left open.

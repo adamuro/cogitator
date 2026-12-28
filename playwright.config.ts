@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 /** Next to the development server, which can keep running on port 3000. */
 const URL = "http://localhost:3100";
 const isCI = Boolean(process.env.CI);
+/** The units that the server opens links to fights with. The browser gets the same ones from the tests themselves. */
+const UNITS_FILE = "test-results/units.json";
 /** What the build makes the pages with the best units from. */
 const TARGETS_FILE = "test-results/targets.json";
 
@@ -43,7 +45,7 @@ export default defineConfig({
 	],
 	webServer: {
 		command: [
-			`npx tsx browser-tests/save-targets.ts ${TARGETS_FILE}`,
+			`npx tsx browser-tests/save-data.ts ${UNITS_FILE} ${TARGETS_FILE}`,
 			"npm run build",
 			`npm start -- --port ${new globalThis.URL(URL).port}`,
 		].join(" && "),
@@ -52,6 +54,7 @@ export default defineConfig({
 		reuseExistingServer: !isCI,
 		// In place of those of .env, so that the tests never reach a real database or a real account.
 		env: {
+			UNITS_FILE,
 			TARGETS_FILE,
 			SKIP_ENV_VALIDATION: "1",
 			DATABASE_URL: "postgresql://localhost:1/none",

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 /** What the app keeps about players, in the plain words of the app. It has to change when what the app keeps does. */
 export default function Privacy() {
 	return (
-		<TextPage title="Privacy" updated="2026-12-25">
+		<TextPage title="Privacy" updated="2026-12-29">
 			<p className="mt-6">
 				Cogitator is a free damage calculator for Warhammer 40,000, run by{" "}
 				{SITE_OWNER}, who is responsible for what it keeps about you. This page
@@ -42,7 +42,9 @@ export default function Privacy() {
 				</p>
 				<p>
 					A link that you share holds the fight itself, and nothing about you.
-					Anyone with the link can open the fight.
+					Anyone with the link can open the fight. Once someone does,
+					Cogitator's server keeps the page of the fight for a while, so that it
+					opens faster.
 				</p>
 			</TextSection>
 

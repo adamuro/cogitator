@@ -2,6 +2,7 @@ import { describe, expect, it } from "@jest/globals";
 import { simulate } from "@/simulation/simulate";
 import { NO_DETACHMENTS } from "../detachments";
 import { getOutcomes, type Outcome } from "../outcome";
+import { playOut } from "../played";
 import { getPointsLost } from "../points";
 import {
 	describeResult,
@@ -30,6 +31,10 @@ function createBattle(battle: Partial<Battle> = {}): Battle {
 	};
 }
 
+/** The preview of a fight that the server has played out. */
+const getPreview = (battle: Battle) =>
+	previewFight({ battle, played: playOut(battle) });
+
 describe("The preview of a fight", () => {
 	it("shows the result that the app shows first", () => {
 		const battle = createBattle();
@@ -37,7 +42,7 @@ describe("The preview of a fight", () => {
 		if (!fight || !battle.defender) throw new Error("Nothing can happen.");
 		const result = simulate(fight);
 
-		expect(previewFight(battle)).toEqual({
+		expect(getPreview(battle)).toEqual({
 			attacker: "Squad",
 			defender: "Enemy",
 			type: "Shooting",
@@ -49,14 +54,14 @@ describe("The preview of a fight", () => {
 
 	it("names every datasheet of a unit", () => {
 		const attacker = attachUnit(createUnit(squad), createLeader());
-		expect(previewFight(createBattle({ attacker }))?.attacker).toBe(
+		expect(getPreview(createBattle({ attacker }))?.attacker).toBe(
 			"Squad + Leader",
 		);
 	});
 
 	it("leaves out the points of a unit that has none", () => {
 		const defender = createCustomUnit("Gun line");
-		expect(previewFight(createBattle({ defender }))?.points).toBeNull();
+		expect(getPreview(createBattle({ defender }))?.points).toBeNull();
 	});
 
 	it("shows what several attackers do together", () => {
@@ -71,8 +76,8 @@ describe("The preview of a fight", () => {
 				createSquad({ id: "drones", name: "Drones", weapons: [] }),
 			),
 		};
-		const alone = previewFight(createBattle());
-		const together = previewFight(createBattle({ others: [other, unarmed] }));
+		const alone = getPreview(createBattle());
+		const together = getPreview(createBattle({ others: [other, unarmed] }));
 
 		expect(together).toMatchObject({
 			attacker: "Squad, Raiders, Drones",
@@ -85,25 +90,8 @@ describe("The preview of a fight", () => {
 
 	it("can't show a fight in which nothing happens", () => {
 		const unarmed = createUnit(createSquad({ weapons: [] }));
-		expect(previewFight(createBattle({ defender: null }))).toBeNull();
-		expect(previewFight(createBattle({ attacker: unarmed }))).toBeNull();
-	});
-
-	it("leaves out a fight that takes too long to play out", () => {
-		const horde = createSquad({
-			models: [
-				{
-					name: "Trooper",
-					count: 5000,
-					maxCount: 5000,
-					toughness: 3,
-					wounds: 1,
-					save: 5,
-				},
-			],
-		});
-		const attacker = createUnit(horde);
-		expect(previewFight(createBattle({ attacker }))).toBeNull();
+		expect(getPreview(createBattle({ defender: null }))).toBeNull();
+		expect(getPreview(createBattle({ attacker: unarmed }))).toBeNull();
 	});
 });
 

@@ -8,9 +8,11 @@ import {
 	importLists,
 	openApp,
 	openFight,
+	openLink,
 	openMenu,
 	openMyLists,
 	openSavedFights,
+	pressBelow,
 	read,
 	shareFight,
 	showPanel,
@@ -407,8 +409,12 @@ test("the ranking is still there after another page, even if its panel is folded
 	await units.filter({ hasText: "Redemptor Dreadnought" }).click();
 	await expect(getFight(page)).toHaveText("Redemptor Dreadnought vs Nobz");
 	await page.getByRole("button", { name: "Hide the defender" }).click();
+	// The result of its two weapons has one more chart than the one before, which moves what's below it too.
+	await expect(
+		page.getByRole("heading", { name: "Damage by weapon" }),
+	).toBeVisible();
 
-	await page.getByRole("link", { name: "How it works" }).click();
+	await pressBelow(page, "How it works");
 	await expect(getQuestion(page, "How it works")).toBeVisible();
 	await goBack(page);
 	await expect(getFight(page)).toHaveText("Redemptor Dreadnought vs Nobz");
@@ -420,7 +426,7 @@ test("a fight from a link has nothing to go back from but what the player opens"
 	page,
 }) => {
 	await openFight(page);
-	await page.goto(await shareFight(page));
+	await openLink(page, await shareFight(page));
 	await expect(getFight(page)).toHaveText(FIGHT);
 	await page.evaluate(() => Object.assign(window, { isSamePage: true }));
 	const isSamePage = () => page.evaluate(() => "isSamePage" in window);
@@ -445,7 +451,7 @@ test("the steps are still there after another page, but not after a reload", asy
 	page,
 }) => {
 	await openFight(page);
-	await page.getByRole("link", { name: "How it works" }).click();
+	await pressBelow(page, "How it works");
 	await expect(getQuestion(page, "How it works")).toBeVisible();
 	await goBack(page);
 	await expect(getFight(page)).toHaveText(FIGHT);

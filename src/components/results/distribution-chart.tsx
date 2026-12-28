@@ -45,7 +45,7 @@ export function DistributionChart({
 			isTable={isTable}
 			chart={
 				<>
-					<div className="flex min-h-60 grow basis-0 flex-col">
+					<div className="flex grow basis-0 flex-col">
 						<Plot
 							chances={chances}
 							columns={columns}
@@ -126,7 +126,8 @@ function Plot({ chances, columns, label, describe, exactly }: PlotProps) {
 	return (
 		// The dots stay over the line, but under the header that the chart scrolls under.
 		<figure aria-label={label} className="isolate flex flex-1 flex-col">
-			<div className="mt-3 flex flex-1">
+			{/* It's as high before the numbers below it have arrived, which can take a moment on slow connections. */}
+			<div className="mt-3 flex min-h-41 flex-1">
 				<YAxis ticks={ticks} getBottom={getBottom} format={formatChance}>
 					<svg
 						viewBox={`0 0 ${count} 100`}

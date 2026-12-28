@@ -28,6 +28,8 @@ export const catalogue = queryOptions({
 interface CatalogueState {
 	/** Undefined until the units have loaded. */
 	data: Catalogue | undefined;
+	/** Whether the units are on their way. They aren't if there's no connection, or if they couldn't be loaded. */
+	isLoading: boolean;
 	/** Whether the units couldn't be loaded. */
 	isError: boolean;
 	/** Tries to load them once more after that. */
@@ -41,10 +43,12 @@ const CatalogueContext = createContext<CatalogueState | null>(null);
 
 /** Loads the units for everything that's inside it. */
 export function CatalogueProvider({ children }: { children: ReactNode }) {
-	const { data: loaded, isError, refetch } = useQuery(catalogue);
+	const query = useQuery(catalogue);
+	const { isError, refetch } = query;
 	// Much of the page changes once they're there. Deferred, React does that in small steps, so that phones still answer
 	// to touches.
-	const data = useDeferredValue(loaded);
+	const data = useDeferredValue(query.data);
+	const isLoading = useDeferredValue(query.isLoading);
 	const byId = useMemo(
 		() => ({
 			datasheets: toMap(data?.units),
@@ -54,8 +58,14 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
 		[data],
 	);
 	const value = useMemo(
-		() => ({ data, isError, retry: () => void refetch(), ...byId }),
-		[data, isError, refetch, byId],
+		() => ({
+			data,
+			isLoading,
+			isError,
+			retry: () => void refetch(),
+			...byId,
+		}),
+		[data, isLoading, isError, refetch, byId],
 	);
 	return (
 		<CatalogueContext.Provider value={value}>

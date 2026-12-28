@@ -1,5 +1,11 @@
 import { EXAMPLE_IDS } from "@/battle/example";
-import { encodeFight, getFightAddress, getFightPath } from "@/battle/share";
+import {
+	encodeFight,
+	getFightAddress,
+	getFightPath,
+	type SharedFight,
+} from "@/battle/share";
+import { SITE_TITLE } from "@/lib/site";
 import {
 	breakFight,
 	chooseUnit,
@@ -12,8 +18,10 @@ import {
 	ON_PURPOSE,
 	openApp,
 	openFight,
+	openLink,
 	openMenu,
 	openSavedFights,
+	pressBelow,
 	pressInHeader,
 	read,
 	seeCrash,
@@ -22,6 +30,12 @@ import {
 	test,
 } from "./app";
 import { NIGHT_WATCH } from "./lists";
+
+const SHOOTING: SharedFight = {
+	v: 1,
+	u: [[EXAMPLE_IDS.attacker], ["nobz"]],
+	g: [null, null],
+};
 
 test("two units fight, and the fight is still there the next time", async ({
 	page,
@@ -112,44 +126,144 @@ test("the last fight's result doesn't wait for the units, which phones only ask 
 	);
 });
 
-for (const [link, getAddress] of [
-	["a shared link", getFightPath],
-	["a link from Best units", getFightAddress],
-] as const) {
-	test(`${link} says that its fight is loading, from the first moment until it's there`, async ({
+/** Links to a fight with one attacker and to one with several, each with what the browser would play it out from. */
+const LINKS: [name: string, SharedFight, needed: string][] = [
+	["Hellblaster Squad vs Nobz", SHOOTING, "fight"],
+	[
+		"Hellblaster Squad, Boyz vs Nobz",
+		{ ...SHOOTING, a: [{ v: 1, u: [["boyz"], null], g: [null, null] }] },
+		"attackers",
+	],
+];
+
+for (const [name, fight, needed] of LINKS) {
+	test(`the server plays out a link to ${name}, which phones show before the app has loaded`, async ({
 		page,
+		isMobile,
 	}) => {
-		const code = await encodeFight({
-			v: 1,
-			u: [[EXAMPLE_IDS.attacker], ["nobz"]],
-			g: [null, null],
-		});
-		const loading = page.getByText("Loading the fight…");
 		let asked = 0;
 		page.on("request", (request) => {
 			if (request.url().endsWith("/units.json")) asked++;
 		});
+		await page.addInitScript(() => {
+			const playedOut: string[] = [];
+			const post = Worker.prototype.postMessage;
+			Worker.prototype.postMessage = function (request: object) {
+				playedOut.push(...Object.keys(request));
+				post.call(this, request);
+			};
+			Object.assign(window, { playedOut });
+		});
 		const sendScripts = await holdBack(page, "**/_next/static/chunks/*.js");
 		const sendUnits = await holdBack(page, "/units.json");
-		await page.goto(getAddress(code), { waitUntil: "commit" });
-		await expect(loading).toBeVisible();
-		await expect(page.getByText("Who attacks?")).toBeHidden();
-		// The units are on their way before the app can ask for them.
-		await expect.poll(() => asked).toBe(1);
+		const loading = page.getByText("Loading the fight…");
+		const destroyed = getFigure(page, "destroyed");
+		const models = page
+			.getByRole("heading", { name: "Models", exact: true })
+			.first();
 
-		// The app has loaded once it asks for what plays out the fights, and then waits for the units.
-		const simulation = page.waitForRequest("**/turbopack-worker-*");
+		await page.goto(getFightPath(await encodeFight(fight)), {
+			waitUntil: "commit",
+		});
+		await expect(page).toHaveTitle(`${name} – Cogitator`);
+		await expect(page.getByText("Who attacks?")).toBeHidden();
+		if (isMobile) {
+			await expect(destroyed).toHaveText(/\d%$/);
+			await expect(loading).toBeHidden();
+		} else {
+			// There, the app puts the figures where there's room for them, and the settings next to them.
+			await expect(loading).toBeVisible();
+			await expect(destroyed).toBeHidden();
+			await expect.poll(() => asked).toBe(1);
+		}
+		expect(asked).toBe(isMobile ? 0 : 1);
+
+		// The app takes over without the units, which phones only ask for then.
 		sendScripts();
-		await simulation;
-		await expect(loading).toBeVisible();
-		sendUnits();
-		await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
-		await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
+		await page.waitForURL("/");
+		await expect(getFight(page)).toHaveText(name);
+		await expect(destroyed).toHaveText(/\d%$/);
 		await expect(loading).toBeHidden();
-		// It didn't ask for them again.
+		await expect.poll(() => asked).toBe(1);
+		// The settings wait for them, so that they don't move once the rest of them is there.
+		await expect(models).toBeHidden();
+
+		sendUnits();
+		await expect(page.getByText("Unit data from")).toBeVisible();
+		if (!isMobile) await expect(models).toBeVisible();
 		expect(asked).toBe(1);
+		// Only one of several attackers on its own, which the player can look at next.
+		expect(await page.evaluate("playedOut")).not.toContain(needed);
 	});
 }
+
+test("the server keeps the page of a shared link, and only plays it out for the first visit", async ({
+	request,
+}) => {
+	const link = getFightPath(await encodeFight(SHOOTING));
+	await expect
+		.poll(async () => (await request.get(link)).headers()["x-nextjs-cache"])
+		.toBe("HIT");
+});
+
+test("a shared link shows its result first on phones, even if the player left the settings open", async ({
+	page,
+	isMobile,
+}) => {
+	await openFight(page);
+	const show = page.getByRole("button", { name: "Show the attacker" });
+	const hide = page.getByRole("button", { name: "Hide the attacker" });
+	await (isMobile ? show : hide).click();
+	await expect(isMobile ? hide : show).toBeVisible();
+
+	// Phones have them above the result, and other screens next to it, where they stay the way that they are.
+	await openLink(page, getFightPath(await encodeFight(SHOOTING)));
+	await expect(show).toBeVisible();
+	await expect(getFigure(page, "destroyed")).toBeInViewport();
+});
+
+test("a broken link says so, and leaves the player's own fight", async ({
+	page,
+}) => {
+	await openFight(page);
+	await openLink(page, getFightPath("anything"));
+	await expect(
+		page.getByText("The fight in this link couldn't be opened."),
+	).toBeVisible();
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+	await expect(page).toHaveTitle(SITE_TITLE);
+});
+
+test("a link from Best units says that its fight is loading, from the first moment until it's there", async ({
+	page,
+}) => {
+	const loading = page.getByText("Loading the fight…");
+	let asked = 0;
+	page.on("request", (request) => {
+		if (request.url().endsWith("/units.json")) asked++;
+	});
+	const sendScripts = await holdBack(page, "**/_next/static/chunks/*.js");
+	const sendUnits = await holdBack(page, "/units.json");
+	await page.goto(getFightAddress(await encodeFight(SHOOTING)), {
+		waitUntil: "commit",
+	});
+	await expect(loading).toBeVisible();
+	await expect(page.getByText("Who attacks?")).toBeHidden();
+	// The units are on their way before the app can ask for them.
+	await expect.poll(() => asked).toBe(1);
+
+	// The app has loaded once it asks for what plays out the fights, and then waits for the units.
+	const simulation = page.waitForRequest("**/turbopack-worker-*");
+	sendScripts();
+	await simulation;
+	await expect(loading).toBeVisible();
+	sendUnits();
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+	await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
+	await expect(loading).toBeHidden();
+	// It didn't ask for them again.
+	expect(asked).toBe(1);
+});
 
 test("a link from Best units also opens where the app is open already", async ({
 	page,
@@ -230,12 +344,15 @@ test("a shared link opens the same fight, and leads back to the player's own", a
 	await chooseUnit(page, "Orks", "Boyz");
 	await chooseUnit(page, "Space Marines", "Captain");
 	await expect(getFight(page)).toHaveText("Boyz vs Captain");
-	await page.goto(link);
+	await openLink(page, link);
 	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
 	await expect(getFigure(page, "destroyed")).toHaveText(destroyed);
+	await expect(page).toHaveTitle("Hellblaster Squad vs Nobz – Cogitator");
 
+	// The page is named after the shared fight for as long as that's on show.
 	await pressInHeader(page, "Back to your fight");
 	await expect(getFight(page)).toHaveText("Boyz vs Captain");
+	await expect(page).toHaveTitle(SITE_TITLE);
 });
 
 test("the best attackers of an army are ranked, and one takes the attacker's place", async ({
@@ -297,7 +414,7 @@ test("a bug is reported on GitHub, with the link to the fight on show", async ({
 	const address = new URL((await report.getAttribute("href")) ?? "");
 	const link = new URL(address.searchParams.get("link") ?? "");
 	await page.evaluate(() => localStorage.clear());
-	await page.goto(link.pathname);
+	await openLink(page, link.pathname);
 	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
 });
 
@@ -322,7 +439,7 @@ test("a crash is reported with what went wrong and the fight, which then makes w
 
 	// Whoever reads the report sees the same crash.
 	const link = new URL(address.searchParams.get("link") ?? "");
-	await page.goto(link.pathname);
+	await openLink(page, link.pathname);
 	await seeCrash(page);
 });
 
@@ -390,7 +507,7 @@ test("the links below a fight open pages that lead back to it", async ({
 	page,
 }) => {
 	await openFight(page);
-	await page.getByRole("link", { name: "How it works" }).click();
+	await pressBelow(page, "How it works");
 	await expect(
 		page.getByRole("heading", { level: 1, name: "How it works" }),
 	).toBeVisible();

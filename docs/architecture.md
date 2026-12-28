@@ -2,7 +2,7 @@
 
 How Cogitator turns the datasheets into a fight and the fight into charts. For setting the app up and the commands, see [development.md](development.md); for how it reads the rules, see [rules.md](rules.md).
 
-Nearly all of the app runs in the browser. The server only prepares the previews of shared links, signs players in, keeps the fights that they save and the lists that they import in their account, and passes lists on from Yellowscribe.
+Nearly all of the app runs in the browser. The server only plays out the fights of shared links, signs players in, keeps the fights that they save and the lists that they import in their account, and passes lists on from Yellowscribe.
 
 ```mermaid
 flowchart TD
@@ -18,7 +18,7 @@ flowchart TD
     battle --> ranking["Best attackers and matchups<br>their own workers"]
     ranking -- "npm run update-targets" --> targets[("Best units against each target<br>best-units.json")]
     battle <-- "SharedFight" --> links["Links and saved fights<br>src/battle/share.ts"]
-    links <--> server["Server<br>previews, accounts"]
+    links <--> server["Server<br>shared links, accounts"]
 ```
 
 ## From the export to the catalogue
@@ -52,7 +52,7 @@ The simulation knows nothing about datasheets, armies or the player's choices. A
 
 ## Playing out a fight
 
-[useAnalysis()](../src/hooks/analysis.ts) sends each new fight to a web worker ([src/simulation/worker.ts](../src/simulation/worker.ts)), so that the page stays smooth. The worker starts with the app's script, before there's a fight, so that the first result doesn't have to wait for its files too. A newer fight stops the one before, and the page keeps showing the last result until the new one is ready.
+[useAnalysis()](../src/hooks/analysis.ts) sends each new fight to a web worker ([src/simulation/worker.ts](../src/simulation/worker.ts)), so that the page stays smooth. Only the fight of a shared link comes [with its result](#links-and-saved-fights). The worker starts with the app's script, before there's a fight, so that the first result doesn't have to wait for its files too. A newer fight stops the one before, and the page keeps showing the last result until the new one is ready.
 
 `simulate()` ([simulate.ts](../src/simulation/simulate.ts)) plays the fight out 10,000 times, or as few as 500 if it has a huge number of attacks:
 
@@ -98,7 +98,8 @@ The app is a single page, so going back, which phones do with a button or a swip
 
 Phones take longest to open the app, above all on a slow connection. That's why what's on show goes first, and everything else waits:
 
-- **The units** wait for the result of a remembered fight on phones ([units.ts](../src/lib/units.ts)). They're a third of all that loads, and the fight has what its result needs of them.
+- **The fight of a shared link** comes with its page, already played out, and phones show it before the app has loaded. The app then takes over what's there without a change. Larger screens show a turning cog until then, because only the app can tell which columns the player has folded, and how many figures fit next to each other.
+- **The units** wait for the result of a fight on phones ([units.ts](../src/lib/units.ts)). They're a third of all that loads, and the fight has what its result needs of them. On larger screens they load together with the app, and if the result is there before them, the settings next to it wait for them, so that they come in all at once ([panel-section.tsx](../src/components/battle/panel-section.tsx)).
 - **Windows and menus** are only drawn once they first open, see `useIsNeeded()` in [back.ts](../src/hooks/back.ts). What's folded away, such as both panels on phones, is prepared once the rest is on show ([collapse.tsx](../src/components/ui/collapse.tsx)). If something in it is broken, the app only crashes once the player unfolds it.
 - **What changes much of the page**, such as the units, a result or what the browser remembers, goes through `startTransition()` or `useDeferredValue()`. React then draws it in small steps, so that the page still answers to touches.
 - **Numbers and days** are written by [number.ts](../src/lib/number.ts) and [day.ts](../src/lib/day.ts). What browsers have for that takes slow phones up to 90 milliseconds the first time.
@@ -109,9 +110,11 @@ How to measure it is in [development.md](development.md#measuring-with-lighthous
 
 A link carries a `SharedFight` ([src/battle/share.ts](../src/battle/share.ts)): the ids of the datasheets, stratagems, detachments and enhancements, and only what the player changed about them, so that it stays short. Opening `/fight/<code>` rebuilds the fight from the catalogue, with the latest rules.
 
-The page of a link plays the fight out on the server too, for the title and picture of its preview ([src/server/fight-preview.ts](../src/server/fight-preview.ts) and [opengraph-image.tsx](<../src/app/fight/[code]/opengraph-image.tsx>)). It uses the same simulation and seed, so the preview shows what the app does. The pages of the best units link to thousands of fights that nobody shares, so they use `/#fight=<code>` instead: the first page without a preview, which finds the fight in the address.
+The server opens the fight of a link and plays it out ([src/server/shared-fight.ts](../src/server/shared-fight.ts)), with the same simulation and seed as the browser. Its page has both the fight and its result in it, and so do the title and the picture of the link's preview ([preview.ts](../src/battle/preview.ts) and [opengraph-image.tsx](<../src/app/fight/[code]/opengraph-image.tsx>)). Next.js keeps the page after its first visit until the next deployment, which is also what brings new units. That visit is usually from the app that the link is posted in, for its preview, so players don't wait for the server. A fight that would take the server too long is left to the browser, and a link that it can't open to the app, which says so.
 
-Until the fight is there, a turning cog says that it's loading ([working.tsx](../src/components/ui/working.tsx)). It's in the HTML from the start, and a script in the head of [layout.tsx](../src/app/layout.tsx) shows it if the address has a fight, so that neither a blank page nor the units to choose from come first.
+The pages of the best units link to thousands of fights that nobody shares, so they use `/#fight=<code>` instead: the first page without a preview, which finds the fight in the address.
+
+Until a fight is on show, a turning cog says that it's loading ([working.tsx](../src/components/ui/working.tsx)). It's in the HTML from the start, and a script in the head of [layout.tsx](../src/app/layout.tsx) shows it if the address has a fight, so that neither a blank page nor the units to choose from come first.
 
 If the app crashes, a page with Report a bug takes its place ([failsafe.tsx](../src/components/battle/failsafe.tsx)). The report has the error, where in the built files it happened, and the link to the fight that the browser remembers, which shows the same crash.
 

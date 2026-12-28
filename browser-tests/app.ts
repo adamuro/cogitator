@@ -64,6 +64,15 @@ export async function openFight(page: Page) {
 	await expect(getFigure(page, "destroyed")).toBeVisible();
 }
 
+/**
+ * Opens a link to a fight that a player shared, and waits until the app answers to them. The server sends the result with
+ * the page, and the address is the app's own again once it has taken over.
+ */
+export async function openLink(page: Page, link: string) {
+	await page.goto(link);
+	await page.waitForURL("/");
+}
+
 /** Opens the app again with an attacker that it can't show, as a fight from another version could have. */
 export async function breakFight(page: Page) {
 	await page.evaluate(
@@ -154,6 +163,17 @@ export async function openMenu(page: Page) {
 export async function pressInHeader(page: Page, name: string) {
 	await openMenu(page);
 	await page.getByRole("button", { name }).click();
+}
+
+/**
+ * Presses a link below a fight, once its last two charts are there. They come in after the rest of the result and push
+ * the link down, so an earlier press can miss it.
+ */
+export async function pressBelow(page: Page, name: string) {
+	await expect(
+		page.getByRole("heading", { name: "Models left" }),
+	).toBeVisible();
+	await page.getByRole("link", { name }).click();
 }
 
 /** Shares the fight on show, and then opens the app for someone who has none yet. Returns the link. */

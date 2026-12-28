@@ -44,8 +44,8 @@ export const viewport: Viewport = {
 };
 
 /**
- * Marks the page before it's shown if a fight opens in place of the units to choose from: one from its address, which
- * the app has to load first, or else the one that the app remembers.
+ * Marks the page before it's shown if a fight opens in place of the units to choose from: one from its address, or else
+ * the one that the app remembers.
  */
 const OPENING_SCRIPT = `try{if(location.hash.startsWith(${JSON.stringify(FIGHT_HASH)})||location.pathname.startsWith(${JSON.stringify(FIGHT_PATH)}))document.documentElement.dataset.opening="link";else if(localStorage.getItem(${JSON.stringify(BATTLE_KEY)}))document.documentElement.dataset.opening="remembered"}catch{}`;
 

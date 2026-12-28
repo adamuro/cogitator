@@ -9,10 +9,10 @@ import {
 	formatNumber,
 	getColumns,
 } from "@/battle/outcome";
-import type { FightPreview } from "@/battle/preview";
+import { type FightPreview, previewFight } from "@/battle/preview";
 import { BLADE } from "@/components/blade";
 import { formatFixed } from "@/lib/number";
-import { getFightPreview } from "@/server/fight-preview";
+import { openSharedFight } from "@/server/shared-fight";
 
 export const alt =
 	"How the fight usually ends: the average result, and how likely each result is";
@@ -44,10 +44,11 @@ export default async function Image({
 	params: Promise<{ code: string }>;
 }) {
 	const { code } = await params;
-	const [preview, { fonts, fallback }] = await Promise.all([
-		getFightPreview(code),
+	const [opened, { fonts, fallback }] = await Promise.all([
+		openSharedFight(code),
 		loadAssets(),
 	]);
+	const preview = opened && previewFight(opened);
 	return new ImageResponse(
 		preview ? (
 			<FightCard preview={preview} />
