@@ -1,24 +1,47 @@
 name: Best units
 
-# Works out the best units against each target again every week, which takes about an hour, and then redeploys the app.
+# Works out the best units against each target again every week, which takes about half an hour, and then redeploys the app.
 # Nothing is committed: the numbers are a file of the "best-units" release, which every build of the app downloads.
 # If something fails, GitHub sends an email, and the app keeps the numbers that it has.
 on:
   schedule:
-    - cron: "0 7 * * 1" # Mondays at 07:00 UTC, after the unit data
+    # Every day, since GitHub leaves out a run now and then, above all at a full hour. Once there are numbers of the week,
+    # there's nothing left to do.
+    - cron: "43 6 * * *" # 06:43 UTC, after the unit data
   # So that a new target doesn't wait until Monday.
   push:
     branches: [main]
     paths: ["src/targets/*"]
   workflow_dispatch:
 
-# The numbers of an older run would be out of date.
+# After a push, the numbers of an older run would be out of date. A scheduled run waits for it instead.
 concurrency:
   group: best-units
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
+  look:
+    runs-on: ubuntu-latest
+    outputs:
+      is-due: ${{ steps.numbers.outputs.is-due }}
+    steps:
+      - name: See whether there are numbers of this week
+        id: numbers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          monday=$(date --utc --date "$(($(date --utc +%u) - 1)) days ago" +%F)
+          numbers=$(gh release view best-units --json assets --jq '.assets[].updatedAt' || true)
+          echo "The week began on $monday, and the numbers are from ${numbers:-never}." | tee "$GITHUB_STEP_SUMMARY"
+          if [[ "$numbers" < "$monday" ]]; then
+            echo "is-due=true" >> "$GITHUB_OUTPUT"
+          fi
+
   best-units:
+    needs: look
+    if: ${{ needs.look.outputs.is-due == 'true' || github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # For the release.

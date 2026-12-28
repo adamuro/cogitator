@@ -11,17 +11,23 @@ import { CATALOGUE, DETAILS } from "./catalogue";
 /** What errors name if a test made the app crash, see breakFight(). */
 export const ON_PURPOSE = "brokenOnPurpose";
 
+/** Notes every error in the console, since a page can look right and still have some. */
+export function noteErrors(page: Page): string[] {
+	const errors: string[] = [];
+	page.on("pageerror", ({ message }) => errors.push(message));
+	page.on("console", (message) => {
+		if (message.type() === "error") errors.push(message.text());
+	});
+	return errors;
+}
+
 /**
  * A test in a browser, which has the units of the tests in place of the real ones. It fails if there's an error in the
- * console, even if everything on the page looks right, unless it's there on purpose.
+ * console, unless it's there on purpose.
  */
 export const test = base.extend({
 	page: async ({ page }, use) => {
-		const errors: string[] = [];
-		page.on("pageerror", ({ message }) => errors.push(message));
-		page.on("console", (message) => {
-			if (message.type() === "error") errors.push(message.text());
-		});
+		const errors = noteErrors(page);
 		await page.route("/units.json", (route) =>
 			route.fulfill({ json: CATALOGUE }),
 		);

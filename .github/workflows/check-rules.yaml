@@ -4,7 +4,8 @@ name: Check core rules
 # written into the code, so the weekly update of the units doesn't bring them.
 on:
   schedule:
-    - cron: "0 6 * * 1" # Mondays at 06:00 UTC
+    # GitHub leaves out a run now and then, above all at a full hour. The second day makes up for that.
+    - cron: "37 5 * * 1,4" # Mondays and Thursdays at 05:37 UTC
   workflow_dispatch:
 
 jobs:

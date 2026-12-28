@@ -1,15 +1,43 @@
 name: Update units
 
-# Redeploys the app every week, so that its build downloads the latest Wahapedia export.
-# If the export can't be downloaded or much of it is missing, this fails first, so that GitHub sends an email. The
-# previous deployment then stays live.
+# Brings the latest Wahapedia export to the site every Monday, by redeploying it, since its build downloads the data.
+# If the export can't be downloaded, much of it is missing or the site doesn't get it, this fails, so that GitHub sends an
+# email. The previous deployment then stays live.
 on:
   schedule:
-    - cron: "0 6 * * 1" # Mondays at 06:00 UTC
+    # Every day, since GitHub leaves out a run now and then, above all at a full hour. Once the site has the data of the
+    # week, there's nothing left to do.
+    - cron: "23 5 * * *" # 05:23 UTC
   workflow_dispatch:
 
+defaults:
+  run:
+    shell: bash
+
+env:
+  SITE_DATA: https://www.cogitator.pro/units.json
+
 jobs:
+  look:
+    runs-on: ubuntu-latest
+    outputs:
+      is-due: ${{ steps.data.outputs.is-due }}
+    steps:
+      - name: See whether the site has the data of this week
+        id: data
+        run: |
+          monday=$(date --utc --date "$(($(date --utc +%u) - 1)) days ago" +%F)
+          # If the site can't be read, the update goes ahead all the same.
+          site=$(curl --fail --silent --show-error --retry 5 --compressed "$SITE_DATA" | jq --raw-output '.updated // empty' || true)
+          latest=$(curl --fail --silent --show-error --retry 5 https://wahapedia.ru/wh40k11ed/Last_update.csv | grep --only-matching --extended-regexp '[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          echo "The week began on $monday. The site has the data of ${site:-an unknown day}, and the latest is from $latest." | tee "$GITHUB_STEP_SUMMARY"
+          if [[ "$site" < "$monday" && "$site" < "$latest" ]]; then
+            echo "is-due=true" >> "$GITHUB_OUTPUT"
+          fi
+
   redeploy:
+    needs: look
+    if: ${{ needs.look.outputs.is-due == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -26,7 +54,6 @@ jobs:
 
       # The page of the run shows what's wrong. The build does the same again with the data that it downloads.
       - name: Check the unit data
-        shell: bash
         run: npm run --silent update-units 2>&1 | tee "$GITHUB_STEP_SUMMARY"
 
       - name: Trigger a Vercel deployment
@@ -38,3 +65,18 @@ jobs:
             exit 1
           fi
           curl --fail --silent --show-error --request POST "$DEPLOY_HOOK"
+
+      # The hook only says that a deployment has started, not that it works out.
+      - name: Wait until the site has the data
+        run: |
+          latest=$(jq --raw-output .updated public/units.json)
+          for _ in {1..40}; do
+            site=$(curl --fail --silent --show-error --retry 5 --compressed "$SITE_DATA" | jq --raw-output '.updated // empty' || true)
+            if [[ ! "$site" < "$latest" ]]; then
+              echo "The site has the data of $site now."
+              exit
+            fi
+            sleep 30
+          done
+          echo "::error::The site still has the data of ${site:-an unknown day} after 20 minutes. Vercel's page of the deployment says why."
+          exit 1

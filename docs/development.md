@@ -36,6 +36,7 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 | `npm run download-targets` | Downloads the numbers of the best units. See [Best units](#best-units).                              |
 | `npm run update-targets`   | Works out the numbers of the best units again.                                                       |
 | `npm run check-rules`      | Compares the core rules with the version that the simulation follows. See [Core rules](#core-rules). |
+| `npm run check-site`       | Uses the live site in a browser. See [What runs by itself](#what-runs-by-itself).                    |
 | `npm run changelog`        | Links the new lines of `CHANGELOG.md` to their commits. See [Changelog](#changelog).                 |
 | `npm run preview`          | Builds the app and serves the build, which is the only way to try the service worker.                |
 | `npm run db:push`          | Creates or changes the tables of the database to match `src/server/db/schema.ts`.                    |
@@ -98,7 +99,7 @@ Without the files, players can still create custom units.
 
 The [Best units](https://www.cogitator.pro/best-units-against) pages are built from `best-units.json`, which has the numbers of every target. It isn't in git either, since it's large and changes every week. `npm run download-targets` gets the latest one, and a deployment does that before the build. Without the file, the app has no such pages.
 
-The "Best units" workflow makes the file every Monday, which takes about an hour, attaches it to the [best-units release](https://github.com/adamuro/cogitator/releases/tag/best-units) and redeploys the site. It commits nothing. It also runs for each push that changes `src/targets`, and can be started by hand from the Actions tab, such as after a change of the simulation or the ranking, which the pages would otherwise follow on the next Monday.
+The "Best units" workflow makes the file every week, which takes about half an hour, attaches it to the [best-units release](https://github.com/adamuro/cogitator/releases/tag/best-units) and redeploys the site. It commits nothing. It also runs for each push that changes `src/targets`, and can be started by hand from the Actions tab, such as after a change of the simulation or the ranking, which the pages would otherwise follow on the next Monday.
 
 To see a change on your own computer, run `npm run update-targets` after `npm run update-units`. It uses all processors, and can do just some of the targets, by the ends of their addresses:
 
@@ -112,7 +113,7 @@ To add a target, put it in [src/targets/list.ts](../src/targets/list.ts). It get
 
 The core rules, such as the attack sequence, cover and the weapon abilities, are written into `src/simulation`, so updating the unit data doesn't bring new ones. `npm run check-rules` compares the [core rules](https://wahapedia.ru/wh40k11ed/the-rules/core-rules/) and their [appendix](https://wahapedia.ru/wh40k11ed/the-rules/rules-appendix/) with the version that the simulation was last checked against, errata and FAQs included, and lists what's different. Once the simulation follows the new rules, `npm run check-rules -- --update` saves that version in `scripts/core-rules.json`. The file only has hashes, because the text belongs to Games Workshop.
 
-The "Check core rules" workflow does the same every Monday and fails if anything is different, so that GitHub sends an email. The page of the run shows what has changed.
+The "Check core rules" workflow does the same [twice a week](#what-runs-by-itself) and fails if anything is different. The page of the run shows what has changed.
 
 How the simulation reads the rules is in [rules.md](rules.md).
 
@@ -130,6 +131,23 @@ Built apps register `public/sw.js`, a service worker that keeps the app working 
 
 The site runs on Vercel. `vercel.json` has it download the unit data and the numbers of the [best units](#best-units) before each build, and run its functions in Frankfurt, next to the database. A save takes several trips to the database, so the two belong together.
 
-The "Update units" workflow checks the data every Monday and then redeploys, so that new rules arrive without a code change. If the data isn't right, it fails instead, so that GitHub sends an email, and the page of the run shows what's wrong. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. It can also be started by hand from the Actions tab. The "Best units" workflow uses the same deploy hook.
+The "Update units" workflow checks the unit data every week and then redeploys, so that new rules arrive without a code change. If the data isn't right, or the site doesn't have it 20 minutes later, the workflow fails, and the page of the run shows what's wrong. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. The "Best units" workflow uses the same one.
 
 The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request, and the tests in a browser in jobs of their own, one for each engine.
+
+## What runs by itself
+
+These workflows start on their own, and can be started by hand from the Actions tab too:
+
+| Workflow         | When, in UTC                      | What it does                                                 |
+| ---------------- | --------------------------------- | ------------------------------------------------------------ |
+| Update units     | Every day at 05:23                | Brings the [unit data](#unit-data) to the site, once a week. |
+| Check core rules | On Mondays and Thursdays at 05:37 | Fails if the [core rules](#core-rules) have changed.         |
+| Best units       | Every day at 06:43                | Works out the [best units](#best-units) again, once a week.  |
+| Check the site   | Every day at 09:47                | Fails if something on the live site doesn't work.            |
+
+GitHub leaves out a run now and then, above all at the start of an hour. That's why "Update units" and "Best units" look every day whether there's data of this week, which begins on Monday, and only go on if there's none yet.
+
+"Check the site" runs `npm run check-site`, which plays out the example, opens one of the best units and shares its fight, and signs in as far as Google's page. The other [tests in a browser](#tests-in-a-browser) use a build of their own, so they can't see a problem with the real units, the server or the database.
+
+When a run fails, GitHub sends an email to whoever last changed the time of that workflow. It also turns all of these off once nothing has happened in the repository for 60 days, and sends an email before that. "Enable workflow", on the page of each one under Actions, turns them on again.

@@ -10,6 +10,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - A fight that couldn't be played out, because the connection was lost for example, is tried again with your next change. ([7038c6b])
 - Saving a fight or a list to your account takes less time, because the server now runs next to its database, in Frankfurt.
 - For developers: `npm run update-targets` works out the numbers of the Best units pages. A workflow does it every week and attaches them to a release, from where each build downloads them. ([8ab7e73])
+- For developers: the weekly updates look every day whether there's data of this week, so if GitHub leaves out a run, the next day makes up for it. A new workflow uses the live site in a browser every day and fails if something doesn't work.
 
 ## 2026-12-26
 

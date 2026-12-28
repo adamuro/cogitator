@@ -16,6 +16,7 @@
 		"changelog": "tsx scripts/changelog.ts",
 		"check": "biome check .",
 		"check-rules": "tsx scripts/check-rules.ts",
+		"check-site": "playwright test --config playwright.site.config.ts",
 		"check:unsafe": "biome check --write --unsafe .",
 		"check:write": "biome check --write .",
 		"db:generate": "drizzle-kit generate",
