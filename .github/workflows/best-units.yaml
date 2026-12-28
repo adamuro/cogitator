@@ -8,10 +8,10 @@ on:
     # Every day, since GitHub leaves out a run now and then, above all at a full hour. Once there are numbers of the week,
     # there's nothing left to do.
     - cron: "43 6 * * *" # 06:43 UTC, after the unit data
-  # So that a new target doesn't wait until Monday.
+  # So that a new target doesn't wait until Monday. Vercel deploys the push itself right away, without the numbers.
   push:
     branches: [main]
-    paths: ["src/targets/*"]
+    paths: ["src/targets/list.ts", "src/targets/best-units.ts"]
   workflow_dispatch:
 
 # After a push, the numbers of an older run would be out of date. A scheduled run waits for it instead.

@@ -8,6 +8,7 @@ on:
     # Every day, since GitHub leaves out a run now and then, above all at a full hour. Once the site has the data of the
     # week, there's nothing left to do.
     - cron: "23 5 * * *" # 05:23 UTC
+  # Started by hand, it doesn't wait for Monday, but only redeploys if there's newer data than on the site.
   workflow_dispatch:
 
 defaults:
@@ -31,13 +32,13 @@ jobs:
           site=$(curl --fail --silent --show-error --retry 5 --compressed "$SITE_DATA" | jq --raw-output '.updated // empty' || true)
           latest=$(curl --fail --silent --show-error --retry 5 https://wahapedia.ru/wh40k11ed/Last_update.csv | grep --only-matching --extended-regexp '[0-9]{4}-[0-9]{2}-[0-9]{2}')
           echo "The week began on $monday. The site has the data of ${site:-an unknown day}, and the latest is from $latest." | tee "$GITHUB_STEP_SUMMARY"
-          if [[ "$site" < "$monday" && "$site" < "$latest" ]]; then
+          if [[ "$site" < "$latest" && ("$site" < "$monday" || "$GITHUB_EVENT_NAME" == workflow_dispatch) ]]; then
             echo "is-due=true" >> "$GITHUB_OUTPUT"
           fi
 
   redeploy:
     needs: look
-    if: ${{ needs.look.outputs.is-due == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.look.outputs.is-due == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

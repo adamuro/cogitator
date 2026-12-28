@@ -99,7 +99,7 @@ Without the files, players can still create custom units.
 
 The [Best units](https://www.cogitator.pro/best-units-against) pages are built from `best-units.json`, which has the numbers of every target. It isn't in git either, since it's large and changes every week. `npm run download-targets` gets the latest one, and a deployment does that before the build. Without the file, the app has no such pages.
 
-The "Best units" workflow makes the file every week, which takes about half an hour, attaches it to the [best-units release](https://github.com/adamuro/cogitator/releases/tag/best-units) and redeploys the site. It commits nothing. It also runs for each push that changes `src/targets`, and can be started by hand from the Actions tab, such as after a change of the simulation or the ranking, which the pages would otherwise follow on the next Monday.
+The "Best units" workflow makes the file every week, which takes about half an hour, attaches it to the [best-units release](https://github.com/adamuro/cogitator/releases/tag/best-units) and redeploys the site. It commits nothing. It also runs for each push that changes the [list of targets](../src/targets/list.ts) or [how their best units are found](../src/targets/best-units.ts), and can be started by hand from the Actions tab, such as after a change of the simulation or the ranking, which the pages would otherwise follow on the next Monday.
 
 To see a change on your own computer, run `npm run update-targets` after `npm run update-units`. It uses all processors, and can do just some of the targets, by the ends of their addresses:
 
@@ -129,9 +129,11 @@ Built apps register `public/sw.js`, a service worker that keeps the app working 
 
 ## Deploying
 
-The site runs on Vercel. `vercel.json` has it download the unit data and the numbers of the [best units](#best-units) before each build, and run its functions in Frankfurt, next to the database. A save takes several trips to the database, so the two belong together.
+The site runs on Vercel, which deploys each push to `main` right away. `vercel.json` has it download the unit data and the numbers of the [best units](#best-units) before each build, and run its functions in Frankfurt, next to the database. A save takes several trips to the database, so the two belong together.
 
 The "Update units" workflow checks the unit data every week and then redeploys, so that new rules arrive without a code change. If the data isn't right, or the site doesn't have it 20 minutes later, the workflow fails, and the page of the run shows what's wrong. It needs a [deploy hook](https://vercel.com/docs/deploy-hooks) for the production branch, saved as the `VERCEL_DEPLOY_HOOK` secret of the repository. The "Best units" workflow uses the same one.
+
+So most pushes are deployed once. One that starts "Best units", such as with a new target, is deployed again half an hour later, when the numbers are there, and on Mondays both workflows redeploy the site for the new data.
 
 The "Tests" workflow runs Biome, the type check and the tests for every push to `main` and every pull request, and the tests in a browser in jobs of their own, one for each engine.
 

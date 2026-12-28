@@ -8,9 +8,9 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - The first result of a visit shows sooner, because what plays out the fights already loads while you choose the units. ([7038c6b])
 - A link to a fight says that the fight is loading, instead of showing a blank page first. The fight is also there a little sooner, because the units now load together with the app. ([8ab7e73])
 - A fight that couldn't be played out, because the connection was lost for example, is tried again with your next change. ([7038c6b])
-- Saving a fight or a list to your account takes less time, because the server now runs next to its database, in Frankfurt.
+- Saving a fight or a list to your account takes less time, because the server now runs next to its database, in Frankfurt. ([9fe4425])
 - For developers: `npm run update-targets` works out the numbers of the Best units pages. A workflow does it every week and attaches them to a release, from where each build downloads them. ([8ab7e73])
-- For developers: the weekly updates look every day whether there's data of this week, so if GitHub leaves out a run, the next day makes up for it. A new workflow uses the live site in a browser every day and fails if something doesn't work.
+- For developers: the weekly updates look every day whether there's data of this week, so if GitHub leaves out a run, the next day makes up for it. A new workflow uses the live site in a browser every day and fails if something doesn't work. ([18fb8b8])
 
 ## 2026-12-26
 
@@ -155,6 +155,8 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 [8ab7e73]: https://github.com/adamuro/cogitator/commit/8ab7e73
 [7038c6b]: https://github.com/adamuro/cogitator/commit/7038c6b
+[9fe4425]: https://github.com/adamuro/cogitator/commit/9fe4425
+[18fb8b8]: https://github.com/adamuro/cogitator/commit/18fb8b8
 [7698b0b]: https://github.com/adamuro/cogitator/commit/7698b0b
 [31372f9]: https://github.com/adamuro/cogitator/commit/31372f9
 [8cf720a]: https://github.com/adamuro/cogitator/commit/8cf720a
