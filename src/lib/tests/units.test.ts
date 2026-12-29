@@ -60,7 +60,7 @@ function openPage(
 
 describe("loading the units", () => {
 	it("starts with the page, and the app takes them from there", async () => {
-		for (const path of ["/", "/fight/1abc"]) {
+		for (const path of ["/", "/fight/1abc", "/list/1abc-1xyz"]) {
 			const asked = openPage(path, [Response.json(UNITS)], { isWide: true });
 			expect(asked).toEqual(["/units.json"]);
 			expect(await loadUnits()).toEqual(UNITS);
@@ -118,6 +118,12 @@ describe("loading the units", () => {
 		} finally {
 			jest.useRealTimers();
 		}
+	});
+
+	it("doesn't wait where a list opens, which needs them itself", () => {
+		const opening: Opening = { remembered: FIGHT, isLink: true };
+		const asked = openPage("/list/1abc-1xyz", [Response.json(UNITS)], opening);
+		expect(asked).toEqual(["/units.json"]);
 	});
 
 	it("doesn't wait where something else needs them, or if there's no fight", () => {

@@ -41,7 +41,7 @@ export default async function SharedFight({ params }: SharedFightProps) {
 	const { code } = await params;
 	return (
 		<BattleSimulator
-			shared={code}
+			link={{ kind: "fight", code }}
 			opened={await openSharedFight(code)}
 			providers={getProviders()}
 		/>

@@ -15,13 +15,14 @@ export default function config() {
 		// Otherwise Next.js only waits for them for the link previews that it knows, and adds them at the end of the
 		// page for the others, which some apps don't read.
 		htmlLimitedBots: /.*/,
-		// The previews of shared fights read these files while the server runs, so they're deployed with it.
+		// The previews of shared fights and lists read these files while the server runs, so they're deployed with it.
 		outputFileTracingIncludes: {
 			"/fight/**": [
 				"./public/units.json",
 				"./src/server/fonts/*.woff",
 				"./src/app/opengraph-image.jpg",
 			],
+			"/list/**": ["./public/units.json"],
 		},
 	};
 }

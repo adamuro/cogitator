@@ -65,8 +65,8 @@ export async function openFight(page: Page) {
 }
 
 /**
- * Opens a link to a fight that a player shared, and waits until the app answers to them. The server sends the result with
- * the page, and the address is the app's own again once it has taken over.
+ * Opens a link to a fight or a list that a player shared, and waits until the app answers to them. The server sends the
+ * result of a fight with the page, and the address is the app's own again once the app has taken over.
  */
 export async function openLink(page: Page, link: string) {
 	await page.goto(link);
@@ -156,6 +156,9 @@ export async function goBack(page: Page) {
 export async function openMenu(page: Page) {
 	const width = page.viewportSize()?.width ?? 0;
 	if (width >= 768) return;
+	// The header hides while the page scrolls down, and players scroll up for it. Otherwise it would come and go as the
+	// test scrolls to its button, which the press can then miss.
+	await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 	await page.getByRole("button", { name: "Menu", exact: true }).click();
 }
 
@@ -178,12 +181,34 @@ export async function pressBelow(page: Page, name: string) {
 
 /** Shares the fight on show, and then opens the app for someone who has none yet. Returns the link. */
 export async function shareFight(page: Page): Promise<string> {
+	await allowCopying(page);
+	await pressInHeader(page, "Share");
+	return takeLink(page);
+}
+
+/** The same for the list that My lists has on show. */
+export async function shareList(page: Page, myLists: Locator): Promise<string> {
+	await copyListLink(page, myLists);
+	return takeLink(page);
+}
+
+/** Copies the link to the list that My lists has on show. */
+export async function copyListLink(page: Page, myLists: Locator) {
+	await allowCopying(page);
+	await myLists.getByRole("button", { name: /^Share/ }).click();
+	await expect(page.getByText("Link copied")).toBeVisible();
+}
+
+/** Chrome lets pages copy once the player presses a button, but not in tests. Safari has no name for it. */
+async function allowCopying(page: Page) {
 	const context = page.context();
-	// Chrome lets pages copy once the player presses a button, but not in tests. Safari has no name for it.
 	if (context.browser()?.browserType().name() === "chromium") {
 		await context.grantPermissions(["clipboard-write"]);
 	}
-	await pressInHeader(page, "Share");
+}
+
+/** The link that was just copied, for someone who opens the app for the first time. */
+async function takeLink(page: Page): Promise<string> {
 	await expect(page.getByText("Link copied")).toBeVisible();
 
 	await page.evaluate(() => localStorage.clear());
@@ -222,17 +247,24 @@ export async function importLists(
 	...texts: string[]
 ): Promise<Locator> {
 	const myLists = await openMyLists(page);
-	const importing = getWindow(page, "Import a list");
 	for (const text of texts) {
-		// Phones show the units of a list in place of the lists.
-		const back = myLists.getByRole("button", { name: "Back to my lists" });
-		if (await back.isVisible()) await back.click();
+		await showLists(myLists);
 		await myLists.getByRole("button", { name: "Import a list" }).click();
-		await importing.getByRole("textbox").fill(text);
-		await importing
-			.getByRole("button", { name: "Import", exact: true })
-			.click();
-		await expect(importing).toBeHidden();
+		await importList(page, text);
 	}
 	return myLists;
+}
+
+/** Goes back to the lists in My lists on phones, which show the units of one in their place. */
+export async function showLists(myLists: Locator) {
+	const back = myLists.getByRole("button", { name: "Back to my lists" });
+	if (await back.isVisible()) await back.click();
+}
+
+/** Imports a list, or the one of a link, in the window for that, which is open. */
+export async function importList(page: Page, text: string) {
+	const importing = getWindow(page, "Import a list");
+	await importing.getByRole("textbox").fill(text);
+	await importing.getByRole("button", { name: "Import", exact: true }).click();
+	await expect(importing).toBeHidden();
 }

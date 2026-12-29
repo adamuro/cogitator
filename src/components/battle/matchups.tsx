@@ -202,7 +202,7 @@ function ComparedLists({
 	onChoose,
 }: ComparedListsProps) {
 	const { data: catalogue } = useCatalogue();
-	const { lists, add } = useImportedLists();
+	const { lists, shared } = useImportedLists();
 	// The list attacks at first, unless it's one of the two that the player compared the last time.
 	const [sides, setSides] = useState(
 		(): Sides =>
@@ -214,8 +214,9 @@ function ComparedLists({
 	const attacking =
 		lists.find(({ id }) => id === sides.attacker) ??
 		lists.find(({ id }) => id !== sides.defender);
-	const others = lists.filter((other) => other !== attacking);
-	const defending = others.find(({ id }) => id === sides.defender) ?? others[0];
+	const defending =
+		lists.find(({ id }) => id === sides.defender) ??
+		lists.find((other) => other !== attacking);
 	const attackers = useMatchedList(attacking);
 	const defenders = useMatchedList(defending);
 	/** The side that the player imports a list for, while they do. */
@@ -227,15 +228,18 @@ function ComparedLists({
 	};
 	const swap = () =>
 		changeSides({ attacker: defending?.id, defender: attacking?.id });
-	/** Puts a list on a side. The one that's on the other side already swaps with the one that's there. */
-	const choose = (side: Side, id: string) => {
-		const other = side === "attacker" ? defending : attacking;
-		if (id === other?.id) return swap();
+	/** Puts a list on a side. If it's on the other side too, it plays against itself. */
+	const put = (side: Side, id: string) =>
 		changeSides({
 			attacker: attacking?.id,
 			defender: defending?.id,
 			[side]: id,
 		});
+	/** Puts the list that the player chose on a side. One that's on the other side swaps with the one that's there. */
+	const choose = (side: Side, id: string) => {
+		const other = side === "attacker" ? defending : attacking;
+		if (id === other?.id) swap();
+		else put(side, id);
 	};
 
 	const units = useMemo(() => {
@@ -371,14 +375,15 @@ function ComparedLists({
 				onOpenChange={(isOpen) => {
 					if (!isOpen) setImporting(null);
 				}}
-				onImport={(imported) => {
-					add(imported);
-					choose(importing ?? "defender", imported.id);
-				}}
+				onImport={(imported) => put(importing ?? "defender", imported.id)}
 			/>
 			{!defending ? (
 				<Message>
-					<p>Import the list that you play against.</p>
+					<p>
+						{attacking === shared
+							? "Import your list to compare the two."
+							: "Import the list that you play against."}
+					</p>
 					<Button variant="secondary" onClick={() => setImporting("defender")}>
 						<Import />
 						Import a list
@@ -409,7 +414,10 @@ function ComparedLists({
 					measure={measures[cards]}
 					notes={[
 						describeMissing(attacking, attackers),
-						describeMissing(defending, defenders),
+						// A list that plays against itself says it once.
+						defending === attacking
+							? ""
+							: describeMissing(defending, defenders),
 					]}
 					top={place.current.about === cardsAbout ? place.current.top : 0}
 					onScroll={(top) => {

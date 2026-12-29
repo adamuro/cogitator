@@ -29,6 +29,9 @@ export const LAST_SAVED_KEYS = {
  */
 export const LISTS_KEY = `${STORAGE_PREFIX}lists`;
 
+/** The army list of a link that the player opened, which the browser only keeps until they close the tab. */
+export const SHARED_LIST_KEY = `${STORAGE_PREFIX}shared-list`;
+
 /** The fight that the player wanted to save when they went to sign in, which their account saves once they're back. */
 export const SAVING_KEY = `${STORAGE_PREFIX}saving`;
 

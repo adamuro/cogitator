@@ -5,6 +5,7 @@ import {
 	ACCOUNT_LISTS_KEY,
 	LISTS_KEY,
 	SAVED_KEY,
+	SHARED_LIST_KEY,
 	STORAGE_PREFIX,
 } from "@/lib/storage";
 
@@ -48,7 +49,8 @@ const KEPT_KEYS = new Set([
  * Forgets everything, for example after an old remembered fight crashed the app. The fights that the player saved are
  * kept, in the browser or as their account had them, since they're only opened when the player chooses one, and the
  * app checks them when it reads them. So is the player who was signed in, who goes with the account's fights, and so
- * are the lists that the player imported, in the browser or as their account had them, which the app checks too.
+ * are the lists that the player imported, in the browser or as their account had them, which the app checks too. The
+ * list of a link can be opened again.
  */
 export function clearStoredState() {
 	for (const key of Object.keys(localStorage)) {
@@ -56,6 +58,7 @@ export function clearStoredState() {
 			localStorage.removeItem(key);
 		}
 	}
+	sessionStorage.removeItem(SHARED_LIST_KEY);
 }
 
 /** Forgets one value, such as one that the app no longer remembers. */

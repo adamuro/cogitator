@@ -1,14 +1,42 @@
-import type { Catalogue } from "@/catalogue/types";
-import { matchList } from "./match";
+import type { Catalogue, DetailsCatalogue } from "@/catalogue/types";
+import { readLink } from "@/lib/links";
+import { type ImportedList, matchList } from "./match";
 import { readList } from "./read";
-import type { StoredList } from "./stored";
+import { openList, shareList } from "./share";
+import { LIST_ID, type StoredList } from "./stored";
 import type { ReadList } from "./types";
 import { isYellowscribeCode, readYellowscribe } from "./yellowscribe";
 
 /** Why a list couldn't be imported, in words for the player. */
 export class ImportError extends Error {}
 
-/** Reads what the player pasted: the text of a list, or a code that Yellowscribe keeps one under. */
+type Names = Pick<Catalogue, "units" | "detachments">;
+
+/** Makes a list of what the player pasted, which can also be a link that another player shared. */
+export async function importPasted(
+	text: string,
+	catalogue: Names,
+): Promise<StoredList> {
+	const code = readPastedLink(text);
+	if (!code) return toStoredList(await readPasted(text), catalogue);
+	try {
+		return openLink(code, catalogue);
+	} catch {
+		throw new ImportError("The list in this link couldn't be opened.");
+	}
+}
+
+/** The code of the list that a link opens, or undefined if the text is anything else. */
+function readPastedLink(text: string): string | undefined {
+	try {
+		const link = readLink(new URL(text.trim()));
+		return link?.kind === "list" ? link.code : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Reads the text of a list, or the list that Yellowscribe keeps under a code. */
 export async function readPasted(
 	text: string,
 	getYellowscribe: (code: string) => Promise<unknown> = fetchYellowscribe,
@@ -66,7 +94,7 @@ export async function fetchYellowscribe(code: string): Promise<unknown> {
  */
 export function toStoredList(
 	list: ReadList,
-	catalogue: Pick<Catalogue, "units" | "detachments">,
+	catalogue: Names,
 	importedAt = new Date(),
 ): StoredList {
 	const { name, army, units } = matchList(list, catalogue);
@@ -83,12 +111,59 @@ export function toStoredList(
 	};
 }
 
+/** Opens the list of a link. Throws if it's broken. */
+export function openLink(code: string, catalogue: Names): StoredList {
+	const { id, name, list } = openList(code, catalogue);
+	const stored = toStoredList({ ...list, ...(name && { name }) }, catalogue);
+	return {
+		...stored,
+		// The player's account would refuse any other one.
+		id: LIST_ID.test(id) ? id : stored.id,
+		name: name || stored.name,
+	};
+}
+
+/**
+ * Finds a list among those that the player has: the one with its id, such as one that they shared themselves or kept from
+ * a link, or one with the same units, set up the same, and the name that it has now or came with, such as one that they
+ * imported before. Lists that only differ in their names stay apart, since the names tell the player which is which.
+ * @param lists Those that the player has, after the one of a link, if they opened one.
+ */
+export function findSame(
+	list: StoredList,
+	lists: StoredList[],
+	catalogue: Names,
+	details?: DetailsCatalogue,
+): StoredList | undefined {
+	const itself = lists.find(({ id }) => id === list.id);
+	if (itself) return itself;
+
+	// Looking up all of their units would take phones seconds.
+	const alike = lists.filter(
+		({ army, size }) => army === list.army && size === list.size,
+	);
+	if (alike.length === 0) return undefined;
+	const match = (other: StoredList) =>
+		matchList(other.list, catalogue, details);
+	const write = (matched: ImportedList) =>
+		shareList({ id: "", name: "" }, matched, catalogue);
+	const code = write(match(list));
+	const same = alike.filter((other) => {
+		const matched = match(other);
+		return (
+			[other.name, matched.name].includes(list.name) && write(matched) === code
+		);
+	});
+	// The player's own ones are better than the one of a link, which comes first.
+	return same.at(-1);
+}
+
 /**
  * A list's id only has to differ from the player's other lists, in the browser and in their account, so a short random id
- * is enough, also where crypto.randomUUID() is missing.
+ * is enough, also where crypto.randomUUID() is missing. Links to the list have it in them, which keeps them short too.
  */
 function createId(): string {
 	return Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) =>
-		byte.toString(16).padStart(2, "0"),
+		(byte % 36).toString(36),
 	).join("");
 }

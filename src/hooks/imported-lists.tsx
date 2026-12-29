@@ -13,7 +13,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import type { Detachment } from "@/catalogue/types";
-import { ACCOUNT_LISTS_KEY, LISTS_KEY } from "@/lib/storage";
+import { ACCOUNT_LISTS_KEY, LISTS_KEY, SHARED_LIST_KEY } from "@/lib/storage";
 import { type ImportedList, matchList } from "@/lists/match";
 import {
 	mergeLists,
@@ -28,7 +28,7 @@ import { useOnline } from "./online";
 import { useSession } from "./session";
 
 /** The army lists that the player imported, wherever they're kept. */
-interface ImportedLists {
+interface OwnLists {
 	/** Newest first. */
 	lists: StoredList[];
 	/** Where the lists are kept, or null until it's known whether the player is signed in. */
@@ -43,6 +43,14 @@ interface ImportedLists {
 	 * reached.
 	 */
 	canChange: (id: string) => boolean;
+}
+
+/** The player's own lists, and before them that of a link that they opened, which works like the others meanwhile. */
+interface ImportedLists extends OwnLists {
+	/** The list of a link, which isn't kept unless the player adds it. Null without one. */
+	shared: StoredList | null;
+	/** Puts the list of a link before the others, until the player adds it or closes the tab, or opens another one. */
+	showShared: (list: StoredList) => void;
 }
 
 const NO_LISTS: StoredList[] = [];
@@ -121,9 +129,10 @@ function removeFromBrowser(ids: string[]) {
 	if (left.length < lists.length) setLists(left);
 }
 
+const OwnListsContext = createContext<OwnLists | null>(null);
 const ImportedListsContext = createContext<ImportedLists | null>(null);
 
-/** The army lists that the player imported, newest first. */
+/** The army lists that the player imported, newest first, after that of a link that they opened. */
 export function useImportedLists(): ImportedLists {
 	const lists = useContext(ImportedListsContext);
 	if (!lists) throw new Error("The lists need an ImportedListsProvider.");
@@ -141,18 +150,19 @@ export function ImportedListsProvider({
 	canSignIn,
 	children,
 }: ImportedListsProviderProps) {
+	const lists = <SharedLists>{children}</SharedLists>;
 	// Asking who's signed in only makes sense once there's a way to sign in.
 	return canSignIn ? (
-		<AccountLists>{children}</AccountLists>
+		<AccountLists>{lists}</AccountLists>
 	) : (
-		<BrowserLists>{children}</BrowserLists>
+		<BrowserLists>{lists}</BrowserLists>
 	);
 }
 
 function BrowserLists({ children }: { children: ReactNode }) {
 	const lists = useBrowserLists();
 	const value = useMemo(
-		(): ImportedLists => ({
+		(): OwnLists => ({
 			lists,
 			place: "browser",
 			add: addToBrowser,
@@ -162,11 +172,7 @@ function BrowserLists({ children }: { children: ReactNode }) {
 		}),
 		[lists],
 	);
-	return (
-		<ImportedListsContext.Provider value={value}>
-			{children}
-		</ImportedListsContext.Provider>
-	);
+	return <OwnListsContext value={value}>{children}</OwnListsContext>;
 }
 
 /** The changes to the lists in an account go to it one after the other, so that undoing one comes after it. */
@@ -304,7 +310,7 @@ function AccountLists({ children }: { children: ReactNode }) {
 
 	const place = isPending ? null : isSignedIn ? "account" : "browser";
 	const value = useMemo(
-		(): ImportedLists => ({
+		(): OwnLists => ({
 			lists,
 			place,
 			add: (list) => {
@@ -344,11 +350,73 @@ function AccountLists({ children }: { children: ReactNode }) {
 			trpc,
 		],
 	);
-	return (
-		<ImportedListsContext.Provider value={value}>
-			{children}
-		</ImportedListsContext.Provider>
-	);
+	return <OwnListsContext value={value}>{children}</OwnListsContext>;
+}
+
+/**
+ * Puts the list of a link before the player's own ones, so that they can use it everywhere without keeping it. Phones can
+ * load the tab again at any time, such as after the player looked at another app, so the browser remembers it until then.
+ */
+function SharedLists({ children }: { children: ReactNode }) {
+	const own = useContext(OwnListsContext);
+	if (!own) throw new Error("The list of a link goes with the player's own.");
+	const [linked, setLinked] = useState<StoredList | null>(null);
+
+	useEffect(() => {
+		const kept = readSharedList();
+		// The one of the link that the page was opened with can be there already.
+		if (kept) startTransition(() => setLinked((list) => list ?? kept));
+	}, []);
+
+	const value = useMemo((): ImportedLists => {
+		// Players who have it already, such as those who shared it with another device of theirs, get their own one, which
+		// can be some time after the link has opened, once the lists of their account have loaded.
+		const isKept = own.lists.some(({ id }) => id === linked?.id);
+		const shared = isKept ? null : linked;
+		const show = (list: StoredList | null) => {
+			setLinked(list);
+			keepSharedList(list);
+		};
+		return {
+			...own,
+			lists: shared ? [shared, ...own.lists] : own.lists,
+			shared,
+			showShared: show,
+			add: (list) => {
+				if (list.id === linked?.id) show(null);
+				own.add(list);
+			},
+			rename: (id, name) => {
+				if (id !== shared?.id) return own.rename(id, name);
+				const [renamed] = renameList([shared], id, name);
+				if (renamed) show(renamed);
+			},
+			remove: (id) => {
+				if (id === linked?.id) show(null);
+				if (id !== shared?.id) own.remove(id);
+			},
+			canChange: (id) => id === shared?.id || own.canChange(id),
+		};
+	}, [own, linked]);
+	return <ImportedListsContext value={value}>{children}</ImportedListsContext>;
+}
+
+function readSharedList(): StoredList | null {
+	try {
+		const kept = sessionStorage.getItem(SHARED_LIST_KEY);
+		return parseStoredLists(kept ? [JSON.parse(kept)] : null)[0] ?? null;
+	} catch {
+		return null;
+	}
+}
+
+function keepSharedList(list: StoredList | null) {
+	try {
+		if (list) sessionStorage.setItem(SHARED_LIST_KEY, JSON.stringify(list));
+		else sessionStorage.removeItem(SHARED_LIST_KEY);
+	} catch {
+		// Storage can be full or blocked. The list then lasts until the page is closed.
+	}
 }
 
 function without(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {

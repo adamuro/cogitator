@@ -1,12 +1,11 @@
 import "server-only";
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { cache } from "react";
 import { type OpenedFight, playOut } from "@/battle/played";
 import { fitBattle } from "@/battle/refresh";
 import { openFight } from "@/battle/share";
-import type { Catalogue, Detachment, Stratagem, Unit } from "@/catalogue/types";
+import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
+import { loadCatalogue } from "./catalogue";
 
 /** The app's links are much shorter, even with custom units, so longer ones aren't worth unpacking. */
 const MAX_CODE_LENGTH = 4000;
@@ -17,11 +16,6 @@ const MAX_CODE_LENGTH = 4000;
  */
 const MAX_FIGHT_LENGTH = 300_000;
 
-/** The tests in a browser have units of their own. */
-const UNITS_FILE =
-	process.env.UNITS_FILE ??
-	join(/* turbopackIgnore: true */ process.cwd(), "public", "units.json");
-
 interface Rules {
 	datasheets: ReadonlyMap<string, Unit>;
 	stratagems: ReadonlyMap<string, Stratagem>;
@@ -30,28 +24,24 @@ interface Rules {
 
 let rules: Promise<Rules> | undefined;
 
-/** The catalogue that `npm run update-units` saved, which the server reads once. */
-function loadRules(): Promise<Rules> {
-	if (rules) return rules;
-
-	rules = readFile(UNITS_FILE, "utf8").then((text) => {
-		const catalogue: Catalogue = JSON.parse(text);
-		return {
-			datasheets: new Map(catalogue.units.map((unit) => [unit.id, unit])),
-			stratagems: new Map(
-				catalogue.stratagems.map((stratagem) => [stratagem.id, stratagem]),
-			),
-			detachments: new Map(
-				catalogue.detachments.map((detachment) => [detachment.id, detachment]),
-			),
-		};
-	});
-	rules.catch((error) => {
-		console.error("Links can't be opened without the unit data.", error);
+/** The catalogue by the ids that links have, which is put together once. */
+async function loadRules(): Promise<Rules> {
+	rules ??= loadCatalogue().then((catalogue) => ({
+		datasheets: new Map(catalogue.units.map((unit) => [unit.id, unit])),
+		stratagems: new Map(
+			catalogue.stratagems.map((stratagem) => [stratagem.id, stratagem]),
+		),
+		detachments: new Map(
+			catalogue.detachments.map((detachment) => [detachment.id, detachment]),
+		),
+	}));
+	try {
+		return await rules;
+	} catch (error) {
 		// The next link tries again.
 		rules = undefined;
-	});
-	return rules;
+		throw error;
+	}
 }
 
 /**

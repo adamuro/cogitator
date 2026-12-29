@@ -24,6 +24,9 @@ export interface StoredList {
  */
 export const MAX_LISTS = 20;
 
+/** What the ids of lists can be: those that the app gives them, and those that it could give them later. */
+export const LIST_ID = /^[\w-]{1,64}$/;
+
 /** The longest name that the player can give a list. Those that come with lists can be longer. */
 export const MAX_LIST_NAME_LENGTH = 200;
 

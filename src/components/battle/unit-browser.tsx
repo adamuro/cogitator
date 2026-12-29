@@ -97,7 +97,8 @@ export function UnitBrowser({
 	className,
 }: UnitBrowserProps) {
 	const { army, list: listId, query = "", top = 0 } = place;
-	const { lists, add, remove, canChange } = useImportedLists();
+	const { lists, shared, add, showShared, remove, canChange } =
+		useImportedLists();
 	const list = lists.find(({ id }) => id === listId);
 	const toast = useToast();
 	const bar = useRef<HTMLDivElement>(null);
@@ -130,13 +131,14 @@ export function UnitBrowser({
 
 	/** Deletes a list at once, which the player can take back from the toast. */
 	function deleteList(deleted: StoredList) {
+		const putBack = deleted === shared ? showShared : add;
 		remove(deleted.id);
 		open();
 		toast({
 			icon: Trash2,
 			message: "Deleted",
 			name: deleted.name,
-			onUndo: () => add(deleted),
+			onUndo: () => putBack(deleted),
 		});
 	}
 
@@ -198,12 +200,7 @@ export function UnitBrowser({
 					<Pencil />
 					<span className="hidden sm:block">Custom unit</span>
 				</Button>
-				<ImportList
-					onImport={(imported) => {
-						add(imported);
-						open({ list: imported.id });
-					}}
-				/>
+				<ImportList onImport={(imported) => open({ list: imported.id })} />
 				{onClose && (
 					<Button
 						variant="ghost"
@@ -438,8 +435,14 @@ interface ListRowsProps {
 	onOpen: (id: string) => void;
 }
 
-/** The lists that the player imported, which open like armies. */
+/** The lists that the player imported, which open like armies, and the one of a link. */
 function ListRows({ lists, onOpen }: ListRowsProps) {
+	const { shared } = useImportedLists();
+	const describe = (list: StoredList) =>
+		[list.army !== list.name && list.army, list === shared && "From a link"]
+			.filter(Boolean)
+			.join(" · ");
+
 	return (
 		<Columns title="Lists" className={ARMY_COLUMNS}>
 			{lists.map((stored) => (
@@ -454,11 +457,9 @@ function ListRows({ lists, onOpen }: ListRowsProps) {
 				>
 					<span className="min-w-0 wrap-break-word">
 						{stored.name}
-						{stored.army && stored.army !== stored.name && (
-							<span className="block text-sm font-normal text-muted-foreground">
-								{stored.army}
-							</span>
-						)}
+						<span className="block text-sm font-normal text-muted-foreground">
+							{describe(stored)}
+						</span>
 					</span>
 					<span className="shrink-0 text-sm font-normal text-muted-foreground">
 						{stored.size} {stored.size === 1 ? "unit" : "units"}

@@ -17,6 +17,7 @@ class FakeBrowser implements Browser {
 	private readonly targets: number[] = [];
 
 	readonly history = this.createHistory();
+	readonly navigation = this.createNavigation();
 
 	addEventListener(_type: "popstate", listener: () => void) {
 		this.listeners.push(listener);
@@ -53,6 +54,15 @@ class FakeBrowser implements Browser {
 		this.entries.length = this.place + 1;
 		this.entries.push({ state: { router: "tree" }, scrollRestoration: "auto" });
 		this.place += 1;
+	}
+
+	private createNavigation(): Browser["navigation"] {
+		const browser = this;
+		return {
+			get canGoBack() {
+				return browser.place > 0;
+			},
+		};
 	}
 
 	private createHistory(): Browser["history"] {
@@ -415,6 +425,24 @@ describe("the steps of a page", () => {
 		// Forward leads to steps that aren't there anymore.
 		await browser.press("forward");
 		expect([loaded.place, browser.place]).toEqual([0, 0]);
+	});
+
+	it("don't lead out of the app if the browser lost the entry before them", async () => {
+		const { browser, page } = await startPage();
+		page.goOn();
+		await browser.wait();
+		browser.entries.shift();
+		browser.place = 0;
+
+		const loaded = new FakePage(new OpenSteps(browser));
+		loaded.appear();
+		await browser.wait();
+		expect(browser.hasLeft).toBe(false);
+		// What opens next has an entry to go back to.
+		loaded.goOn();
+		await browser.wait();
+		await browser.press("back");
+		expect([loaded.place, browser.hasLeft]).toEqual([0, false]);
 	});
 });
 

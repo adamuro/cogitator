@@ -1,14 +1,12 @@
 "use client";
 
 import { Check, Share2 } from "lucide-react";
-import { useEffect, useState } from "react";
 import { getFightName } from "@/battle/saved";
 import { getFightPath, shareFight } from "@/battle/share";
 import type { Battle } from "@/battle/types";
 import type { Detachment, Stratagem, Unit } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
-import { copyText } from "@/lib/clipboard";
-import { isTouchScreen } from "@/lib/touch";
+import { useShare } from "@/hooks/share";
 
 interface ShareButtonProps {
 	battle: Battle;
@@ -20,7 +18,7 @@ interface ShareButtonProps {
 	labelClassName?: string;
 }
 
-/** Copies a link to the fight, or opens the share sheet on phones, which reaches the apps players chat in. */
+/** Shares a link to the fight. */
 export function ShareButton({
 	battle,
 	datasheets,
@@ -29,35 +27,7 @@ export function ShareButton({
 	className,
 	labelClassName,
 }: ShareButtonProps) {
-	const [isCopied, setCopied] = useState(false);
-
-	useEffect(() => {
-		if (!isCopied) return;
-		const timeout = setTimeout(() => setCopied(false), 2000);
-		return () => clearTimeout(timeout);
-	}, [isCopied]);
-
-	async function share() {
-		const link = getLink();
-		if (navigator.share && isTouchScreen()) {
-			const shared = { title: getFightName(battle), url: await link };
-			// Closing the share sheet without sharing counts as an error.
-			await navigator.share(shared).catch(() => {});
-			return;
-		}
-		try {
-			await copyText(link);
-			setCopied(true);
-		} catch {
-			// Some browsers don't let pages copy, so the player copies the link.
-			window.prompt("Copy the link to this fight:", await link);
-		}
-	}
-
-	async function getLink() {
-		const code = await shareFight(battle, datasheets, stratagems, detachments);
-		return window.location.origin + getFightPath(code);
-	}
+	const { isCopied, share } = useShare();
 
 	return (
 		// The rules come from the catalogue, so the link can only be made once it has loaded.
@@ -65,7 +35,15 @@ export function ShareButton({
 			variant="ghost"
 			size="sm"
 			disabled={datasheets.size === 0}
-			onClick={share}
+			onClick={() =>
+				share({
+					title: getFightName(battle),
+					what: "this fight",
+					path: shareFight(battle, datasheets, stratagems, detachments).then(
+						getFightPath,
+					),
+				})
+			}
 			className={className}
 		>
 			{isCopied ? <Check /> : <Share2 />}

@@ -18,7 +18,7 @@ import {
 } from "./app";
 import { CATALOGUE, DETAILS } from "./catalogue";
 import { findProblems } from "./layout";
-import { GREEN_TIDE, NIGHT_WATCH } from "./lists";
+import { GREEN_TIDE, getListLink, NIGHT_WATCH } from "./lists";
 import { lengthen } from "./long-names";
 
 const PHONES = [
@@ -214,6 +214,14 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		const myLists = await importLists(page, SHORT_LIST);
 		await expect(
 			myLists.getByRole("button", { name: `Best against ${DEFENDER}` }),
+		).toBeVisible();
+	},
+	"the list of a link": async (page) => {
+		// The app opens it itself, with the long names, which the server doesn't have.
+		const units = JSON.parse(lengthen(JSON.stringify(CATALOGUE)));
+		await page.goto(await getListLink(LONG_LIST, units));
+		await expect(
+			page.getByRole("button", { name: "Add to my lists" }),
 		).toBeVisible();
 	},
 	"the new name of a list": async (page) => {

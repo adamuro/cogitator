@@ -1,3 +1,9 @@
+import type { Catalogue } from "@/catalogue/types";
+import { readPasted, toStoredList } from "@/lists/import";
+import { matchList } from "@/lists/match";
+import { getListPath, shareList } from "@/lists/share";
+import { CATALOGUE } from "./catalogue";
+
 /**
  * Army lists, as the Warhammer 40,000 app exports them. This one has two Hellblaster Squads that are the same, and says
  * which unit its captain is attached to.
@@ -78,3 +84,17 @@ Deff Dread (120 points)
   • 1x Dread klaw
 
 Exported with App Version: v2.0.5 (128), Data Version: v1000`;
+
+/**
+ * The address that the app shares a list with, as other apps export it, for someone else who imported it.
+ * @param catalogue The units that it's for, if those aren't the ones of the tests.
+ */
+export async function getListLink(
+	text: string,
+	catalogue: Catalogue = CATALOGUE,
+): Promise<string> {
+	const { name, list } = toStoredList(await readPasted(text), catalogue);
+	// The same one each time, so that it's the same link.
+	const own = { id: name.replace(/\W/g, ""), name };
+	return getListPath(shareList(own, matchList(list, catalogue), catalogue));
+}

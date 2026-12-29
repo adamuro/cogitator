@@ -252,7 +252,7 @@ describe("The service worker", () => {
 		);
 	});
 
-	test("shows pages and links to fights, but not their pictures", () => {
+	test("shows pages and links, but not the pictures of links", () => {
 		const { call } = startWorker();
 		const isPage = (path: string) =>
 			call<boolean>("isPage", new URL(path, ORIGIN));
@@ -260,6 +260,8 @@ describe("The service worker", () => {
 		expect(isPage("/terms")).toBe(true);
 		expect(isPage("/fight/abc")).toBe(true);
 		expect(isPage("/fight/abc/opengraph-image")).toBe(false);
+		expect(isPage("/list/abc-1def")).toBe(true);
+		expect(isPage("/list/abc-1def/opengraph-image")).toBe(false);
 		expect(isPage("/api/trpc/fights.list")).toBe(false);
 	});
 
@@ -322,11 +324,13 @@ describe("The service worker", () => {
 		expect(await response?.text()).toBe(PAGE);
 	});
 
-	test("opens a link to a fight with the first page without a connection", async () => {
+	test("opens links with the first page without a connection", async () => {
 		const worker = startWorker();
 		save(worker.pages, { "/": PAGE });
-		const response = await worker.request("/fight/abc", "navigate");
-		expect(await response?.text()).toBe(PAGE);
+		for (const link of ["/fight/abc", "/list/abc-1def"]) {
+			const response = await worker.request(link, "navigate");
+			expect(await response?.text()).toBe(PAGE);
+		}
 	});
 
 	test("shows the saved page when the network is too slow", async () => {

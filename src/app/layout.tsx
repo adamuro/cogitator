@@ -2,9 +2,10 @@ import "@/styles/globals.css";
 
 import type { Metadata, Viewport } from "next";
 import { Mona_Sans } from "next/font/google";
-import { FIGHT_HASH, FIGHT_PATH } from "@/battle/share";
+import { FIGHT_HASH } from "@/battle/share";
 import { OfflineSupport } from "@/components/offline-support";
 import { INSTALL_SCRIPT } from "@/lib/install";
+import { IS_LINK } from "@/lib/links";
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { BATTLE_KEY } from "@/lib/storage";
 import {
@@ -44,10 +45,10 @@ export const viewport: Viewport = {
 };
 
 /**
- * Marks the page before it's shown if a fight opens in place of the units to choose from: one from its address, or else
- * the one that the app remembers.
+ * Marks the page before it's shown if something else opens than the units to choose from: the fight or the list in its
+ * address, or else the fight that the app remembers.
  */
-const OPENING_SCRIPT = `try{if(location.hash.startsWith(${JSON.stringify(FIGHT_HASH)})||location.pathname.startsWith(${JSON.stringify(FIGHT_PATH)}))document.documentElement.dataset.opening="link";else if(localStorage.getItem(${JSON.stringify(BATTLE_KEY)}))document.documentElement.dataset.opening="remembered"}catch{}`;
+const OPENING_SCRIPT = `try{if(location.hash.startsWith(${JSON.stringify(FIGHT_HASH)})||${IS_LINK})document.documentElement.dataset.opening="link";else if(localStorage.getItem(${JSON.stringify(BATTLE_KEY)}))document.documentElement.dataset.opening="remembered"}catch{}`;
 
 const mona = Mona_Sans({
 	subsets: ["latin"],

@@ -32,8 +32,10 @@ export default function Privacy() {
 				</p>
 				<p>
 					The army lists that you import stay in your browser too, up to{" "}
-					{MAX_LISTS}. A Yellowscribe code goes to Yellowscribe through
-					Cogitator's server, which passes the list on to you and keeps nothing.
+					{MAX_LISTS}. A list that you open with a link is only there until you
+					close the page, unless you add it to yours. A Yellowscribe code goes
+					to Yellowscribe through Cogitator's server, which passes the list on
+					to you and keeps nothing.
 				</p>
 				<p>
 					Safari, and every browser on iPhones and iPads, may delete what a site
@@ -41,10 +43,10 @@ export default function Privacy() {
 					save in the app on your home screen stays.
 				</p>
 				<p>
-					A link that you share holds the fight itself, and nothing about you.
-					Anyone with the link can open the fight. Once someone does,
-					Cogitator's server keeps the page of the fight for a while, so that it
-					opens faster.
+					A link that you share holds the fight itself, or the army list with
+					its name, and nothing about you. Anyone with the link can open it.
+					Once someone does, Cogitator's server keeps the page that it opens for
+					a while, so that it's there faster.
 				</p>
 			</TextSection>
 

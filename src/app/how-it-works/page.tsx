@@ -192,6 +192,11 @@ export default function HowItWorks() {
 					unit does the most to. Pressing one opens the fight.
 				</p>
 				<p>
+					Your opponent can send you their list with a link, which the share
+					button next to its name makes. The list opens right away, and only
+					stays if you add it to yours.
+				</p>
+				<p>
 					The plus sign next to a number has the unit attack that target
 					together with others. The bar at the bottom shows how much all of them
 					destroy, one after the other, and opens them as one fight. If the list

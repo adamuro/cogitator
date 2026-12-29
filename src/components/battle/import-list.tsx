@@ -9,6 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import type { Catalogue } from "@/catalogue/types";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -17,22 +18,24 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
-import { useCatalogue } from "@/hooks/catalogue";
+import { useCatalogue, useLoadDetails } from "@/hooks/catalogue";
+import { useImportedLists } from "@/hooks/imported-lists";
 import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import {
+	findSame,
 	ImportError,
+	importPasted,
 	readFile,
-	readPasted,
 	toStoredList,
 } from "@/lists/import";
 import type { StoredList } from "@/lists/stored";
-import type { ReadList } from "@/lists/types";
 
 /** The files that list builders save: rosters of BattleScribe and New Recruit, the JSON of New Recruit, and text. */
 const FILE_TYPES = ".ros,.rosz,.json,.txt";
 
 interface ImportListProps {
+	/** Called once the list is one of the player's own, or with the same one if they had it already. */
 	onImport: (list: StoredList) => void;
 	/** The button that opens it, where it isn't the one of the unit browser. */
 	children?: ReactNode;
@@ -42,8 +45,8 @@ interface ImportListProps {
 }
 
 /**
- * The button that imports an army list: pasted, by a code of Yellowscribe, or from a file that the player chooses or
- * drops anywhere on the page. A list that's pasted into the empty box is imported at once.
+ * The button that imports an army list: pasted, by a code of Yellowscribe or a link that another player shared, or from a
+ * file that the player chooses or drops anywhere on the page. What's pasted into the empty box is imported at once.
  */
 export function ImportList({
 	onImport,
@@ -52,6 +55,8 @@ export function ImportList({
 	onOpenChange,
 }: ImportListProps) {
 	const { data: catalogue } = useCatalogue();
+	const loadDetails = useLoadDetails();
+	const { lists, shared, add } = useImportedLists();
 	const [isOpenHere, setIsOpenHere] = useState(false);
 	const isOpen = isOpenElsewhere ?? isOpenHere;
 	const setIsOpen = onOpenChange ?? setIsOpenHere;
@@ -61,15 +66,24 @@ export function ImportList({
 	const [isDragging, setIsDragging] = useState(false);
 	const fileInput = useRef<HTMLInputElement>(null);
 
-	async function importList(read: () => Promise<ReadList>) {
+	async function importList(
+		read: (catalogue: Catalogue) => Promise<StoredList>,
+	) {
 		if (!catalogue || isReading) return;
 		setIsReading(true);
 		setError(null);
 		try {
-			const stored = toStoredList(await read(), catalogue);
+			const imported = await read(catalogue);
+			const same =
+				lists.length > 0
+					? findSame(imported, lists, catalogue, await loadDetails())
+					: undefined;
+			const list = same ?? imported;
 			setIsOpen(false);
 			setText("");
-			onImport(stored);
+			// Importing the list of a link keeps it.
+			if (!same || same === shared) add(list);
+			onImport(list);
 		} catch (caught) {
 			setError(
 				caught instanceof ImportError
@@ -81,8 +95,13 @@ export function ImportList({
 		}
 	}
 
+	const importText = (pasted: string) =>
+		void importList((catalogue) => importPasted(pasted, catalogue));
 	const importFile = (file: File | undefined) => {
-		if (file) void importList(() => readFile(file));
+		if (!file) return;
+		void importList(async (catalogue) =>
+			toStoredList(await readFile(file), catalogue),
+		);
 	};
 	const onDrop = useEffectEvent((event: DragEvent) => {
 		if (!hasFiles(event)) return;
@@ -139,8 +158,8 @@ export function ImportList({
 				</DialogDescription>
 				<textarea
 					value={text}
-					aria-label="The list, or a Yellowscribe code"
-					placeholder="Paste the list, or a Yellowscribe code"
+					aria-label="The list, a link to one, or a Yellowscribe code"
+					placeholder="Paste the list, a link to one, or a Yellowscribe code"
 					spellCheck={false}
 					onChange={(event) => setText(event.target.value)}
 					onPaste={(event) => {
@@ -149,7 +168,7 @@ export function ImportList({
 						// Set here, so that the box is empty again once the list is in.
 						event.preventDefault();
 						setText(pasted);
-						void importList(() => readPasted(pasted));
+						importText(pasted);
 					}}
 					className={cn(
 						"mt-1 min-h-48 w-full resize-y rounded-lg border bg-muted px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:text-base",
@@ -172,7 +191,7 @@ export function ImportList({
 					</Button>
 					<Button
 						disabled={!catalogue || !text.trim() || isReading}
-						onClick={() => void importList(() => readPasted(text))}
+						onClick={() => importText(text)}
 					>
 						{isReading && <LoaderCircle className="animate-spin" />}
 						Import

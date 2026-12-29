@@ -134,7 +134,7 @@ How the simulation reads the rules is in [rules.md](rules.md).
 
 ## Without a connection
 
-Built apps register `public/sw.js`, a service worker that keeps the app working once it has been opened. It saves the unit data, every page but those of the best units, and every file that they need, and updates them whenever the network answers within 3 seconds. Phones can install the app from the browser's menu, with the manifest in `src/app/manifest.ts`. Offline, links to fights still open, and signed-in players see the fights that their account had when it was last reached, but can't change them.
+Built apps register `public/sw.js`, a service worker that keeps the app working once it has been opened. It saves the unit data, every page but those of the best units, and every file that they need, and updates them whenever the network answers within 3 seconds. Phones can install the app from the browser's menu, with the manifest in `src/app/manifest.ts`. Offline, links to fights and lists still open, and signed-in players see the fights that their account had when it was last reached, but can't change them.
 
 `npm run dev` removes the service worker. On localhost it waits for the server however long it takes, so the development server always takes over from `npm run preview`. `npm run typecheck` also checks the service worker, with `tsconfig.sw.json`.
 
@@ -161,6 +161,6 @@ These workflows start on their own, and can be started by hand from the Actions 
 
 GitHub leaves out a run now and then, above all at the start of an hour. That's why "Update units" and "Best units" look every day whether there's data of this week, which begins on Monday, and only go on if there's none yet.
 
-"Check the site" runs `npm run check-site`, which plays out the example, opens one of the best units and shares its fight, and signs in as far as Google's page. The other [tests in a browser](#tests-in-a-browser) use a build of their own, so they can't see a problem with the real units, the server or the database.
+"Check the site" runs `npm run check-site`, which plays out the example, opens one of the best units and shares its fight, opens a shared list, and signs in as far as Google's page. The other [tests in a browser](#tests-in-a-browser) use a build of their own, so they can't see a problem with the real units, the server or the database.
 
 When a run fails, GitHub sends an email to whoever last changed the time of that workflow. It also turns all of these off once nothing has happened in the repository for 60 days, and sends an email before that. "Enable workflow", on the page of each one under Actions, turns them on again.

@@ -60,7 +60,6 @@ import {
 	describeFight,
 	openFight,
 	readFightHash,
-	readFightPath,
 	rebuildFight,
 } from "@/battle/share";
 import {
@@ -103,11 +102,15 @@ import {
 	useCatalogue,
 	useDatasheets,
 	useDetachmentsById,
+	useDetails,
 	useStratagems,
 } from "@/hooks/catalogue";
 import { useColors, useResultColors } from "@/hooks/colors";
 import { useHideOnScrollDown } from "@/hooks/hide-on-scroll";
-import { ImportedListsProvider } from "@/hooks/imported-lists";
+import {
+	ImportedListsProvider,
+	useImportedLists,
+} from "@/hooks/imported-lists";
 import { usePageSteps } from "@/hooks/page-steps";
 import {
 	SavedFightsProvider,
@@ -115,6 +118,7 @@ import {
 	useShownFight,
 } from "@/hooks/saved-fights";
 import { forgetStoredState, useStoredState } from "@/hooks/stored-state";
+import { type Link, readLink } from "@/lib/links";
 import type { Provider } from "@/lib/sign-in";
 import { SITE_TITLE } from "@/lib/site";
 import {
@@ -125,6 +129,7 @@ import {
 } from "@/lib/storage";
 import { startUnits } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { findSame, openLink as openListLink } from "@/lists/import";
 import { About } from "./about";
 import { AddAttacker } from "./add-attacker";
 import { Attacker } from "./attacker";
@@ -191,10 +196,13 @@ function scrollToTop() {
 	}
 }
 
+/** The fight that was put aside, which is still there once the player comes back from another page of the site. */
+let keptAside: Aside = NOTHING_ASIDE;
+
 interface BattleSimulatorProps {
-	/** The code of the fight in the link that the player opened. */
-	shared?: string;
-	/** That fight, which the server has played out for its page already. Missing if it couldn't open it. */
+	/** What the link opens that the player followed, if the page is the one of a link. */
+	link?: Link;
+	/** Its fight, which the server has played out for its page already. Missing if it couldn't open it, or for a list. */
 	opened?: OpenedFight | null;
 	/** The services that players can sign in with. */
 	providers: Provider[];
@@ -203,7 +211,7 @@ interface BattleSimulatorProps {
 /**
  * The app, which shows the fight that the player left it with, or the one that a link was shared with. The player's
  * own fight is then put aside, so that they can go back to it until they reload the page. A fight that they saved
- * opens in place of their own.
+ * opens in place of their own. An army list that a link was shared with opens in a window over their own fight.
  */
 export function BattleSimulator(props: BattleSimulatorProps) {
 	return (
@@ -221,15 +229,18 @@ export function BattleSimulator(props: BattleSimulatorProps) {
 	);
 }
 
-function Simulator({ shared, opened, providers }: BattleSimulatorProps) {
+function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 	const [stored, store] = useStoredState(BATTLE_KEY, EMPTY_BATTLE);
 	// Only until the page is reloaded, so that the way back doesn't linger once the player has moved on.
-	const [aside, setAside] = useState<Aside>(NOTHING_ASIDE);
-	const [sharing, setSharing] = useState<Sharing>(shared ? "opening" : "none");
+	const [aside, setAside] = useState(keptAside);
+	useEffect(() => {
+		keptAside = aside;
+	}, [aside]);
+	const { link, sharing, setSharing } = useLink(given);
 	const isOpening = sharing === "opening";
 	/** The fight of a link that came with the page, until the app has put the player's own fight aside for it. */
 	const arriving = isOpening ? opened : null;
-	/** Whether there's no fight to show yet, since the app has to open the one of the link itself. */
+	/** Whether there's nothing to show yet, since the app has to open the fight or the list of the link itself. */
 	const isLoading = isOpening && !arriving;
 	const datasheets = useDatasheets();
 	const stratagems = useStratagems();
@@ -338,7 +349,7 @@ function Simulator({ shared, opened, providers }: BattleSimulatorProps) {
 	const linked = useRef<Battle>(null);
 	// Once the fight that the player left the app with has been read, so that it doesn't replace the shared one.
 	useSharedFight(
-		shared,
+		link?.kind === "fight" ? link.code : undefined,
 		arriving,
 		stored &&
 			((battle: Battle) => {
@@ -355,10 +366,25 @@ function Simulator({ shared, opened, providers }: BattleSimulatorProps) {
 			}),
 		setSharing,
 	);
-	// The page of a link is named after its fight, which the app shows until the player changes it or opens another one.
+	/** The id of the list that a link opened, which the player can have had before. */
+	const [listOfLink, setListOfLink] = useState<string>();
+	/** Whether the window that it opened in still is. */
+	const [isListShown, setListShown] = useState(false);
+	useSharedList(
+		link?.kind === "list" ? link.code : undefined,
+		(id) => {
+			setListOfLink(id);
+			setListShown(true);
+		},
+		setSharing,
+	);
+	// The page of a link is named after its fight, which the app shows until the player changes it or opens another one,
+	// or after its list, until the window with that closes.
 	useEffect(() => {
-		if (!isOpening && stored !== linked.current) document.title = SITE_TITLE;
-	}, [isOpening, stored]);
+		if (!isOpening && !isListShown && stored !== linked.current) {
+			document.title = SITE_TITLE;
+		}
+	}, [isOpening, isListShown, stored]);
 	// Earlier versions remembered the fight that was put aside after the page was closed.
 	useEffect(() => forgetStoredState(OLD_ASIDE_KEY), []);
 	/** The fight that was saved, or null if one of its datasheets is gone from the catalogue. */
@@ -798,12 +824,20 @@ function Simulator({ shared, opened, providers }: BattleSimulatorProps) {
 				onClose={page.closeWindow}
 				onCloseAutoFocus={focusLists}
 			/>
+			{listOfLink && (
+				<MyLists
+					{...myListsProps}
+					opened={listOfLink}
+					onClose={() => setListShown(false)}
+					onCloseAutoFocus={focusLists}
+				/>
+			)}
 			{sharing === "failed" && (
 				<div
 					role="alert"
 					className="flex items-center justify-between gap-3 border-b py-1 pr-2 pl-5 text-sm text-muted-foreground"
 				>
-					The fight in this link couldn't be opened.
+					The {link?.kind} in this link couldn't be opened.
 					<Button
 						variant="ghost"
 						size="icon-sm"
@@ -841,7 +875,7 @@ function Simulator({ shared, opened, providers }: BattleSimulatorProps) {
 						arriving && "max-sm:hidden",
 					)}
 				>
-					Loading the fight…
+					Loading the {link?.kind ?? "fight"}…
 				</Working>
 			)}
 			{isLoading ? null : attacker && defender ? (
@@ -1131,35 +1165,31 @@ function Simulator({ shared, opened, providers }: BattleSimulatorProps) {
 	);
 }
 
-/** How far the fight of a link is, if there is one. */
+/** How far opening the link is, if there is one. */
 type Sharing = "none" | "opening" | "opened" | "failed";
 
+/** The code of the link that the app has opened. Next.js still gives it to the page after another page of the site. */
+let openedCode: string | undefined;
+
 /**
- * Opens the fight of a link in place of the player's own one, as soon as that has been read. One that didn't come with
- * the page also has to wait for the catalogue. The address is then the app's own again, so that reloading the page keeps
- * what the player has changed since.
- * @param arriving The fight as it came with the page.
+ * What the link opens that the page is for, and how far that is.
+ * @param given What it opens if the server knew it from the address.
  */
-function useSharedFight(
-	shared: string | undefined,
-	arriving: OpenedFight | null | undefined,
-	open: ((battle: Battle) => void) | null,
-	setSharing: (sharing: Sharing) => void,
-) {
-	const { isError, datasheets, stratagems, detachments } = useCatalogue();
-	const [code, setCode] = useState(shared);
-	const isStarted = useRef(false);
+function useLink(given: Link | undefined) {
+	const [link, setLink] = useState(
+		given?.code === openedCode ? undefined : given,
+	);
+	const [sharing, setSharing] = useState<Sharing>(link ? "opening" : "none");
 
 	// The pages of the best units link to the first page with a fight in its address. Without a connection, a link that
 	// a player shared shows the first page too.
 	useEffect(() => {
-		if (shared) return;
-		const { pathname, hash } = window.location;
-		const found = readFightPath(pathname) ?? readFightHash(hash);
+		if (given) return;
+		const found = readLink(window.location);
 		if (!found) return;
-		setCode(found);
+		setLink(found);
 		setSharing("opening");
-	}, [shared, setSharing]);
+	}, [given]);
 
 	// Browsers don't load anything for a link that only changes the end of the address, as when the player pastes one
 	// from the best units where the app is open already.
@@ -1170,6 +1200,33 @@ function useSharedFight(
 		window.addEventListener("hashchange", reload);
 		return () => window.removeEventListener("hashchange", reload);
 	}, []);
+
+	return { link, sharing, setSharing };
+}
+
+/**
+ * Has the page forget its link once that's open, so that reloading it, or coming back from another page of the site,
+ * leads to what the player has done since.
+ */
+function leaveLink(code: string) {
+	openedCode = code;
+	document.documentElement.dataset.opening = "remembered";
+	window.history.replaceState(null, "", "/");
+}
+
+/**
+ * Opens the fight of a link in place of the player's own one, as soon as that has been read. One that didn't come with
+ * the page also has to wait for the catalogue.
+ * @param arriving The fight as it came with the page.
+ */
+function useSharedFight(
+	code: string | undefined,
+	arriving: OpenedFight | null | undefined,
+	open: ((battle: Battle) => void) | null,
+	setSharing: (sharing: Sharing) => void,
+) {
+	const { isError, datasheets, stratagems, detachments } = useCatalogue();
+	const isStarted = useRef(false);
 
 	useEffect(() => {
 		if (!code || !open || isStarted.current) return;
@@ -1185,7 +1242,7 @@ function useSharedFight(
 				setSharing("opened");
 			})
 			.catch(() => setSharing("failed"))
-			.finally(() => window.history.replaceState(null, "", "/"));
+			.finally(() => leaveLink(code));
 	}, [
 		code,
 		arriving,
@@ -1195,6 +1252,52 @@ function useSharedFight(
 		stratagems,
 		detachments,
 		isError,
+	]);
+}
+
+/**
+ * Opens the list of a link among the player's own ones, once everything that its units need has loaded. It isn't kept
+ * unless the player adds it.
+ * @param open Shows a list, by its id. If the player has the same list already, it's that one.
+ */
+function useSharedList(
+	code: string | undefined,
+	open: (id: string) => void,
+	setSharing: (sharing: Sharing) => void,
+) {
+	const { data: catalogue, isError } = useCatalogue();
+	const details = useDetails(code !== undefined);
+	const { lists, showShared } = useImportedLists();
+	const isStarted = useRef(false);
+
+	useEffect(() => {
+		if (!code || isStarted.current) return;
+		// Without the full profiles, the list only says more about what makes no difference.
+		const isReady = catalogue && (details.data || details.isError);
+		if (!isReady && !isError) return;
+
+		isStarted.current = true;
+		try {
+			if (!catalogue) throw new Error("The units didn't load.");
+			const list = openListLink(code, catalogue);
+			const same = findSame(list, lists, catalogue, details.data);
+			if (!same) showShared(list);
+			open((same ?? list).id);
+			setSharing("opened");
+		} catch {
+			setSharing("failed");
+		}
+		leaveLink(code);
+	}, [
+		code,
+		open,
+		setSharing,
+		catalogue,
+		isError,
+		details.data,
+		details.isError,
+		lists,
+		showShared,
 	]);
 }
 

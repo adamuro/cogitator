@@ -44,6 +44,11 @@ export interface ImportedUnit {
 	unit: BattleUnit;
 	/** What the list has for it that couldn't be set up, which the player can do by hand. */
 	problems: Problem[];
+	/**
+	 * What the list has for it, and then for each character attached to it, in the names of the catalogue and without what
+	 * makes no difference. The same unit comes from it again.
+	 */
+	named: ReadUnit[];
 }
 
 export type Problem =
@@ -126,9 +131,10 @@ export function matchList(
 		name: getListName(list, army, context.detachments),
 		...(army && { army }),
 		detachments: context.detachments.map(({ id }) => id),
-		units: attachGroups(imported).map(({ unit, problems }) => ({
+		units: attachGroups(imported).map(({ unit, problems, named }) => ({
 			unit,
 			problems,
+			named,
 		})),
 		missing,
 	};
@@ -269,13 +275,12 @@ function findBySharedWords(read: ReadUnit, units: Unit[]): Unit | undefined {
 		toLooseWords(read.name).filter((word) => word.length > 3),
 	);
 	const scored = units
-		.map((unit) => ({
-			unit,
-			score:
-				toLooseWords(unit.name).filter((word) => words.has(word)).length +
-				countNamedWeapons(read, unit),
-		}))
-		.filter(({ score }) => score >= 2)
+		.map((unit) => {
+			const shared = toLooseWords(unit.name).filter((word) => words.has(word));
+			const weapons = countNamedWeapons(read, unit);
+			return { unit, weapons, score: shared.length + weapons };
+		})
+		.filter(({ weapons, score }) => weapons > 0 && score >= 2)
 		.sort((a, b) => b.score - a.score);
 	const [best, next] = scored;
 	return best && best.score > (next?.score ?? 0) ? best.unit : undefined;
@@ -374,7 +379,8 @@ function buildUnit(
 		name,
 	}));
 
-	unit = setModels(unit, datasheet, read, sorted, problems);
+	const size = getSize(read, sorted);
+	unit = setModels(unit, datasheet, size, sorted, problems);
 	unit = setWeapons(unit, sorted, problems);
 	for (const [name, wanted] of sorted.wargear) {
 		const wargear = unit.wargear?.find((item) => item.name === name);
@@ -390,6 +396,7 @@ function buildUnit(
 		...sorted.enhancements,
 		...(read.abilities ?? []),
 	];
+	let enhancementName: string | undefined;
 	for (const name of names) {
 		const found = enhancements.get(toLooseKey(name));
 		if (!found) continue;
@@ -401,10 +408,28 @@ function buildUnit(
 				other.enhancement.id === enhancement.id &&
 				other.detachment.id === detachment.id,
 		);
-		if (option) unit = setEnhancement(unit, option);
+		if (option) {
+			unit = setEnhancement(unit, option);
+			enhancementName = enhancement.name;
+		}
 		break;
 	}
-	return { unit, problems };
+	const named: ReadUnit = {
+		name: datasheet.name,
+		...(size && { size }),
+		items: [
+			...toItems(size ? getNamedModels(datasheet, size, sorted) : []),
+			...toItems(sorted.weapons),
+			...toItems(sorted.wargear),
+			...sorted.unknown.map((name) => ({ name, count: 1 })),
+		],
+		...(enhancementName && { enhancement: enhancementName }),
+	};
+	return { unit, problems, named: [named] };
+}
+
+function toItems(counts: Iterable<[string, number]>): ReadItem[] {
+	return [...counts].map(([name, count]) => ({ name, count }));
 }
 
 interface FoundEnhancement {
@@ -484,11 +509,14 @@ function sortItems(
 		const find = (map: Map<string, string>) =>
 			keys.map((key) => map.get(key)).find((name) => name !== undefined);
 		const hasItems = (item.items?.length ?? 0) > 0;
-		const model = isInModel
-			? undefined
-			: findModel(datasheet, item.name, hasItems);
 		const ownWargear = find(wargear);
-		const weapon = find(weapons) ?? findPrefixed(names, datasheet, ownWords);
+		const ownWeapon = find(weapons);
+		// The cannon of a Skull Cannon has the name of its model, which would have something under it.
+		const isModel = !isInModel && (hasItems || !(ownWargear ?? ownWeapon));
+		const model = isModel
+			? findModel(datasheet, item.name, hasItems)
+			: undefined;
+		const weapon = ownWeapon ?? findPrefixed(names, datasheet, ownWords);
 
 		if (model) add(sorted.models, model, item.count);
 		else if (ownWargear) add(sorted.wargear, ownWargear, item.count);
@@ -601,29 +629,30 @@ function findModel(
 	return best && best.score > (next?.score ?? 0) ? best.model.name : undefined;
 }
 
-/**
- * Gives a unit as many models as the list has. The models that a datasheet always has one of, such as sergeants, keep
- * theirs unless the list names them, and the others take the rest.
- */
-function setModels(
-	unit: BattleUnit,
-	datasheet: Unit,
-	read: ReadUnit,
-	sorted: Sorted,
-	problems: Problem[],
-): BattleUnit {
+/** How many models a list has for a unit, or undefined if it doesn't say. */
+function getSize({ size }: ReadUnit, sorted: Sorted): number | undefined {
 	const named = [...sorted.models.values()].reduce(
 		(sum, count) => sum + count,
 		0,
 	);
-	const listed = named + sorted.otherModels;
-	const total = read.size ?? (listed > 0 ? listed : undefined);
-	if (total === undefined) return unit;
+	return size || named + sorted.otherModels || undefined;
+}
 
+/**
+ * How many of each model a unit of a size has, by their names. The models that a datasheet always has one of, such as
+ * sergeants, keep theirs unless the list names them, and the others take the rest.
+ * @param named The models that the list names.
+ * @returns Also how many models are left over, or missing if that's below 0.
+ */
+function countModels(
+	datasheet: Unit,
+	size: number,
+	named: ReadonlyMap<string, number>,
+): { counts: Map<string, number>; left: number } {
 	const counts = new Map(
 		datasheet.models.map((model) => [
 			model.name,
-			Math.min(sorted.models.get(model.name) ?? model.count, model.maxCount),
+			Math.min(named.get(model.name) ?? model.count, model.maxCount),
 		]),
 	);
 	const isFixed = (name: string) => {
@@ -634,11 +663,10 @@ function setModels(
 		.filter(({ name }) => !isFixed(name) || datasheet.models.length === 1)
 		.sort(
 			(a, b) =>
-				Number(sorted.models.has(a.name)) - Number(sorted.models.has(b.name)) ||
+				Number(named.has(a.name)) - Number(named.has(b.name)) ||
 				b.maxCount - a.maxCount,
 		);
-	let left =
-		total - [...counts.values()].reduce((sum, count) => sum + count, 0);
+	let left = size - [...counts.values()].reduce((sum, count) => sum + count, 0);
 	for (const model of others) {
 		if (left === 0) break;
 		const count = counts.get(model.name) ?? 0;
@@ -646,12 +674,40 @@ function setModels(
 		counts.set(model.name, changed);
 		left -= changed - count;
 	}
+	return { counts, left };
+}
+
+/** The models that a list names, or none if its size alone says how many of each there are. */
+function getNamedModels(
+	datasheet: Unit,
+	size: number,
+	{ models }: Sorted,
+): Iterable<[string, number]> {
+	const { counts } = countModels(datasheet, size, models);
+	const plain = countModels(datasheet, size, new Map()).counts;
+	const isPlain = [...counts].every(
+		([name, count]) => plain.get(name) === count,
+	);
+	return isPlain ? [] : models;
+}
+
+/** Gives a unit as many models as the list has, if it says how many. */
+function setModels(
+	unit: BattleUnit,
+	datasheet: Unit,
+	size: number | undefined,
+	sorted: Sorted,
+	problems: Problem[],
+): BattleUnit {
+	if (size === undefined) return unit;
+
+	const { counts, left } = countModels(datasheet, size, sorted.models);
 	if (left !== 0) {
 		problems.push({
 			type: "models",
 			name: datasheet.name,
-			wanted: total,
-			count: total - left,
+			wanted: size,
+			count: size - left,
 		});
 	}
 
@@ -771,6 +827,7 @@ function attachGroups<
 					(combined, leader) => ({
 						unit: combineUnits(combined.unit, leader.unit),
 						problems: [...combined.problems, ...leader.problems],
+						named: [...combined.named, ...leader.named],
 					}),
 					bodyguard,
 				),

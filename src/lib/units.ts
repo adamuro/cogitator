@@ -1,5 +1,6 @@
 import { FIGHT_PATH } from "@/battle/share";
 import type { Catalogue } from "@/catalogue/types";
+import { IS_LINK } from "@/lib/links";
 import { BATTLE_KEY, FOLDED_KEY } from "@/lib/storage";
 
 declare global {
@@ -21,7 +22,7 @@ const PATIENCE = 5000;
  * Whether the page opens with the result of a fight on a smaller screen, which has the panels folded then: the fight of
  * a link, or the one that the app remembers, unless the player has left a panel unfolded.
  */
-const OPENS_RESULT = `(()=>{try{if(matchMedia("(min-width:64rem)").matches)return false;if(location.pathname!=="/")return true;const read=key=>JSON.parse(localStorage.getItem(key)),b=read(${JSON.stringify(BATTLE_KEY)}),f=read(${JSON.stringify(FOLDED_KEY)});return document.documentElement.dataset.opening==="remembered"&&b.attacker&&b.defender&&(!f||f.attacker&&f.defender)}catch{}})()`;
+const OPENS_RESULT = `(()=>{try{if(matchMedia("(min-width:64rem)").matches)return false;if(location.pathname.startsWith(${JSON.stringify(FIGHT_PATH)}))return true;const read=key=>JSON.parse(localStorage.getItem(key)),b=read(${JSON.stringify(BATTLE_KEY)}),f=read(${JSON.stringify(FOLDED_KEY)});return document.documentElement.dataset.opening==="remembered"&&b.attacker&&b.defender&&(!f||f.attacker&&f.defender)}catch{}})()`;
 
 /**
  * Loads the units together with the app, on the pages that it's on. It needs them first of all, and would only ask for
@@ -31,7 +32,7 @@ const OPENS_RESULT = `(()=>{try{if(matchMedia("(min-width:64rem)").matches)retur
  * with the page. It has what its result needs of its units, and what else needs them is in the folded panels. The units,
  * which are a third of all that the app loads, would keep a slow phone from starting the app.
  */
-export const UNITS_SCRIPT = `if(location.pathname==="/"||location.pathname.startsWith(${JSON.stringify(FIGHT_PATH)})){const load=()=>fetch(${JSON.stringify(UNITS_URL)}).then(r=>r.ok?r.json():null).catch(()=>null);window.earlyUnits=${OPENS_RESULT}?new Promise(r=>{window.startUnits=r;setTimeout(r,${PATIENCE})}).then(load):load()}`;
+export const UNITS_SCRIPT = `if(location.pathname==="/"||${IS_LINK}){const load=()=>fetch(${JSON.stringify(UNITS_URL)}).then(r=>r.ok?r.json():null).catch(()=>null);window.earlyUnits=${OPENS_RESULT}?new Promise(r=>{window.startUnits=r;setTimeout(r,${PATIENCE})}).then(load):load()}`;
 
 /** Lets the units load, in case they still wait for the result of a fight. */
 export function startUnits() {

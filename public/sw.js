@@ -15,8 +15,8 @@ const PAGES = "cogitator-pages";
 const FILES = "cogitator-files";
 
 /**
- * The pages of the app, but for the many ones of the best units, which need a connection. Links to fights show the
- * first page without one, which can open them itself.
+ * The pages of the app, but for the many ones of the best units, which need a connection. Links to fights and to lists
+ * show the first page without one, which can open them itself.
  */
 const PAGE_PATHS = ["/", "/how-it-works", "/changelog", "/privacy", "/terms"];
 /** What's saved as soon as the app is installed, the first page first. */
@@ -89,13 +89,14 @@ worker.addEventListener("fetch", (event) => {
 });
 
 /**
- * Whether an address is one of the app's pages, or a link to a fight. The pictures of links to fights are for other
+ * Whether an address is one of the app's pages, or a link to a fight or to a list. The pictures of links are for other
  * apps, which have a connection.
  * @param {URL} url
  */
 function isPage(url) {
 	return (
-		PAGE_PATHS.includes(url.pathname) || /^\/fight\/[^/]+$/.test(url.pathname)
+		PAGE_PATHS.includes(url.pathname) ||
+		/^\/(?:fight|list)\/[^/]+$/.test(url.pathname)
 	);
 }
 
@@ -135,8 +136,8 @@ function getPictureSource(url) {
 }
 
 /**
- * Shows a page from the network, or the saved one if the network doesn't answer in time. A link to a fight isn't saved,
- * so without a connection it shows the first page, which finds the fight in the address.
+ * Shows a page from the network, or the saved one if the network doesn't answer in time. The page of a link isn't saved,
+ * so without a connection it shows the first page, which finds the fight or the list in the address.
  * @param {FetchEvent} event
  * @param {URL} url
  */

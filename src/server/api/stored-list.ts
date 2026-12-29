@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { MAX_LIST_NAME_LENGTH, type StoredList } from "@/lists/stored";
+import { LIST_ID, MAX_LIST_NAME_LENGTH, type StoredList } from "@/lists/stored";
 import type { ReadItem, ReadList, ReadUnit } from "@/lists/types";
 
 /** The biggest lists are tens of kilobytes. Anything much bigger isn't a list. */
@@ -9,8 +9,7 @@ const MAX_LIST_LENGTH = 200_000;
 const text = z.string().max(1000);
 const many = <T extends z.ZodType>(item: T) => z.array(item).max(1000);
 
-/** The ids that the browser gives lists, and those that it could give them later. */
-export const listId = z.string().regex(/^[\w-]{1,64}$/);
+export const listId = z.string().regex(LIST_ID);
 
 /** A name that the player gives a list. */
 export const listName = z.string().trim().min(1).max(MAX_LIST_NAME_LENGTH);

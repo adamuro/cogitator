@@ -6,7 +6,9 @@ import {
 	ChevronRight,
 	Import,
 	Pencil,
+	Plus,
 	ScrollText,
+	Share2,
 	Shield,
 	Swords,
 	Target,
@@ -32,9 +34,13 @@ import {
 import { NameField } from "@/components/ui/name-field";
 import { keepOpenForToasts, useToast } from "@/components/ui/toast";
 import { useBack } from "@/hooks/back";
+import { useCatalogue } from "@/hooks/catalogue";
 import { useImportedLists, useMatchedList } from "@/hooks/imported-lists";
+import { useShare } from "@/hooks/share";
 import { cn } from "@/lib/utils";
 import { describeProblems, getLoadout } from "@/lists/describe";
+import type { ImportedList } from "@/lists/match";
+import { getListPath, shareList } from "@/lists/share";
 import { MAX_LIST_NAME_LENGTH, type StoredList } from "@/lists/stored";
 import { COMPARISON_BUTTON } from "./comparison";
 import { ForgetfulNote } from "./forgetful-note";
@@ -60,24 +66,42 @@ export interface MyListsProps {
 }
 
 interface MyListsDialogProps extends MyListsProps {
-	/** The button that opens it. */
-	children: ReactNode;
+	/** The button that opens it, unless it starts open. */
+	children?: ReactNode;
+	/** The id of the list that it starts open with, such as that of a link. */
+	opened?: string;
 	/** Called once the player chose what to do with a list, such as to close the menu that it's in. */
 	onDone?: () => void;
+	/** Called as it closes, for any reason. */
+	onClose?: () => void;
+	/** Gives the focus back once it closes, if there's no button that opened it. */
+	onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
  * The lists that the player imported, with the units of the one that they chose, which they can put on either side of
- * the fight, rank against the defender, or compare with those of another list. Wider screens show the lists next to the units, phones one or the other.
+ * the fight, rank against the defender, or compare with those of another list. Wider screens show the lists next to the
+ * units, phones one or the other.
  */
-export function MyLists({ children, onDone, ...props }: MyListsDialogProps) {
-	const [isOpen, setOpen] = useState(false);
+export function MyLists({
+	children,
+	opened,
+	onDone,
+	onClose,
+	onCloseAutoFocus,
+	...props
+}: MyListsDialogProps) {
+	const [isOpen, setOpen] = useState(opened !== undefined);
 	// The same list is on show when the player opens it again.
-	const [chosen, setChosen] = useState<string>();
+	const [chosen, setChosen] = useState(opened);
 	// The window that a list opens in takes the focus once this closes, and gives it back itself.
 	const isMovingOn = useRef(false);
+	const changeOpen = (isOpen: boolean) => {
+		setOpen(isOpen);
+		if (!isOpen) onClose?.();
+	};
 	const done = () => {
-		setOpen(false);
+		changeOpen(false);
 		onDone?.();
 	};
 	const moveOn = (openList: () => void) => {
@@ -87,8 +111,8 @@ export function MyLists({ children, onDone, ...props }: MyListsDialogProps) {
 	};
 
 	return (
-		<Dialog open={isOpen} onOpenChange={setOpen}>
-			<DialogTrigger asChild>{children}</DialogTrigger>
+		<Dialog open={isOpen} onOpenChange={changeOpen}>
+			{children && <DialogTrigger asChild>{children}</DialogTrigger>}
 			<DialogContent
 				aria-describedby={undefined}
 				showCloseButton={false}
@@ -97,6 +121,7 @@ export function MyLists({ children, onDone, ...props }: MyListsDialogProps) {
 				onOpenAutoFocus={focusDialog}
 				onCloseAutoFocus={(event) => {
 					if (isMovingOn.current) event.preventDefault();
+					else onCloseAutoFocus?.(event);
 					isMovingOn.current = false;
 				}}
 				className="flex h-[min(44rem,90dvh)] flex-col gap-0 overflow-hidden bg-card p-0 outline-none sm:grid sm:max-w-5xl sm:grid-cols-[18rem_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
@@ -105,6 +130,7 @@ export function MyLists({ children, onDone, ...props }: MyListsDialogProps) {
 					target={props.target}
 					canSignIn={props.canSignIn}
 					chosen={chosen}
+					isListFirst={opened !== undefined}
 					onChooseList={setChosen}
 					onChoose={(...unit) => {
 						props.onChoose(...unit);
@@ -121,6 +147,8 @@ export function MyLists({ children, onDone, ...props }: MyListsDialogProps) {
 interface ListsProps extends MyListsProps {
 	/** The id of the list that the player chose, if they did. Otherwise it's the newest one. */
 	chosen: string | undefined;
+	/** Whether phones start with the units of that list, rather than with the lists. */
+	isListFirst: boolean;
 	onChooseList: (id: string | undefined) => void;
 }
 
@@ -128,15 +156,17 @@ function Lists({
 	target,
 	canSignIn,
 	chosen,
+	isListFirst,
 	onChooseList,
 	onChoose,
 	onRank,
 	onCompare,
 }: ListsProps) {
-	const { lists, place, add, rename, remove, canChange } = useImportedLists();
+	const { lists, shared, place, add, showShared, rename, remove, canChange } =
+		useImportedLists();
 	const list = lists.find(({ id }) => id === chosen) ?? lists[0];
 	// Phones show the lists until the player opens one, which going back then leads back to.
-	const [isListOpen, setListOpen] = useState(false);
+	const [isListOpen, setListOpen] = useState(isListFirst);
 	const isPhone = !matchMedia("(min-width: 40rem)").matches;
 	useBack(isListOpen && isPhone, () => setListOpen(false));
 	const toast = useToast();
@@ -148,6 +178,7 @@ function Lists({
 	/** Deletes a list at once, which the player can take back from the toast. The one after it is on show then. */
 	const deleteList = (deleted: StoredList) => {
 		const place = lists.indexOf(deleted);
+		const putBack = deleted === shared ? showShared : add;
 		remove(deleted.id);
 		onChooseList((lists[place + 1] ?? lists[place - 1])?.id);
 		setListOpen(false);
@@ -156,7 +187,7 @@ function Lists({
 			message: "Deleted",
 			name: deleted.name,
 			onUndo: () => {
-				add(deleted);
+				putBack(deleted);
 				onChooseList(deleted.id);
 			},
 		});
@@ -184,12 +215,7 @@ function Lists({
 					</DialogClose>
 				</div>
 				<div className="px-3 pb-2 sm:px-4">
-					<ImportList
-						onImport={(imported) => {
-							add(imported);
-							open(imported.id);
-						}}
-					>
+					<ImportList onImport={(imported) => open(imported.id)}>
 						<Button variant="secondary" className="w-full">
 							<Import />
 							Import a list
@@ -202,6 +228,7 @@ function Lists({
 							<li key={shown.id}>
 								<ListRow
 									list={shown}
+									isShared={shown === shared}
 									isChosen={shown === list}
 									onOpen={() => open(shown.id)}
 								/>
@@ -211,7 +238,7 @@ function Lists({
 				) : (
 					<NoLists className="sm:hidden" />
 				)}
-				{place === "browser" && lists.length > 0 && (
+				{place === "browser" && lists.some((kept) => kept !== shared) && (
 					<ForgetfulNote
 						canSignIn={canSignIn}
 						className="border-t px-4 py-3 sm:px-5"
@@ -231,6 +258,7 @@ function Lists({
 						onBack={() => setListOpen(false)}
 						onRename={canChange(list.id) ? rename : null}
 						onDelete={canChange(list.id) ? () => deleteList(list) : null}
+						onAdd={list === shared ? () => add(list) : null}
 						onChoose={onChoose}
 						onRank={() => onRank(list.id)}
 						onCompare={() => onCompare(list.id)}
@@ -257,20 +285,29 @@ function Lists({
 
 interface ListRowProps {
 	list: StoredList;
+	/** Whether it came with a link, and isn't kept. */
+	isShared: boolean;
 	/** Whether its units are on show next to the lists. */
 	isChosen: boolean;
 	onOpen: () => void;
 }
 
 /** A list with its army, its size and when it was imported. On phones, it opens the units. */
-function ListRow({ list, isChosen, onOpen }: ListRowProps) {
+function ListRow({ list, isShared, isChosen, onOpen }: ListRowProps) {
+	const row = useRef<HTMLButtonElement>(null);
+	// One that opened without a press on it, such as a list that the player imported again, can be out of sight.
+	useEffect(() => {
+		if (isChosen) row.current?.scrollIntoView({ block: "nearest" });
+	}, [isChosen]);
+
 	return (
 		<button
+			ref={row}
 			type="button"
 			aria-current={isChosen || undefined}
 			onClick={onOpen}
 			className={cn(
-				"flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+				"flex w-full scroll-my-2 items-center gap-2 rounded-lg px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
 				isChosen &&
 					"sm:bg-selected sm:text-selected-foreground sm:hover:bg-selected-hover",
 			)}
@@ -288,7 +325,7 @@ function ListRow({ list, isChosen, onOpen }: ListRowProps) {
 					{[
 						list.army,
 						formatCount(list.size, "unit"),
-						formatDate(new Date(list.importedAt)),
+						isShared ? "From a link" : formatDate(new Date(list.importedAt)),
 					]
 						.filter(Boolean)
 						.join(" · ")}
@@ -301,6 +338,8 @@ function ListRow({ list, isChosen, onOpen }: ListRowProps) {
 
 interface ListUnitsProps extends ListHeaderProps {
 	target: string | null;
+	/** Puts a list that came with a link among the player's own, or null if it's one of those already. */
+	onAdd: (() => void) | null;
 	onChoose: MyListsProps["onChoose"];
 	onRank: () => void;
 	onCompare: () => void;
@@ -312,6 +351,7 @@ interface ListUnitsProps extends ListHeaderProps {
  */
 function ListUnits({
 	target,
+	onAdd,
 	onChoose,
 	onRank,
 	onCompare,
@@ -333,6 +373,7 @@ function ListUnits({
 				about={[army, formatCount(list.size, "unit")]
 					.filter(Boolean)
 					.join(" · ")}
+				found={found?.list}
 			/>
 			<div
 				// Another list starts at its top.
@@ -402,6 +443,18 @@ function ListUnits({
 					</>
 				)}
 			</div>
+			{/* At the end, so that nothing moves once it's gone. */}
+			{onAdd && (
+				<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4 py-3 sm:px-5">
+					<p className="text-sm text-muted-foreground">
+						Only here until you close the page.
+					</p>
+					<Button onClick={onAdd} className="max-sm:w-full">
+						<Plus />
+						Add to my lists
+					</Button>
+				</div>
+			)}
 		</>
 	);
 }
@@ -420,12 +473,15 @@ interface ListHeaderProps {
 function ListHeader({
 	list,
 	about,
+	found,
 	onBack,
 	onRename,
 	onDelete,
 }: ListHeaderProps & {
 	/** The army, the detachments and the size of the list. */
 	about: string;
+	/** What the names of the list are in the catalogue, once that's known. */
+	found: ImportedList | undefined;
 }) {
 	/** The list that the player is renaming, with the name that they're typing. */
 	const [renaming, setRenaming] = useState<{ id: string; name: string }>();
@@ -458,8 +514,9 @@ function ListHeader({
 	}
 
 	return (
-		<div className="border-b px-4 py-3 sm:px-5 sm:py-4">
-			<div className="flex items-start gap-1">
+		<div className="border-b px-4 pt-4 pb-3 sm:px-5 sm:py-4">
+			{/* Phones have no room for a name between the buttons, so it has a line of its own below them there. */}
+			<div className="flex items-start gap-x-1 gap-y-3 max-sm:flex-wrap">
 				<div className={cn(NAME_LINE, "-ml-2 sm:hidden")}>
 					<Button
 						variant="ghost"
@@ -480,7 +537,7 @@ function ListHeader({
 						}}
 						// Its buttons take the place of those of the list while the player types, so that the cross next to the tick
 						// takes back the name rather than closing the window.
-						className={cn(NAME_LINE, "-mr-2 min-w-0 flex-1")}
+						className={cn(NAME_LINE, NAME_PLACE, "-mr-2")}
 					>
 						<NameField
 							value={renaming.name}
@@ -514,12 +571,19 @@ function ListHeader({
 						</Button>
 					</form>
 				) : (
-					<h3 className="min-w-0 flex-1 text-xl leading-tight font-semibold wrap-break-word">
+					<h3
+						className={cn(
+							NAME_PLACE,
+							"text-xl leading-tight font-semibold wrap-break-word",
+						)}
+					>
 						{list.name}
 					</h3>
 				)}
 				{!isTyping && (
-					<div className={cn(NAME_LINE, "-mr-2")}>
+					<div className={cn(NAME_LINE, "-mr-2 max-sm:ml-auto")}>
+						{/* The tick is about one list. */}
+						<ShareListButton key={list.id} list={list} found={found} />
 						{onRename && (
 							<Button
 								ref={renameButton}
@@ -554,9 +618,41 @@ function ListHeader({
 					</div>
 				)}
 			</div>
-			{/* Below the buttons too, so that it stays as it is while they make way for renaming. Under the name on phones. */}
-			<p className="mt-1 text-sm text-muted-foreground max-sm:pl-8">{about}</p>
+			{/* Below the buttons too, so that it stays as it is while they make way for renaming. */}
+			<p className="mt-1 text-sm text-muted-foreground">{about}</p>
 		</div>
+	);
+}
+
+interface ShareListButtonProps {
+	list: StoredList;
+	/** What its names are in the catalogue, once that's known. */
+	found: ImportedList | undefined;
+}
+
+/** Shares a link to the list, which has all of it. */
+function ShareListButton({ list, found }: ShareListButtonProps) {
+	const { data: catalogue } = useCatalogue();
+	const { isCopied, share } = useShare();
+
+	return (
+		<Button
+			variant="ghost"
+			size="icon"
+			title="Share"
+			aria-label={`Share ${list.name}`}
+			disabled={!catalogue || !found}
+			onClick={() => {
+				if (!catalogue || !found) return;
+				const path = getListPath(shareList(list, found, catalogue));
+				void share({ title: list.name, what: "this list", path });
+			}}
+		>
+			{isCopied ? <Check /> : <Share2 />}
+			<span aria-live="polite" className="sr-only">
+				{isCopied && "Link copied"}
+			</span>
+		</Button>
 	);
 }
 
@@ -565,6 +661,9 @@ function ListHeader({
  * line up with the name, and so does the field that the player types another name in.
  */
 const NAME_LINE = "flex h-[1lh] items-center gap-1 text-xl leading-tight";
+
+/** Where the name is, or the field that takes its place: next to the buttons, or below them on phones. */
+const NAME_PLACE = "min-w-0 flex-1 max-sm:order-last max-sm:basis-full";
 
 /** Its buttons are white on the grey of the card on light pages, where those of the card's own grey wouldn't show. */
 const SIDE_BUTTON = "light:bg-background light:hover:bg-card";

@@ -1,161 +1,11 @@
 import { describe, expect, it } from "@jest/globals";
-import {
-	createLeader,
-	createSquad,
-	createWeapon,
-} from "@/battle/tests/fixtures";
+import { createSquad, createWeapon } from "@/battle/tests/fixtures";
 import type { BattleUnit } from "@/battle/types";
 import { getUnitName, getWeaponCount } from "@/battle/unit";
-import type {
-	Detachment,
-	DetailsCatalogue,
-	Enhancement,
-} from "@/catalogue/types";
+import type { DetailsCatalogue } from "@/catalogue/types";
 import { matchList } from "../match";
-import type { ReadItem, ReadList, ReadUnit } from "../types";
-
-const MODEL = { toughness: 4, wounds: 2, save: 3 };
-
-const intercessors = createSquad({
-	id: "intercessors",
-	name: "Intercessor Squad",
-	faction: "Space Marines",
-	armies: ["Space Marines"],
-	keywords: ["ADEPTUS ASTARTES", "INFANTRY", "BATTLELINE"],
-	models: [
-		{ name: "Intercessor Sergeant", count: 1, maxCount: 1, ...MODEL },
-		{ name: "Intercessor", count: 4, maxCount: 9, ...MODEL },
-	],
-	weapons: [
-		createWeapon({ name: "Bolt Rifle", used: [1, 1] }),
-		createWeapon({ name: "Bolt Pistol", used: [0, 0], carried: [1, 1] }),
-		createWeapon({
-			name: "Plasma Pistol",
-			used: [0, 0],
-			replaces: ["Bolt Rifle"],
-		}),
-		createWeapon({ name: "Knives and Fists", type: "melee", used: [1, 1] }),
-	],
-});
-
-const captain = createLeader({
-	id: "captain",
-	name: "Captain",
-	faction: "Space Marines",
-	armies: ["Space Marines"],
-	keywords: ["ADEPTUS ASTARTES", "INFANTRY", "CHARACTER"],
-	points: [{ models: 1, cost: 80 }],
-	models: [
-		{
-			name: "Captain",
-			count: 1,
-			maxCount: 1,
-			...MODEL,
-			wounds: 5,
-			character: true,
-		},
-	],
-	weapons: [
-		createWeapon({ name: "Bolt Pistol", used: [0], carried: [1] }),
-		createWeapon({ name: "Master-crafted Bolter", used: [1] }),
-		createWeapon({
-			name: "Master-crafted Power Weapon",
-			type: "melee",
-			used: [1],
-		}),
-	],
-	leads: ["intercessors"],
-});
-
-const rhino = createSquad({
-	id: "rhino",
-	name: "Chaos Rhino",
-	faction: "Chaos Space Marines",
-	armies: ["Chaos Space Marines", "World Eaters"],
-	keywords: ["VEHICLE", "TRANSPORT"],
-	models: [
-		{ name: "Chaos Rhino", count: 1, maxCount: 1, ...MODEL, toughness: 9 },
-	],
-	weapons: [
-		createWeapon({ name: "Combi-bolter" }),
-		createWeapon({ name: "Armoured Tracks", type: "melee" }),
-	],
-});
-
-function createEnhancement(id: string, name: string): Enhancement {
-	return {
-		id,
-		name,
-		cost: 10,
-		keywords: ["ADEPTUS ASTARTES"],
-		models: true,
-		abilities: [
-			{
-				name,
-				side: "attack",
-				effects: [{ type: "hitRoll", value: 1 }],
-				single: true,
-			},
-		],
-	};
-}
-
-function createDetachment(
-	id: string,
-	name: string,
-	army: string,
-	enhancements: Enhancement[] = [],
-): Detachment {
-	return { id, name, army, abilities: [], enhancements };
-}
-
-const catalogue = {
-	units: [intercessors, captain, rhino],
-	detachments: [
-		createDetachment("gladius", "Gladius Task Force", "Space Marines", [
-			createEnhancement("armour", "Artificer Armour"),
-		]),
-		createDetachment("firestorm", "Firestorm Assault Force", "Space Marines", [
-			createEnhancement("talisman", "Adamantine Talisman"),
-		]),
-		createDetachment("warband", "Berzerker Warband", "World Eaters"),
-		createDetachment("other-gladius", "Gladius Task Force", "World Eaters"),
-	],
-};
-
-/** A list of a few units for the army that it names, and for its detachment. */
-function createList(
-	units: ReadUnit[],
-	about = ["Space Marines", "Gladius Task Force"],
-): ReadList {
-	return { about, units };
-}
-
-/** Models of a unit, each with the same weapons, once each. */
-function models(name: string, count: number, ...weapons: string[]): ReadItem {
-	return {
-		name,
-		count,
-		items: weapons.map((weapon) => ({ name: weapon, count })),
-	};
-}
-
-/** The squad of the lists below: a sergeant with a plasma pistol and four others with bolt rifles. */
-const SQUAD: ReadUnit = {
-	name: "Intercessor Squad",
-	points: 80,
-	size: 5,
-	items: [
-		models(
-			"Intercessor Sergeant",
-			1,
-			"Bolt Pistol",
-			"Plasma Pistol",
-			"Knives and Fists",
-		),
-		models("Intercessor", 4, "Bolt Pistol", "Bolt Rifle", "Knives and Fists"),
-	],
-};
+import type { ReadUnit } from "../types";
+import { catalogue, createList, models, SQUAD } from "./fixtures";
 
 /** How many models of each kind a unit has, and how many it uses of each weapon. */
 function describeUnit(unit: BattleUnit) {
@@ -379,6 +229,66 @@ describe("units", () => {
 		expect(unit.problems).toEqual([
 			{ type: "unknown", name: "Heavy Bolt Rifle" },
 		]);
+	});
+
+	it("have a weapon that's named like their only model", () => {
+		const cannon = createSquad({
+			id: "cannon",
+			name: "Skull Cannon",
+			armies: ["Space Marines"],
+			models: [
+				{
+					name: "Skull Cannon",
+					count: 1,
+					maxCount: 1,
+					toughness: 9,
+					wounds: 10,
+					save: 3,
+				},
+			],
+			weapons: [
+				createWeapon({ name: "Skull cannon" }),
+				createWeapon({ name: "Biting maw", type: "melee" }),
+			],
+		});
+		const list = matchList(
+			createList([
+				{
+					name: "Skull Cannon",
+					items: [
+						{ name: "Biting maw", count: 1 },
+						{ name: "Skull cannon", count: 1 },
+					],
+				},
+			]),
+			{ ...catalogue, units: [...catalogue.units, cannon] },
+		);
+
+		const [imported] = list.units;
+		expect(imported && describeUnit(imported.unit).weapons).toEqual({
+			"Biting maw": 1,
+			"Skull cannon": 1,
+		});
+	});
+
+	it("are only guessed from words of their names if their weapons fit too", () => {
+		const lancers = createSquad({
+			id: "lancers",
+			name: "Venatari with Verutum Lances",
+			armies: ["Space Marines"],
+			weapons: [createWeapon({ name: "Verutum lance" })],
+		});
+		const name = "Venatari Custodians with Lances";
+		const guess = (...weapons: string[]) =>
+			matchList(
+				createList([
+					{ name, items: weapons.map((name) => ({ name, count: 3 })) },
+				]),
+				{ ...catalogue, units: [lancers] },
+			);
+
+		expect(guess("Verutum lance").missing).toEqual([]);
+		expect(guess().missing).toEqual([name]);
 	});
 
 	it("leave out what changes no fight", () => {

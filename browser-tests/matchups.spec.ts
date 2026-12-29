@@ -4,13 +4,14 @@ import {
 	getFight,
 	getFigure,
 	getWindow,
+	importList,
 	importLists,
 	openApp,
 	openMyLists,
 	read,
 	test,
 } from "./app";
-import { GREEN_TIDE, NIGHT_WATCH } from "./lists";
+import { GREEN_TIDE, getListLink, NIGHT_WATCH } from "./lists";
 
 /** Compares the two lists, of which the Space Marines attack. */
 async function openMatchups(page: Page): Promise<Locator> {
@@ -80,6 +81,31 @@ test("each unit of a list is compared with those of the other one", async ({
 	await expect(
 		matchups.getByRole("button", { name: "Attacking list: Green Tide" }),
 	).toBeVisible();
+});
+
+test("a list plays against itself once the player imports it for the other side too", async ({
+	page,
+}) => {
+	await openApp(page);
+	const myLists = await importLists(page, NIGHT_WATCH);
+	await myLists.getByRole("button", { name: "Against another list" }).click();
+	const matchups = getWindow(page, "Matchups");
+	await matchups.getByRole("button", { name: "Import a list" }).click();
+	const link = new URL(await getListLink(NIGHT_WATCH), page.url());
+	await importList(page, link.href);
+
+	await expect(getCard(matchups, "Redemptor Dreadnought")).toBeVisible();
+	for (const side of ["Attacking", "Defending"]) {
+		await expect(
+			matchups.getByRole("button", { name: `${side} list: Night Watch` }),
+		).toBeVisible();
+	}
+	// It's still there only once.
+	await page.keyboard.press("Escape");
+	await openMyLists(page);
+	await expect(
+		myLists.getByRole("button", { name: /^Night Watch/ }),
+	).toHaveCount(1);
 });
 
 test("a unit of a card opens its fight, which has the same number", async ({

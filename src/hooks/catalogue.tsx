@@ -94,6 +94,10 @@ const details = queryOptions({
 	},
 	staleTime: Number.POSITIVE_INFINITY,
 	retry: 1,
+	// Without a connection, the service worker still has the file. If it doesn't, whatever needs it goes on without it,
+	// rather than waiting, and gets it once there's a connection again.
+	networkMode: "always",
+	refetchOnReconnect: true,
 });
 
 /**
@@ -102,6 +106,12 @@ const details = queryOptions({
  */
 export function useDetails(isEnabled = true) {
 	return useQuery({ ...details, enabled: isEnabled });
+}
+
+/** Loads the same for something that only needs it once. Returns undefined if that fails. */
+export function useLoadDetails(): () => Promise<DetailsCatalogue | undefined> {
+	const client = useQueryClient();
+	return () => client.fetchQuery(details).catch(() => undefined);
 }
 
 /** Starts loading what the full profiles show before one opens, such as while the pointer is over its button. */

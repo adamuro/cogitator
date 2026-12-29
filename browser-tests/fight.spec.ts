@@ -13,6 +13,7 @@ import {
 	getFight,
 	getFigure,
 	getWindow,
+	goBack,
 	holdBack,
 	importLists,
 	ON_PURPOSE,
@@ -353,6 +354,31 @@ test("a shared link opens the same fight, and leads back to the player's own", a
 	await pressInHeader(page, "Back to your fight");
 	await expect(getFight(page)).toHaveText("Boyz vs Captain");
 	await expect(page).toHaveTitle(SITE_TITLE);
+});
+
+test("a shared fight stays as the player changed it when they come back from another page", async ({
+	page,
+}) => {
+	await openApp(page);
+	await chooseUnit(page, "Orks", "Boyz");
+	await chooseUnit(page, "Space Marines", "Captain");
+	await openLink(page, getFightPath(await encodeFight(SHOOTING)));
+	const slain = getFigure(page, "models slain on average");
+	const shared = await read(slain);
+	await showPanel(page, "attacker");
+	await page.getByRole("button", { name: "More Hellblaster" }).click();
+	await expect(slain).not.toHaveText(shared);
+	const changed = await read(slain);
+
+	await pressBelow(page, "How it works");
+	await expect(
+		page.getByRole("heading", { name: "How it works" }),
+	).toBeVisible();
+	await goBack(page);
+	await expect(slain).toHaveText(changed);
+	await expect(page).toHaveTitle(SITE_TITLE);
+	await pressInHeader(page, "Back to your fight");
+	await expect(getFight(page)).toHaveText("Boyz vs Captain");
 });
 
 test("the best attackers of an army are ranked, and one takes the attacker's place", async ({

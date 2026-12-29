@@ -18,7 +18,7 @@ import {
 	showPanel,
 	test,
 } from "./app";
-import { GREEN_TIDE, NIGHT_WATCH } from "./lists";
+import { GREEN_TIDE, getListLink, NIGHT_WATCH } from "./lists";
 
 const FIGHT = "Hellblaster Squad vs Nobz";
 
@@ -285,6 +285,27 @@ test.describe("going back closes", () => {
 		}
 		await expect(menu).toBeHidden();
 		await expect(getFight(page)).toHaveText(FIGHT);
+	});
+
+	test("the list of a link, and my lists on phones", async ({
+		page,
+		isMobile,
+	}) => {
+		await openLink(page, await getListLink(NIGHT_WATCH));
+		const myLists = getWindow(page, "My lists");
+		const add = myLists.getByRole("button", { name: "Add to my lists" });
+		await expect(add).toBeVisible();
+		if (isMobile) {
+			await goBack(page);
+			await expect(add).toBeHidden();
+			await expect(
+				myLists.getByRole("button", { name: /^Night Watch/ }),
+			).toBeVisible();
+		}
+		await goBack(page);
+		await expect(myLists).toBeHidden();
+		await expect(getQuestion(page, FIRST)).toBeVisible();
+		await expect(getOption(page, /^Night Watch/)).toBeVisible();
 	});
 
 	test("the import of a list", async ({ page }) => {

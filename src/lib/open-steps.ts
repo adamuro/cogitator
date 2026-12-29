@@ -23,6 +23,8 @@ export interface Browser {
 		History,
 		"state" | "pushState" | "replaceState" | "go" | "scrollRestoration"
 	>;
+	/** Says whether the entry before this one is the site's too. Older browsers don't have it. */
+	navigation?: Pick<Navigation, "canGoBack">;
 	addEventListener: (type: "popstate", listener: () => void) => void;
 }
 
@@ -134,12 +136,15 @@ export class OpenSteps {
 	private changeEntries() {
 		// The browser would lose entries that are added while it's on its way to another one.
 		if (this.isReturning) return;
-		const { history } = this.browser;
+		const { history, navigation } = this.browser;
 		const mark = this.read();
 		// Until the page is there, the entry says which of its steps it's for.
 		const page = this.page ? this.place : (mark?.page ?? 0);
 		const count = page + this.steps.length;
-		const current = mark ? mark.page + mark.open : 0;
+		let current = mark ? mark.page + mark.open : 0;
+		// Chrome puts an entry in the place of the one before it if it's added while the page is about to load again. With
+		// nothing left before it, going back would leave the app.
+		if (navigation?.canGoBack === false) current = Math.min(current, count);
 		if (current > count) {
 			this.isReturning = true;
 			history.go(count - current);

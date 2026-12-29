@@ -2,7 +2,7 @@
 
 How Cogitator turns the datasheets into a fight and the fight into charts. For setting the app up and the commands, see [development.md](development.md); for how it reads the rules, see [rules.md](rules.md).
 
-Nearly all of the app runs in the browser. The server only plays out the fights of shared links, signs players in, keeps the fights that they save and the lists that they import in their account, and passes lists on from Yellowscribe.
+Nearly all of the app runs in the browser. The server only prepares the pages of shared links, signs players in, keeps the fights that they save and the lists that they import in their account, and passes lists on from Yellowscribe.
 
 ```mermaid
 flowchart TD
@@ -87,6 +87,12 @@ The numbers are in `best-units.json`, with the fight of each unit as a link carr
 
 The browser keeps up to 20 lists as they were read ([stored.ts](../src/lists/stored.ts)), and matches them again each time they open, so that they get the latest datasheets. Once the player signs in, their account keeps them instead ([imported-lists.tsx](../src/hooks/imported-lists.tsx), [lists.ts](../src/server/api/routers/lists.ts)). Each list goes to the browser first and moves to the account as soon as it can be reached, so that importing works without a connection too. Their units show above the armies when the player picks a unit, and in My lists ([my-lists.tsx](../src/components/battle/my-lists.tsx)), which puts one on either side of the fight, ranks a list against the defender or compares two lists.
 
+A list can be shared too, with a link that has all of it ([share.ts](../src/lists/share.ts)), usually in 200 to 500 characters for 2,000 points. It holds what was found in the catalogue, and doesn't spell out the names: a few characters made from the letters of a name stand for it. They're the same after an update, wherever that puts the unit, so what they're made from can't change without breaking the links that players have shared. A test opens one of the first version. Only names that the catalogue doesn't have, or whose characters stand for another one too, are spelled out.
+
+Opening such a link shows the list in My lists, before the player's own ones. It works like them, but is only there until the tab is closed, unless the player adds it. A link can also be pasted where lists are imported.
+
+A list that the player has already isn't there twice: theirs opens instead, whether it comes again as a link, a text or a file (`findSame()` in [import.ts](../src/lists/import.ts)). A link has the id of its list in it, so it's known again on all of the player's devices, and by friends who added it, whatever each of them calls it. Otherwise, lists are the same if they have the same units, set up the same way, and the same name. Those that only differ in their names stay apart, since the names tell the player which is which.
+
 ## Going back
 
 The app is a single page, so going back, which phones do with a button or a swipe, would leave it. That's why everything that the player opens adds an entry to the browser's history ([open-steps.ts](../src/lib/open-steps.ts)). Going back takes back what was opened last, and closing it in the app takes its entry away again.
@@ -108,13 +114,15 @@ How to measure it is in [development.md](development.md#measuring-with-lighthous
 
 ## Links and saved fights
 
-A link carries a `SharedFight` ([src/battle/share.ts](../src/battle/share.ts)): the ids of the datasheets, stratagems, detachments and enhancements, and only what the player changed about them, so that it stays short. Opening `/fight/<code>` rebuilds the fight from the catalogue, with the latest rules.
+A link to a fight carries a `SharedFight` ([src/battle/share.ts](../src/battle/share.ts)): the ids of the datasheets, stratagems, detachments and enhancements, and only what the player changed about them, so that it stays short. Opening `/fight/<code>` rebuilds the fight from the catalogue, with the latest rules.
 
 The server opens the fight of a link and plays it out ([src/server/shared-fight.ts](../src/server/shared-fight.ts)), with the same simulation and seed as the browser. Its page has both the fight and its result in it, and so do the title and the picture of the link's preview ([preview.ts](../src/battle/preview.ts) and [opengraph-image.tsx](<../src/app/fight/[code]/opengraph-image.tsx>)). Next.js keeps the page after its first visit until the next deployment, which is also what brings new units. That visit is usually from the app that the link is posted in, for its preview, so players don't wait for the server. A fight that would take the server too long is left to the browser, and a link that it can't open to the app, which says so.
 
-The pages of the best units link to thousands of fights that nobody shares, so they use `/#fight=<code>` instead: the first page without a preview, which finds the fight in the address.
+A link to an [army list](#army-lists), `/list/<code>`, works the same way, but the server only reads its name and its units for the title and the preview ([src/server/shared-list.ts](../src/server/shared-list.ts)). The app opens the list itself, once it has the units.
 
-Until a fight is on show, a turning cog says that it's loading ([working.tsx](../src/components/ui/working.tsx)). It's in the HTML from the start, and a script in the head of [layout.tsx](../src/app/layout.tsx) shows it if the address has a fight, so that neither a blank page nor the units to choose from come first.
+The pages of the best units link to thousands of fights that nobody shares, so they use `/#fight=<code>` instead: the first page without a preview, which finds the fight in the address. [src/lib/links.ts](../src/lib/links.ts) says what each address opens. Once that's open, the app forgets the link and the address is `/` again, so reloading the page, or coming back from another one, keeps what the player has done since.
+
+Until a fight or a list is on show, a turning cog says that it's loading ([working.tsx](../src/components/ui/working.tsx)). It's in the HTML from the start, and a script in the head of [layout.tsx](../src/app/layout.tsx) shows it if the address has something to open, so that neither a blank page nor the units to choose from come first.
 
 If the app crashes, a page with Report a bug takes its place ([failsafe.tsx](../src/components/battle/failsafe.tsx)). The report has the error, where in the built files it happened, and the link to the fight that the browser remembers, which shows the same crash.
 
@@ -126,6 +134,7 @@ Saved fights, attackers and defenders are kept the same way as links. Without an
 | ------------------------------ | ------------------------------------------------------------------------------------------ |
 | `/`                            | The app, `BattleSimulator` in [src/components/battle](../src/components/battle/index.tsx). |
 | `/fight/<code>`                | The app with a shared fight, and its preview.                                              |
+| `/list/<code>`                 | The app with a shared army list, and its preview.                                          |
 | `/best-units-against`          | Every target that has a page.                                                              |
 | `/best-units-against/<target>` | The best units against a target, see [above](#best-units-against-each-target).             |
 | `/how-it-works`                | How a fight is played out, for players.                                                    |

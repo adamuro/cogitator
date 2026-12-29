@@ -4,9 +4,16 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 ## 2026-12-29
 
-- Links to fights open much faster. The result comes with the page, so phones show it before the rest of Cogitator has loaded, even on a slow connection.
-- On phones and tablets, a link to a fight always opens on its result, even if you left your own settings unfolded. The browser's tab has the name of the fight for as long as it's on show.
-- For developers: the server plays out the fight of a link once and keeps its page until the next deployment. `docs/architecture.md` says how the app takes over from it.
+- Links to fights open much faster. The result comes with the page, so phones show it before the rest of Cogitator has loaded, even on a slow connection. ([4d4a381])
+- On phones and tablets, a link to a fight always opens on its result, even if you left your own settings unfolded. The browser's tab has the name of the fight for as long as it's on show. ([4d4a381])
+- Share an army list with a link: the new button next to its name, in My lists, copies the link, or opens the share menu on phones. Whoever opens it sees every unit with its weapons, without an account, and can compare the list with their own or add it to theirs. Import a list takes such a link too.
+- Importing a list that you already have, as a text, a file or a link, opens yours, with the name that you gave it, instead of adding it again.
+- In My lists on phones, the name of a list has a line of its own, so that long ones take less room.
+- Lists can be imported after the connection is gone. Before, their units didn't load until it was back.
+- The Skull Cannon keeps its cannon in lists imported from the Warhammer 40,000 app.
+- A fight that you opened with a link stays as you changed it when you come back from another page, such as How it works. The link opened it again before, without your changes.
+- For developers: the server plays out the fight of a link once and keeps its page until the next deployment. `docs/architecture.md` says how the app takes over from it. ([4d4a381])
+- For developers: a link to a list has characters made from the names of its units and wargear, so that it still opens after an update. `docs/architecture.md` says what's in it.
 
 ## 2026-12-28
 
@@ -162,6 +169,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
 
+[4d4a381]: https://github.com/adamuro/cogitator/commit/4d4a381
 [8ab7e73]: https://github.com/adamuro/cogitator/commit/8ab7e73
 [7038c6b]: https://github.com/adamuro/cogitator/commit/7038c6b
 [b2c5976]: https://github.com/adamuro/cogitator/commit/b2c5976
