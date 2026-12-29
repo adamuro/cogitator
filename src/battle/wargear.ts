@@ -208,23 +208,25 @@ export function getWeaponWargear(
 }
 
 /**
- * Returns the abilities that the wargear of a unit gives the whole of it, such as a guardian drone's. Those
- * that only change their bearer are left to getBearers().
+ * Returns the abilities that the wargear of a unit gives the whole of it, such as a guardian drone's, and those that
+ * its models share, such as a token's, once for each piece. Those that only change their bearer are left to getBearers().
  */
 export function getWargearAbilities(unit: BattleUnit): BattleAbility[] {
 	const counts = getWargearCounts(unit);
-	return (unit.wargear ?? []).flatMap((wargear) =>
-		(counts.get(wargear.id) ?? 0) > 0
-			? wargear.abilities
-					.filter(({ single }) => !single)
-					.map((ability, index) => ({
-						...ability,
-						id: `${wargear.id}-ability-${index}`,
-						partId: wargear.partId,
-						active: true,
-					}))
-			: [],
-	);
+	return (unit.wargear ?? []).flatMap((wargear) => {
+		const { id, partId, pooled, abilities } = wargear;
+		const count = counts.get(id) ?? 0;
+		return Array.from({ length: pooled ? count : Math.min(count, 1) }, () =>
+			abilities.filter(({ single }) => pooled || !single),
+		)
+			.flat()
+			.map((ability, index) => ({
+				...ability,
+				id: `${id}-ability-${index}`,
+				partId,
+				active: true,
+			}));
+	});
 }
 
 /**
@@ -232,11 +234,14 @@ export function getWargearAbilities(unit: BattleUnit): BattleAbility[] {
  * shield drone, or its attacks, such as a weapon support system.
  */
 export function changesBearer(
-	{ abilities }: BattleWargear,
+	{ abilities, pooled }: BattleWargear,
 	side: BattleAbility["side"],
 ): boolean {
-	return abilities.some(
-		(ability) => ability.single === true && ability.side === side,
+	return (
+		!pooled &&
+		abilities.some(
+			(ability) => ability.single === true && ability.side === side,
+		)
 	);
 }
 

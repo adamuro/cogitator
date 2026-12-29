@@ -18,6 +18,7 @@ const lascannon = { ...sure, id: "lascannon", damage: "D6+1" };
 const NONE: Resources = {
 	save: 0,
 	rerollSave: 0,
+	sixSave: 0,
 	zeroDamage: 0,
 	zeroUnsavedDamage: 0,
 	zeroFirstUnsavedDamage: 0,
@@ -247,6 +248,39 @@ describe("a re-roll of one save", () => {
 	});
 });
 
+describe("a save that's changed to a 6", () => {
+	const once: Effect = { type: "changeToSix", value: 1, rolls: ["save"] };
+	const SIX: Resources = { ...NONE, sixSave: 1 };
+	const none = { saves: 0, failed: 0, mortals: 0 };
+
+	it("is used or kept like Damage 0 for a failed save", () => {
+		const survival = createSurvival(
+			[{ ...bolter, attacks: "3" }, lascannon],
+			createModel(3, 4, [once]),
+			SIX,
+		);
+		const getGain = (wounds: number) =>
+			survival.getGain(0, "sixSave", wounds, SIX, none);
+
+		expect(getGain(1)).toBeCloseTo(1 - (5 / 6) * (1 / 2));
+		expect(getGain(3)).toBeCloseTo(-(5 / 12) * (5 / 6));
+	});
+
+	it("isn't kept for a weapon that nothing saves an attack from", () => {
+		// With an AP of 3, the lascannon would need a save of 7+.
+		const survival = createSurvival(
+			[bolter, { ...lascannon, ap: 3 }],
+			createModel(3, 4, [once]),
+			SIX,
+		);
+
+		// It always kills a model with 2 wounds left, and one with 3 unless it rolls a 1 for the damage.
+		expect(survival.getGain(0, "sixSave", 3, SIX, none)).toBeCloseTo(
+			(5 / 6) * (1 - 5 / 6),
+		);
+	});
+});
+
 describe("the chance to survive", () => {
 	it.each<[Effect[], Resources]>([
 		[[{ type: "zeroUnsavedDamage", value: 1 }], ONCE],
@@ -258,6 +292,10 @@ describe("the chance to survive", () => {
 				{ type: "zeroUnsavedDamage", value: 1 },
 			],
 			{ ...ONCE, zeroDamage: 2 },
+		],
+		[
+			[{ type: "changeToSix", value: 1, rolls: ["save"] }],
+			{ ...NONE, sixSave: 1 },
 		],
 	])("is the one that playing out the fight gives (%j)", (effects, limits) => {
 		const target = createTarget(

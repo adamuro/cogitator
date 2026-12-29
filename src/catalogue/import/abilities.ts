@@ -1,6 +1,6 @@
 import type { Condition, Effect } from "@/simulation/effects";
 import type { AttackType } from "@/simulation/types";
-import type { Ability, ModelProfile, Weapon } from "../types";
+import type { Ability, ModelProfile, Wargear, Weapon } from "../types";
 import { NAMES, splitKeywords } from "./keywords";
 import { readMortalWoundsAbility } from "./mortal-wounds";
 import {
@@ -121,6 +121,9 @@ const ASIDE = /\((?:if|to a maximum) [^)]*\)/g;
 /** "The bearer's Wounds characteristic" is read as "the Wounds characteristic of the bearer". */
 const OWN_CHARACTERISTIC =
 	/\b(the bearer|this model|this unit)'s ([a-z]+) characteristic\b/g;
+const FEW_TIMES = /\b(?:once|twice) per battle\b/i;
+/** Any of the models can use what a unit has of some wargear, such as "once for each token this unit has". */
+const FOR_EACH_PIECE = /\bfor each [^.,]*\bthis unit has\b/i;
 /** Words that don't change what a rule does once the known phrases are removed. */
 const FILLER =
 	/\b(?:and|have|has|also|all(?: other)?|can|you|the|(?:of |for )?(?:that attack|those attacks|those weapons)|each time|that targets? an enemy (?:unit|model)|is|as well|in addition|abilit(?:y|ies))|[^a-z0-9"]+/g;
@@ -161,11 +164,8 @@ interface Datasheet {
 	keywords: string[];
 }
 
-/** Wargear whose rules only change the model that has it, such as a shield generator. */
-export interface CarriedWargear {
-	name: string;
-	abilities: Ability[];
-}
+/** Wargear whose rules only change the model that has it, such as a shield generator, or that the models share. */
+export type CarriedWargear = Pick<Wargear, "name" | "abilities" | "pooled">;
 
 /**
  * Reads the abilities of a datasheet that change its attacks or defence, and apart from them those that inflict mortal
@@ -211,7 +211,7 @@ export function importAbilities(
 		const optional =
 			["Primarch", "Psychic"].includes(row.type ?? "") ||
 			/once per/i.test(name) ||
-			/\b(?:once|twice) per battle\b/i.test(description) ||
+			FEW_TIMES.test(description) ||
 			(row.type === "Wargear" &&
 				!loadout.toLowerCase().includes(name.toLowerCase())) ||
 			(size > 1 && /the bearer(?!'s unit)/i.test(description));
@@ -241,7 +241,13 @@ export function importAbilities(
 			read.some(({ single }) => single)
 		) {
 			// How many models have it decides what it does, rather than a switch.
-			carried.push({ name: name.replace(/ \(.*\)$/, ""), abilities: read });
+			carried.push({
+				name: name.replace(/ \(.*\)$/, ""),
+				abilities: FEW_TIMES.test(description)
+					? read.map((ability) => ({ ...ability, optional: true }))
+					: read,
+				...(FOR_EACH_PIECE.test(description) && { pooled: true }),
+			});
 		} else {
 			abilities.push(
 				...read.map((ability) =>
@@ -444,7 +450,8 @@ function findKind(
 function isDefensive(effect: Effect): boolean {
 	return (
 		DEFENSIVE_EFFECTS.includes(effect.type) ||
-		(effect.type === "limitedReroll" && effect.rolls.includes("save"))
+		((effect.type === "limitedReroll" || effect.type === "changeToSix") &&
+			effect.rolls.includes("save"))
 	);
 }
 

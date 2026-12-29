@@ -704,6 +704,64 @@ describe("limited re-rolls", () => {
 	});
 });
 
+describe("rolls changed to a 6", () => {
+	const change = (...rolls: LimitedRoll[]): Effect => ({
+		type: "changeToSix",
+		value: 1,
+		rolls,
+	});
+
+	test("are one for any of the rolls that the rule lists", () => {
+		expect(
+			read(
+				"Once per phase, you can change the result of one Hit roll or one Damage roll made for this unit to an unmodified 6.",
+			),
+		).toEqual([{ side: "attack", effects: [change("hit", "damage")] }]);
+		expect(
+			read(
+				"While this model is leading a unit, once per turn, you can change the result of one Wound roll made for a model in that unit (excluding Support Weapon models) to an unmodified 6.",
+			),
+		).toEqual([{ side: "attack", effects: [change("wound")], leading: true }]);
+	});
+
+	test.each([
+		"Once per turn, you can change the result of one Hit roll, one Wound roll or one saving throw made for this model to an unmodified 6.",
+		"After a Hit roll, a Wound roll or a saving throw is made for this model, you can change the result of that roll to an unmodified 6.",
+	])("are one for each side if saving throws are among them: %s", (rule) => {
+		expect(read(rule)).toEqual([
+			{ side: "attack", effects: [change("hit", "wound")], single: true },
+			{ side: "defence", effects: [change("save")], single: true },
+		]);
+	});
+
+	test("are an option if they depend on something that only the player knows", () => {
+		const optional = { optional: true };
+		expect(
+			read(
+				"Just after making a Hit roll, a Wound roll or a saving throw for a model in this unit, if the moon is up, it can use this ability. If it does, treat the result as an unmodified roll of 6 instead.",
+			),
+		).toEqual([
+			{ ...optional, side: "attack", effects: [change("hit", "wound")] },
+			{ ...optional, side: "defence", effects: [change("save")] },
+		]);
+	});
+
+	test.each([
+		["a model in this unit (excluding CHARACTER models)", 1],
+		["a Sergeant or Astartes model in this unit", 1],
+		// Only one of the models might have that name, or one that leads them.
+		["a Captain model in this unit", 0],
+	])("are only for the datasheet's own models: %s", (models, count) => {
+		const own = { side: "attack", effects: [change("hit")], single: true };
+		expect(
+			read(
+				`You can change the result of one Hit roll made for ${models} to an unmodified 6.`,
+				OWN,
+			),
+		).toEqual(Array.from({ length: count }, () => own));
+	});
+});
+
 describe("characteristics", () => {
 	test("of the weapons that a unit is equipped with", () => {
 		expect(

@@ -408,6 +408,33 @@ test("the settings of a unit change the result", async ({ page }) => {
 		.toBeGreaterThan(before);
 });
 
+test("a token that a unit gets changes the result, and its card says so when it's closed", async ({
+	page,
+}) => {
+	await openApp(page);
+	await chooseUnit(page, "Orks", "Nobz");
+	await chooseUnit(page, "Space Marines", "Intercessor Squad");
+	const slain = getFigure(page, "models slain on average");
+	const before = Number.parseFloat(await read(slain));
+
+	await showPanel(page, "attacker");
+	const toggle = page.getByRole("button", { name: "Wargear", exact: true });
+	await toggle.click();
+	await expect(
+		page.getByText("Change one hit or wound roll to a 6"),
+	).toBeVisible();
+	const more = page.getByRole("button", { name: "More Lucky Charm" });
+	await more.click();
+	// One for every five models.
+	await expect(more).toBeDisabled();
+	await expect
+		.poll(async () => Number.parseFloat(await read(slain)))
+		.toBeGreaterThan(before);
+
+	await toggle.click();
+	await expect(page.getByText("1× Lucky Charm")).toBeVisible();
+});
+
 test("phones show the result at the bottom of the screen while it's further down the page", async ({
 	page,
 	isMobile,

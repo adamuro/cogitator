@@ -213,6 +213,22 @@ describe("hit roll", () => {
 		);
 	});
 
+	it("gains nothing from a 6 that isn't critical in place of another success", () => {
+		const getGains = (options: WeaponOptions, snapShooting = false) =>
+			resolve({ keywords: ["SUSTAINED HITS 1"], ...options }, { snapShooting })
+				.defence.sixGains.hit;
+
+		// A hit wounds half of the time, and a critical one is two of them.
+		expect(getGains({}).failure).toBeCloseTo(1);
+		expect(getGains({}).success).toBeCloseTo(1 / 2);
+		expect(getGains({}, true).failure).toBeCloseTo(1 / 2);
+		expect(getGains({}, true).success).toBeCloseTo(0);
+		expect(getGains({ keywords: ["TORRENT"] })).toEqual({
+			failure: 0,
+			success: 0,
+		});
+	});
+
 	it("isn't needed for Torrent weapons", () => {
 		expect(resolve({ keywords: ["TORRENT"] }).hit).toBeNull();
 		expect(resolve({ skill: undefined }).hit).toBeNull();

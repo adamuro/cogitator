@@ -3,8 +3,8 @@ import type { AttackType } from "./types";
 export type Reroll = "ones" | "onesAndTwos" | "failed" | "nonCritical";
 
 /**
- * The rolls that a limited re-roll, such as "re-roll one Hit roll", can be used for. Saves are the defender's, and the
- * others are the attacker's: "attacks" is a roll for how many attacks a weapon makes.
+ * The rolls that a rule for a few of them, such as "re-roll one Hit roll", can be used for. Saves are the defender's, and
+ * the others are the attacker's: "attacks" is a roll for how many attacks a weapon makes.
  */
 export type LimitedRoll = "attacks" | "hit" | "wound" | "damage" | "save";
 
@@ -71,6 +71,12 @@ type EffectValue =
 	 * as much as they're worth for the rolls still to come. Of several dice rolled together, it re-rolls one.
 	 */
 	| { type: "limitedReroll"; value: number; rolls: LimitedRoll[] }
+	/**
+	 * A side can change the results of this many rolls of the activation to an unmodified 6, each one of the listed
+	 * kinds. Unlike a die that replaces a roll, it decides once it has seen the results, like with a limited re-roll. It
+	 * can change any roll, even one that was re-rolled or can't be.
+	 */
+	| { type: "changeToSix"; value: number; rolls: LimitedRoll[] }
 	/**
 	 * Besides its attacks, the unit rolls some D6, and each one of at least the value inflicts mortal wounds on the
 	 * target, up to the maximum for all of them.
@@ -169,6 +175,9 @@ export function isSubstitute(effect: Effect): effect is SubstituteEffect {
 
 /** A modifier from an ability, stratagem or anything else that changes an attack. */
 export type Effect = EffectValue & { when?: Condition };
+
+/** The ways in which a side can change a few of its rolls. */
+export type LimitedChange = "limitedReroll" | "changeToSix";
 
 /** Whether an effect can change this type of attack, or any attack at all without a type. */
 export function isForAttack({ when }: Effect, type?: AttackType): boolean {

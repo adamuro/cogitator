@@ -92,6 +92,19 @@ it.each<[string, Effect]>([
 		{ type: "limitedReroll", value: 1, rolls: ["save"] },
 	],
 	[
+		"Change one hit, wound or damage roll to a 6",
+		{ type: "changeToSix", value: 1, rolls: ["hit", "wound", "damage"] },
+	],
+	[
+		"Change two save rolls to 6s in melee",
+		{
+			type: "changeToSix",
+			value: 2,
+			rolls: ["save"],
+			when: { attack: "melee" },
+		},
+	],
+	[
 		"Re-roll invulnerable save rolls of 1",
 		{ type: "rerollInvulnerableSaves", value: "ones" },
 	],

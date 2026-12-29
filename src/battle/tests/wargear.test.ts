@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@jest/globals";
 import type { Unit, Wargear } from "@/catalogue/types";
+import type { Effect } from "@/simulation/effects";
 import { simulate } from "@/simulation/simulate";
 import { NO_DETACHMENTS } from "../detachments";
 import { getPointsLost } from "../points";
@@ -563,6 +564,95 @@ describe("wargear of some of the models", () => {
 		// Three burst cannons with two attacks each.
 		expect(result.weapons[0]?.attacks.mean).toBe(6);
 		expect(result.attacks.mean).toBe(6);
+	});
+});
+
+describe("wargear that the models share", () => {
+	const six: Effect = { type: "changeToSix", value: 1, rolls: ["hit"] };
+	// Any of the models can use it, once for each one that the unit has.
+	const token: Wargear = {
+		name: "Token",
+		abilities: [
+			{
+				name: "Token",
+				side: "attack",
+				effects: [six],
+				single: true,
+				optional: true,
+			},
+		],
+		pooled: true,
+		limit: { option: 0, takers: { count: 1, per: 5 }, each: 1, room: 1 },
+	};
+	const squad = createSquad({ wargear: [token] });
+	const getEffects = (unit: BattleUnit) =>
+		getAttackingWeapons(unit, "melee").map(({ id, count, effects }) => [
+			id,
+			count,
+			effects,
+		]);
+
+	it("changes the attacks of all of them, once for each piece", () => {
+		const unit = createUnit(squad);
+		expect(getEffects(unit)).toEqual([["squad-weapon-1", 5, []]]);
+		expect(getMaxWargearCount(unit, getWargear(unit, "Token"))).toBe(1);
+
+		const lucky = equip({ Token: 1 }, unit);
+		expect(getEffects(lucky)).toEqual([["squad-weapon-1", 5, [six]]]);
+
+		const bigger = setModelCount(lucky, getModel(lucky, "Trooper"), 10);
+		expect(getMaxWargearCount(bigger, getWargear(bigger, "Token"))).toBe(2);
+		expect(getEffects(equip({ Token: 2 }, bigger))).toEqual([
+			["squad-weapon-1", 10, [six, six]],
+		]);
+	});
+
+	it("adds up, unlike wargear that changes the whole unit once it has any", () => {
+		const banner: Wargear = {
+			name: "Token",
+			abilities: [{ name: "Token", side: "attack", effects: [six] }],
+			limit: { ...token.limit, takers: { count: 2 } },
+		};
+		const unit = createUnit(createSquad({ wargear: [banner] }));
+
+		expect(getEffects(equip({ Token: 2 }, unit))).toEqual([
+			["squad-weapon-1", 5, [six]],
+		]);
+	});
+
+	it("does nothing for a character that leads them", () => {
+		const led = attachUnit(createUnit(squad), createLeader());
+		const unit = equip({ Token: 1 }, led);
+
+		expect(getEffects(unit)).toEqual([
+			["squad-weapon-1", 5, [six]],
+			["leader-weapon-0", 1, []],
+		]);
+	});
+
+	it("doesn't set the model apart that has it", () => {
+		const unit = equip({ Token: 1 }, createUnit(squad));
+
+		expect(
+			getModelGroups(unit).map(({ name, count }) => [name, count]),
+		).toEqual([["Trooper", 5]]);
+	});
+
+	it("is among the attacker's choices, but not the defender's", () => {
+		const unit = createUnit(squad);
+		const getNames = (side: "attack" | "defence") =>
+			getWargearChoices(unit, side, "ranged").map(({ name }) => name);
+
+		expect(getNames("attack")).toEqual(["Token"]);
+		expect(getNames("defence")).toEqual([]);
+	});
+
+	it("is up to date in saved units", () => {
+		const { pooled: _pooled, ...old } = token;
+		const saved = equip({ Token: 1 }, createUnit({ ...squad, wargear: [old] }));
+		const refreshed = refreshUnit(saved, new Map([[squad.id, squad]]));
+
+		expect(getEffects(refreshed)).toEqual([["squad-weapon-1", 5, [six]]]);
 	});
 });
 

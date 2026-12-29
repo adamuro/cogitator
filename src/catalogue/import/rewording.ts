@@ -48,6 +48,11 @@ const OWN_MODELS: Rewording[] = [
 		/\b(?!CHARACTER )(?<names>\p{Lu}[\p{Lu}'’-]+(?: \p{Lu}[\p{Lu}'’-]+)*) models in this unit\b/gu,
 		"this model",
 	],
+	// "A roll made for a Klaivex or Incubi model in this unit"
+	[
+		/(?<=\bmade for )an? (?<names>\p{Lu}\p{Ll}+(?:(?: or)? \p{Lu}\p{Ll}+)*) model in this unit\b/gu,
+		"this model",
+	],
 ];
 
 /** Friendly units that attack an enemy unit which the player has selected. */
@@ -198,7 +203,21 @@ const OTHER_WORDS: [pattern: RegExp, known: string][] = [
 		"this model",
 	],
 	// All of the datasheet's models, but not a character who leads them.
-	[/\bnon- ?CHARACTER models in this unit\b/g, "this model"],
+	[
+		/\b(?:non- ?CHARACTER models in this unit\b|a model in this unit \(excluding CHARACTER models\))/g,
+		"this model",
+	],
+	// Nobody leads those, which are units of their own.
+	[/ \(excluding Support Weapon models\)/gi, ""],
+	// Other ways to say "you can change the result of one Hit roll … made for this model to an unmodified 6"
+	[
+		/\bafter an? (hit roll), an? (wound roll),? or an? (saving throw) is (made for [^,.]+), you can change the result of that roll (?=to an unmodified 6\b)/gi,
+		"you can change the result of one $1, one $2 or one $3 $4 ",
+	],
+	[
+		/\bjust after making an? (hit roll), an? (wound roll),? or an? (saving throw) for ([^,.]+), (if [^.]*\. If it does,) treat the result as an unmodified roll of 6 instead\b/gi,
+		"$5 change the result of one $1, one $2 or one $3 made for $4 to an unmodified 6",
+	],
 	// "Select one of the following abilities: [SUSTAINED HITS 1]; [LETHAL HITS]. … weapons … have that selected ability."
 	[/(?<=\]); (?=\[)/g, ", "],
 	[

@@ -9,6 +9,7 @@ import {
 import {
 	type Effect,
 	type EffectType,
+	type LimitedChange,
 	type LimitedRoll,
 	type Reroll,
 	SUBSTITUTES,
@@ -55,15 +56,19 @@ export interface ResolvedDefence {
 	mortalFeelNoPain: number;
 	/** The dice that can replace one roll of the activation, like a Miracle dice, by the roll. */
 	substitutes: Partial<Record<SubstitutedRoll, Substitute>>;
-	/** The attacker's limited re-rolls, such as "re-roll one Hit roll". */
-	rerolls: LimitedReroll[];
+	/** How the attacker can change a few of its rolls, such as "re-roll one Hit roll". */
+	changes: Record<LimitedChange, LimitedRule[]>;
 	/** How many failed saves of the activation the defender can re-roll. */
 	rerollSave: number;
+	/** How many failed saves of the activation the defender can change to a 6. */
+	sixSave: number;
 	/**
 	 * The wounds that re-rolling one failed roll makes a difference of on average, for the side that rolls it, or 0 if
 	 * it can't be re-rolled or the failed rolls are all re-rolled anyway. For attacks, what each one more is worth.
 	 */
 	gains: Record<Exclude<LimitedRoll, "damage">, number>;
+	/** The wounds that changing one of the attacker's rolls to a 6 makes a difference of on average. */
+	sixGains: Record<"hit" | "wound", SixGain>;
 	/** How many attacks of the activation the defender can change to Damage 0, Devastating Wounds included. */
 	zeroDamage: number;
 	/** How many more it can change once their saves fail. */
@@ -82,13 +87,21 @@ export interface Substitute {
 	gain: number;
 }
 
-/** Re-rolls that the attacker can use a few times in an activation, such as "re-roll one Hit roll or one Wound roll". */
-export interface LimitedReroll {
+/** A rule for a few rolls of an activation, such as "re-roll one Hit roll or one Wound roll". */
+export interface LimitedRule {
 	/** The rolls that it's for, as in "hit/wound". */
 	key: string;
 	rolls: LimitedRoll[];
-	/** How many rolls of the activation it can re-roll. */
+	/** How many of them it can change. */
 	count: number;
+}
+
+/** What a 6 gains in place of another result. */
+export interface SixGain {
+	/** In place of one that failed. */
+	failure: number;
+	/** In place of one that succeeded, but wasn't a critical. */
+	success: number;
 }
 
 export interface ResolvedWeapon {
@@ -567,9 +580,12 @@ function resolveDefence(
 			},
 			criticalSave,
 		),
-		rerolls: getLimitedRerolls(attackEffects),
-		rerollSave:
-			getLimitedRerolls(own).find(({ key }) => key === "save")?.count ?? 0,
+		changes: {
+			limitedReroll: getLimitedRules(attackEffects, "limitedReroll"),
+			changeToSix: getLimitedRules(attackEffects, "changeToSix"),
+		},
+		rerollSave: countSaves(own, "limitedReroll"),
+		sixSave: countSaves(own, "changeToSix"),
 		zeroDamage: sumValues(own, "zeroDamage"),
 		zeroUnsavedDamage: sumValues(own, "zeroUnsavedDamage"),
 		zeroFirstUnsavedDamage: sumValues(own, "zeroFirstUnsavedDamage"),
@@ -597,9 +613,11 @@ export function getSave(base: number, own: Effect[], change = 0): number {
 type Rolls = Omit<
 	ResolvedDefence,
 	| "substitutes"
-	| "rerolls"
+	| "changes"
 	| "rerollSave"
+	| "sixSave"
 	| "gains"
+	| "sixGains"
 	| "zeroDamage"
 	| "zeroUnsavedDamage"
 	| "zeroFirstUnsavedDamage"
@@ -607,8 +625,8 @@ type Rolls = Omit<
 >;
 
 /**
- * Works out what an allocated attack is worth, and the dice that replace rolls and the limited re-rolls, in the wounds
- * that a model loses on average. That decides where each side uses them.
+ * Works out what an allocated attack is worth, and what each side gains from the dice that replace rolls and from the
+ * rolls that it can change, in the wounds that a model loses on average. That decides where it uses them.
  * @param values The value of the die that replaces each roll, or 0 if there's none.
  * @param criticalSave The save against critical wounds.
  */
@@ -618,7 +636,10 @@ function weighAttack(
 	wounds: number,
 	values: Record<SubstitutedRoll, number>,
 	criticalSave = defence.save,
-): Pick<ResolvedDefence, "substitutes" | "gains" | "unsavedDamage"> {
+): Pick<
+	ResolvedDefence,
+	"substitutes" | "gains" | "sixGains" | "unsavedDamage"
+> {
 	const inflict = (damage: number) => averageLoss(damage, defence, wounds);
 	const unsaved = averageDamage(offence, inflict);
 	const getDanger = (save: Check) => (1 - getChances(save).success) * unsaved;
@@ -671,7 +692,11 @@ function weighAttack(
 		wound: getRerollGain(defence.wound, danger, criticalWound),
 		save: getRerollGain(defence.save, unsaved, unsaved),
 	};
-	return { substitutes, gains, unsavedDamage: unsaved };
+	const sixGains: ResolvedDefence["sixGains"] = {
+		hit: getSixGain(hitCheck, hit, criticalHit),
+		wound: getSixGain(defence.wound, danger, criticalWound),
+	};
+	return { substitutes, gains, sixGains, unsavedDamage: unsaved };
 }
 
 const LIMITED_ROLLS: LimitedRoll[] = [
@@ -683,26 +708,46 @@ const LIMITED_ROLLS: LimitedRoll[] = [
 ];
 
 /**
- * The limited re-rolls among these effects, of which those for the same rolls add up. Those for the fewest rolls come
- * first, because the others are more useful later.
+ * The rules among these effects that change a few rolls in this way, of which those for the same rolls add up. Those for
+ * the fewest rolls come first, because the others are more useful later.
  */
-function getLimitedRerolls(effects: Effect[]): LimitedReroll[] {
-	const rerolls = new Map<string, LimitedReroll>();
+function getLimitedRules(
+	effects: Effect[],
+	type: LimitedChange,
+): LimitedRule[] {
+	const rules = new Map<string, LimitedRule>();
 	for (const effect of effects) {
-		if (effect.type !== "limitedReroll" || effect.value <= 0) continue;
+		if (effect.type !== type || effect.value <= 0) continue;
 
 		const rolls = LIMITED_ROLLS.filter((roll) => effect.rolls.includes(roll));
 		const key = rolls.join("/");
-		const count = (rerolls.get(key)?.count ?? 0) + effect.value;
-		rerolls.set(key, { key, rolls, count });
+		const count = (rules.get(key)?.count ?? 0) + effect.value;
+		rules.set(key, { key, rolls, count });
 	}
-	return [...rerolls.values()].sort((a, b) => a.rolls.length - b.rolls.length);
+	return [...rules.values()].sort((a, b) => a.rolls.length - b.rolls.length);
+}
+
+/** How many saves the rules of the models can change in this way. */
+function countSaves(own: Effect[], type: LimitedChange): number {
+	const rule = getLimitedRules(own, type).find(({ key }) => key === "save");
+	return rule?.count ?? 0;
 }
 
 /** What re-rolling a failed roll gains, or 0 if that isn't allowed or the failed rolls are all re-rolled anyway. */
 function getRerollGain(check: Check, success: number, critical: number) {
 	if (check.isFinal || check.rerollUpTo >= check.minimum - 1) return 0;
 	return getAverage({ ...check, rerollUpTo: 0 }, success, critical);
+}
+
+/** What changing a roll to a 6 gains, which isn't always a critical, as with snap shooting. */
+function getSixGain(
+	check: Check | null,
+	success: number,
+	critical: number,
+): SixGain {
+	if (!check) return { failure: 0, success: 0 };
+	const six = check.critical <= 6 ? critical : success;
+	return { failure: six, success: six - success };
 }
 
 /**

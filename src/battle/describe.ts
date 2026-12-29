@@ -366,7 +366,9 @@ function getDescription(effect: Effect): string {
 		case "rerollInvulnerableSaves":
 			return describeReroll("invulnerable save", effect.value);
 		case "limitedReroll":
-			return describeLimitedReroll(effect.value, effect.rolls);
+			return `Re-roll ${describeLimitedRolls(effect.value, effect.rolls)}`;
+		case "changeToSix":
+			return `Change ${describeLimitedRolls(effect.value, effect.rolls)} to ${effect.value === 1 ? "a 6" : "6s"}`;
 		case "mortalWounds":
 			return describeMortalWounds(effect);
 		case "keyword":
@@ -491,16 +493,16 @@ export function describeMortalResults(
 /** Every kind of roll that the attacker makes. */
 const ATTACKER_ROLLS: LimitedRoll[] = ["attacks", "hit", "wound", "damage"];
 
-/** Describes a few re-rolls, such as "Re-roll one hit or wound roll" or "Re-roll 4 hit rolls". */
-function describeLimitedReroll(count: number, rolls: LimitedRoll[]): string {
+/** Describes the rolls that a side can change a few of, such as "one hit or wound roll" or "4 hit rolls". */
+function describeLimitedRolls(count: number, rolls: LimitedRoll[]): string {
 	if (ATTACKER_ROLLS.every((roll) => rolls.includes(roll))) {
-		return `Re-roll ${NUMBERS[count] ?? count} ${count === 1 ? "roll" : "rolls"} of any kind`;
+		return `${NUMBERS[count] ?? count} ${count === 1 ? "roll" : "rolls"} of any kind`;
 	}
 	const kinds =
 		rolls.length > 1
 			? `${rolls.slice(0, -1).join(", ")} or ${rolls.at(-1)}`
 			: rolls.join("");
-	return `Re-roll ${NUMBERS[count] ?? count} ${kinds} ${count === 1 ? "roll" : "rolls"}`;
+	return `${NUMBERS[count] ?? count} ${kinds} ${count === 1 ? "roll" : "rolls"}`;
 }
 
 /** @param isDefence Whether the condition is about the attacks that target the unit. */

@@ -459,6 +459,251 @@ describe("limited re-rolls", () => {
 		const missed = 1 - (4 / 6) ** 2;
 		expect(weapons[0]?.hits.mean).toBeCloseTo((2 + missed) * (4 / 6), 1);
 	});
+
+	it("re-roll as many rolls as the rule allows", () => {
+		const { weapon } = fight({
+			attacks: "3",
+			skill: 4,
+			effects: [{ type: "limitedReroll", value: 2, rolls: ["hit"] }],
+		});
+
+		// One attack misses 3 times in 8, and two or all three of them 4 times in 8.
+		expect(weapon.hits.mean).toBeCloseTo(3 / 2 + (3 / 8 + 2 * (4 / 8)) / 2, 1);
+	});
+
+	it("aren't all kept for a weapon that only needs one of them", () => {
+		const effects: Effect[] = [
+			{ type: "limitedReroll", value: 2, rolls: ["hit"] },
+		];
+		const { weapons } = fight(
+			[
+				{ id: "bolter", attacks: "1", skill: 4, effects },
+				{ id: "melta", attacks: "1", skill: 4, damage: "6", effects },
+			],
+			createTarget([{ wounds: 10 }]),
+		);
+
+		expect(weapons[0]?.hits.mean).toBeCloseTo(3 / 4, 1);
+		expect(weapons[1]?.hits.mean).toBeCloseTo(3 / 4, 1);
+	});
+});
+
+describe("a roll changed to a 6", () => {
+	// Every attack wounds on a 2+ and isn't saved, unless told otherwise.
+	const sure = { attacks: "1", strength: 8, keywords: ["TORRENT"] };
+	const big = createTarget([{ models: 1, wounds: 10 }]);
+	const once = (...rolls: LimitedRoll[]): Effect[] => [
+		{ type: "changeToSix", value: 1, rolls },
+	];
+
+	it("makes one failed hit roll a success", () => {
+		const { weapon } = fight({
+			attacks: "2",
+			skill: 4,
+			effects: once("hit"),
+		});
+
+		// Unless both attacks hit, one of those that didn't does now.
+		expect(weapon.hits.mean).toBeCloseTo(1 + 3 / 4, 1);
+	});
+
+	it("makes one failed wound roll a success", () => {
+		const { weapon } = fight({
+			attacks: "2",
+			keywords: ["TORRENT"],
+			effects: once("wound"),
+		});
+
+		expect(weapon.wounds.mean).toBeCloseTo(1 + 3 / 4, 1);
+	});
+
+	it("is for either roll when the rule says or", () => {
+		const { weapon } = fight({
+			attacks: "1",
+			skill: 4,
+			effects: once("hit", "wound"),
+		});
+
+		// The wound roll can only be changed if the hit roll wasn't.
+		expect(weapon.hits.mean).toBe(1);
+		expect(weapon.wounds.mean).toBeCloseTo(1 / 2 + (1 / 2) * (1 / 2), 1);
+	});
+
+	it("is kept for a roll that's harder to make", () => {
+		const { weapon } = fight({
+			attacks: "10",
+			strength: 2,
+			effects: once("hit", "wound"),
+		});
+
+		// A hit only wounds on a 6, so one of the wound rolls almost always fails.
+		expect(weapon.hits.mean).toBeCloseTo(10 * (4 / 6), 1);
+		expect(weapon.wounds.mean).toBeCloseTo(10 * (4 / 6) * (1 / 6) + 1, 1);
+	});
+
+	it("is kept for the weapon that gains most from it", () => {
+		const effects = once("hit");
+		const { weapons } = fight(
+			[
+				{ id: "bolter", attacks: "2", effects },
+				{ id: "melta", attacks: "1", skill: 4, damage: "D6", effects },
+			],
+			big,
+		);
+
+		expect(weapons[0]?.hits.mean).toBeCloseTo(2 * (4 / 6), 1);
+		expect(weapons[1]?.hits.mean).toBe(1);
+	});
+
+	it("is kept for a damage roll if that gains more", () => {
+		const { weapon } = fight(
+			{ attacks: "10", damage: "D6", effects: once("hit", "damage") },
+			createTarget([{ wounds: 100 }]),
+		);
+
+		// A miss would only be half of a wound roll with 3.5 damage.
+		expect(weapon.hits.mean).toBeCloseTo(10 * (4 / 6), 1);
+		expect(weapon.damage.mean).toBeGreaterThan(
+			10 * (4 / 6) * (1 / 2) * 3.5 + 3,
+		);
+	});
+
+	it("makes a success a critical one if none of the rolls failed", () => {
+		const { weapon } = fight({
+			attacks: "1",
+			skill: 2,
+			keywords: ["SUSTAINED HITS 1"],
+			effects: once("hit"),
+		});
+
+		expect(weapon.hits.mean).toBe(2);
+	});
+
+	it("makes a hit wound by itself with Lethal Hits", () => {
+		const { weapon } = fight(
+			{ attacks: "1", keywords: ["LETHAL HITS"], effects: once("hit") },
+			createTarget([{ toughness: 12 }]),
+		);
+
+		expect(weapon.wounds.mean).toBe(1);
+	});
+
+	it("makes a wound a Devastating one", () => {
+		const { weapon } = fight(
+			{
+				...sure,
+				keywords: ["TORRENT", "DEVASTATING WOUNDS"],
+				effects: once("wound"),
+			},
+			createTarget([{ save: 2 }]),
+		);
+
+		expect(weapon.unsaved.mean).toBe(1);
+	});
+
+	it("has the better AP that a rule gives to critical wounds", () => {
+		const { weapon } = fight(
+			{
+				attacks: "1",
+				keywords: ["TORRENT"],
+				effects: [
+					...once("wound"),
+					{ type: "ap", value: 1, when: { criticalWound: true } },
+				],
+			},
+			createTarget([{ save: 4 }]),
+		);
+
+		expect(weapon.wounds.mean).toBe(1);
+		expect(weapon.unsaved.mean).toBeCloseTo(4 / 6, 1);
+	});
+
+	it("is left for the wound rolls if every attack hits", () => {
+		const { weapon } = fight({
+			attacks: "4",
+			skill: 2,
+			strength: 8,
+			effects: once("hit", "wound"),
+		});
+
+		const all = (5 / 6) ** 4;
+		expect(weapon.hits.mean).toBeCloseTo(4 * (5 / 6) + 1 - all, 1);
+		// It makes a difference there unless all four of them wound too.
+		expect(weapon.wounds.mean).toBeCloseTo(
+			(5 / 6) * weapon.hits.mean + all * (1 - all),
+			1,
+		);
+	});
+
+	it("isn't a critical hit with snap shooting", () => {
+		const { weapon } = fight(
+			{
+				attacks: "1",
+				keywords: ["SUSTAINED HITS 1"],
+				effects: once("hit"),
+			},
+			createTarget(),
+			{ snapShooting: true },
+		);
+
+		expect(weapon.hits.mean).toBe(1);
+	});
+
+	it("can follow a re-roll of the same roll", () => {
+		const { weapon } = fight({
+			attacks: "1",
+			skill: 4,
+			effects: [
+				...once("hit"),
+				{ type: "limitedReroll", value: 1, rolls: ["hit"] },
+			],
+		});
+		expect(weapon.hits.mean).toBe(1);
+
+		const always = fight({
+			attacks: "2",
+			skill: 4,
+			effects: [...once("hit"), { type: "rerollHits", value: "failed" }],
+		});
+		// Both attacks hit, unless they both miss twice.
+		expect(always.weapon.hits.mean).toBeCloseTo(2 - (1 / 4) ** 2, 1);
+	});
+
+	it.each([
+		["D6", 6],
+		["D3+1", 4],
+		// The higher of two D3 is 22/9 on average.
+		["2D3", 3 + 22 / 9],
+	])("makes one dice of the damage the best it can be (%s)", (damage, best) => {
+		const { weapon } = fight({ ...sure, damage, effects: once("damage") }, big);
+
+		expect(weapon.damage.mean).toBeCloseTo((5 / 6) * best, 1);
+	});
+
+	it("isn't used for damage that destroys the model anyway", () => {
+		const weapon = { strength: 8, keywords: ["TORRENT"], damage: "D3" };
+
+		expect(
+			fight({ ...weapon, effects: once("damage") }).weapon.damage.mean,
+		).toBe(fight(weapon).weapon.damage.mean);
+	});
+
+	it("adds up with others for the same roll", () => {
+		const effects = [...once("hit"), ...once("hit")];
+		const { weapon } = fight({ attacks: "3", skill: 4, effects });
+
+		// One of the three attacks still misses if all of them do.
+		expect(weapon.hits.mean).toBeCloseTo(3 - 1 / 8, 1);
+	});
+
+	it("is one for each kind of roll if there's a rule for each", () => {
+		const effects = [...once("hit"), ...once("wound")];
+		const { weapon } = fight({ attacks: "2", skill: 4, effects });
+
+		// One of the two attacks misses if both of them do.
+		expect(weapon.hits.mean).toBeCloseTo(2 - 1 / 4, 1);
+		expect(weapon.wounds.mean).toBeCloseTo((3 / 4) * (2 - 1 / 4) + 1 / 4, 1);
+	});
 });
 
 describe("a re-roll of any roll", () => {
@@ -599,6 +844,106 @@ describe("a re-roll of one save", () => {
 
 		// The die passes the first save, and the re-roll helps with the second.
 		expect(weapon.slain.mean).toBeCloseTo((5 / 6) ** 2 * (1 / 4), 2);
+	});
+});
+
+describe("a save changed to a 6", () => {
+	const sure = { attacks: "1", strength: 8, keywords: ["TORRENT"] };
+	const bolter = { ...sure, id: "bolter", attacks: "3" };
+	const lascannon = { ...sure, id: "lascannon", damage: "D6+1" };
+	const once: Effect = { type: "changeToSix", value: 1, rolls: ["save"] };
+	const createModel = (wounds: number, save: number, ...effects: Effect[]) =>
+		createTarget([{ models: 1, wounds, save }], { effects });
+	/** The chance that an attack wounds and isn't saved. */
+	const unsaved = 5 / 12;
+
+	it("stops one attack whose save failed", () => {
+		const { weapon } = fight(
+			{ ...bolter, attacks: "2" },
+			createModel(9, 4, once),
+		);
+
+		const any = 1 - (1 - unsaved) ** 2;
+		expect(weapon.unsaved.mean).toBeCloseTo(2 * unsaved - any, 1);
+	});
+
+	it("is kept for the weapon that does the most damage", () => {
+		const { weapons } = fight([bolter, lascannon], createModel(20, 4, once));
+
+		expect(weapons[0]?.unsaved.mean).toBeCloseTo(3 * unsaved, 1);
+		expect(weapons[1]?.unsaved.mean).toBe(0);
+	});
+
+	it("isn't kept for a weapon that no save helps against", () => {
+		const { weapons } = fight(
+			[bolter, { ...lascannon, ap: 3 }],
+			createModel(20, 4, once),
+		);
+
+		const any = 1 - (1 - unsaved) ** 3;
+		expect(weapons[0]?.unsaved.mean).toBeCloseTo(3 * unsaved - any, 1);
+		expect(weapons[1]?.unsaved.mean).toBeCloseTo(5 / 6, 1);
+	});
+
+	it("is used on a weaker weapon once a failed save would kill the last model", () => {
+		const { weapons, slain } = fight(
+			[bolter, lascannon],
+			createModel(3, 4, once),
+		);
+
+		// The lascannon only kills the model if all three saves against the bolter failed.
+		expect(weapons[0]?.slain.mean).toBe(0);
+		expect(slain.mean).toBeCloseTo(unsaved ** 4, 2);
+	});
+
+	it("doesn't help against attacks that nothing can save", () => {
+		const getUnsaved = (...effects: Effect[]) =>
+			fight(sure, createModel(1, 7, ...effects)).weapon.unsaved.mean;
+		expect(getUnsaved(once)).toBe(getUnsaved());
+
+		// Everything that wounds is a critical wound.
+		const { weapon } = fight(
+			{ ...sure, strength: 1, keywords: ["TORRENT", "DEVASTATING WOUNDS"] },
+			createModel(9, 4, once),
+		);
+		expect(weapon.unsaved.mean).toBeCloseTo(1 / 6, 1);
+	});
+
+	it("goes before Damage 0, which also works for Devastating Wounds", () => {
+		const { weapon } = fight(
+			{ ...sure, attacks: "2", keywords: ["TORRENT", "DEVASTATING WOUNDS"] },
+			createModel(10, 4, { type: "zeroDamage", value: 1 }, once),
+		);
+
+		// Both attacks do nothing, unless both are Devastating Wounds.
+		expect(weapon.damage.mean).toBeCloseTo(1 / 36, 2);
+	});
+
+	it("isn't used for a failed save whose attack does no damage anyway", () => {
+		const { weapon } = fight(
+			{ ...bolter, attacks: "2" },
+			createModel(9, 4, { type: "zeroFirstUnsavedDamage", value: 1 }, once),
+		);
+
+		// The first one that gets through does nothing, and the 6 stops the second.
+		expect(weapon.unsaved.mean).toBeCloseTo(1 - (1 - unsaved) ** 2, 1);
+		expect(weapon.damage.mean).toBe(0);
+	});
+
+	it("comes after a die and a re-roll for other saves", () => {
+		const { weapon } = fight(
+			bolter,
+			createModel(
+				1,
+				4,
+				{ type: "substituteSave", value: 6 },
+				{ type: "limitedReroll", value: 1, rolls: ["save"] },
+				once,
+			),
+		);
+
+		// The model only dies if all three attacks wound, and both saves without the die fail, one of them twice.
+		expect(weapon.slain.mean).toBeCloseTo((5 / 6) ** 3 * (1 / 2) ** 3, 2);
 	});
 });
 

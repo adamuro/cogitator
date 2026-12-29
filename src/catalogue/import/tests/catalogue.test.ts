@@ -825,6 +825,45 @@ describe("wargear of the datasheet", () => {
 		]);
 	});
 
+	test("can be for all of its models to use, once for each piece", () => {
+		const unit = importUnit({
+			Datasheets_options: [
+				{
+					datasheet_id: "1",
+					description:
+						"For every 5 models in this unit, it can have 1 Lucky Charm token.",
+				},
+			],
+			Datasheets_abilities: [
+				{
+					...storm,
+					name: "Lucky Charm Token",
+					description:
+						"Once per battle for each Lucky Charm token this unit has, you can change the result of one Hit roll made for a model in this unit (excluding CHARACTER models) to an unmodified 6.",
+				},
+			],
+		});
+
+		expect(unit.abilities).toEqual([]);
+		expect(unit.wargear).toEqual([
+			{
+				name: "Lucky Charm Token",
+				abilities: [
+					{
+						name: "Lucky Charm Token",
+						side: "attack",
+						effects: [{ type: "changeToSix", value: 1, rolls: ["hit"] }],
+						single: true,
+						// It only works once per battle.
+						optional: true,
+					},
+				],
+				pooled: true,
+				limit: { option: 0, takers: { count: 1, per: 5 }, each: 1, room: 1 },
+			},
+		]);
+	});
+
 	test("of a single model is one of its abilities", () => {
 		const unit = importUnit({
 			Datasheets_unit_composition: [

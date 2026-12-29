@@ -12,14 +12,15 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - Lists can be imported after the connection is gone. Before, their units didn't load until it was back. ([1efd9cd])
 - The Skull Cannon keeps its cannon in lists imported from the Warhammer 40,000 app. ([1efd9cd])
 - A fight that you opened with a link stays as you changed it when you come back from another page, such as How it works. The link opened it again before, without your changes. ([1efd9cd])
-- The settings of a unit name the rules that could change its fight but aren't counted, such as the Aspect Shrine Token of Dire Avengers, so that you know what the result leaves out.
-- The full profile of a unit lists the abilities that count first, each with what Cogitator makes of it. Those that aren't counted come last, in a box of their own that starts with those that could change a fight.
-- Three rules that Wahapedia has reworded work again: Warp Rift Firepower of Obliterators, Accelerator Mandible of Canoptek Macrocytes, and Hammer Aflame of Grand Master Voldus, which was also offered for shooting.
-- More rules are counted: those of the Arkanyst Evaluator (Resource Transmutation), the Daemon Prince of Chaos (Prince of Darkness), the Incursor Squad (Divinator-class Auspexes), the Librarian in Phobos Armour (Soul Sight), the Locus (Bodyguard), Mortifiers (Anchorite Sarcophagus), The Visarch (Yvraine's Champion), Venomthropes (Foul Spores) and Vulkan He'stan (Seeker of the Unfound), and Kill Kommanda, an enhancement of the Taktikal Brigade. After the bombs of the Ares Gunship and the Burna-bommer, their shooting ignores cover, Skarbrand of the Chaos Daemons has more attacks once he's damaged, and Experimental Augmentations of the Creations of Bile can give +1 Toughness too.
-- On phones, the bar with the result no longer covers the links at the end of the page if you jump there, and it's there again if you jump back to the top.
+- Rules that change a roll to a 6 are counted: the shrine tokens of Aspect Warriors and Incubi, which you give a unit under Wargear, the abilities of the Farseer, the Fluxmaster, the Infernal Master and Ûthar the Destined, and the enhancements Artisan and Pledge of Unholy Fortune. Cogitator uses the 6 where it's worth most, such as for the one shot of a melta gun that misses.
+- The settings of a unit name the rules that could change its fight but aren't counted, such as the Nova Charge of a Riptide, so that you know what the result leaves out. ([e8dae5d])
+- The full profile of a unit lists the abilities that count first, each with what Cogitator makes of it. Those that aren't counted come last, in a box of their own that starts with those that could change a fight. ([e8dae5d])
+- Three rules that Wahapedia has reworded work again: Warp Rift Firepower of Obliterators, Accelerator Mandible of Canoptek Macrocytes, and Hammer Aflame of Grand Master Voldus, which was also offered for shooting. ([e8dae5d])
+- More rules are counted: those of the Arkanyst Evaluator (Resource Transmutation), the Daemon Prince of Chaos (Prince of Darkness), the Incursor Squad (Divinator-class Auspexes), the Librarian in Phobos Armour (Soul Sight), the Locus (Bodyguard), Mortifiers (Anchorite Sarcophagus), The Visarch (Yvraine's Champion), Venomthropes (Foul Spores) and Vulkan He'stan (Seeker of the Unfound), and Kill Kommanda, an enhancement of the Taktikal Brigade. After the bombs of the Ares Gunship and the Burna-bommer, their shooting ignores cover, Skarbrand of the Chaos Daemons has more attacks once he's damaged, and Experimental Augmentations of the Creations of Bile can give +1 Toughness too. ([e8dae5d])
+- On phones, the bar with the result no longer covers the links at the end of the page if you jump there, and it's there again if you jump back to the top. ([e8dae5d])
 - For developers: the server plays out the fight of a link once and keeps its page until the next deployment. `docs/architecture.md` says how the app takes over from it. ([4d4a381])
 - For developers: a link to a list has characters made from the names of its units and wargear, so that it still opens after an update. `docs/architecture.md` says what's in it. ([1efd9cd])
-- For developers: a new workflow compares the rules of the units on the site with those of the day before, and fails if one of them does less, such as after Wahapedia has reworded it. `npm run compare-units` compares two files with units in the same way.
+- For developers: a new workflow compares the rules of the units on the site with those of the day before, and fails if one of them does less, such as after Wahapedia has reworded it. `npm run compare-units` compares two files with units in the same way. ([e8dae5d])
 
 ## 2026-12-28
 
@@ -177,6 +178,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 [4d4a381]: https://github.com/adamuro/cogitator/commit/4d4a381
 [1efd9cd]: https://github.com/adamuro/cogitator/commit/1efd9cd
+[e8dae5d]: https://github.com/adamuro/cogitator/commit/e8dae5d
 [8ab7e73]: https://github.com/adamuro/cogitator/commit/8ab7e73
 [7038c6b]: https://github.com/adamuro/cogitator/commit/7038c6b
 [b2c5976]: https://github.com/adamuro/cogitator/commit/b2c5976

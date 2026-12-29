@@ -293,11 +293,19 @@ function refreshWargear(
 		if (item.partId !== partId) return [item];
 		const other = fresh.find((candidate) => isSameItem(item, candidate));
 		if (!other) return [];
-		const { abilities, limit, standard, replaces, comesWith } = other;
+		const { abilities, pooled, limit, standard, replaces, comesWith } = other;
 		// Saved fights can be older than the pieces that the models have from the start.
 		const extra = Number.isFinite(item.extra) ? item.extra : 0;
 		return [
-			update(item, { abilities, limit, standard, replaces, comesWith, extra }),
+			update(item, {
+				abilities,
+				pooled,
+				limit,
+				standard,
+				replaces,
+				comesWith,
+				extra,
+			}),
 		];
 	});
 	const added = fresh.filter(

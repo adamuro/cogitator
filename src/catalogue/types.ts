@@ -140,6 +140,11 @@ export interface Wargear {
 	 * a shield drone's extra wound. The others change the whole unit once it has one, such as a guardian drone.
 	 */
 	abilities: Ability[];
+	/**
+	 * Set if any of the datasheet's models can use each piece of it, whoever has it, such as a token that changes a
+	 * roll. What single abilities do is for all of those models then, once for each piece.
+	 */
+	pooled?: boolean;
 	limit: WargearLimit;
 	/** How many the models have before the player changes anything, such as every Bullgryn's slabshield. */
 	standard?: Amount[];

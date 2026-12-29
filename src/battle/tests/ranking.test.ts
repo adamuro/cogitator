@@ -1,5 +1,11 @@
 import { describe, expect, test } from "@jest/globals";
-import type { ArmyRule, Unit, Weapon } from "@/catalogue/types";
+import type {
+	Ability,
+	ArmyRule,
+	Unit,
+	Wargear,
+	Weapon,
+} from "@/catalogue/types";
 import { simulate } from "@/simulation/simulate";
 import type { AttackType } from "@/simulation/types";
 import { switchRule } from "../detachments";
@@ -36,6 +42,7 @@ import {
 	getWeaponCount,
 	setWeaponCount,
 } from "../unit";
+import { getWargearCount } from "../wargear";
 import { createLeader, createSquad, createWeapon, getWeapon } from "./fixtures";
 
 const PROFILE = { skill: 3, keywords: [] };
@@ -367,6 +374,40 @@ describe("the loadout of a ranked unit", () => {
 		);
 
 		expect(count(unit, "Grenade launcher")).toBe(1);
+	});
+
+	test("has wargear that adds damage, unless that only works once per battle", () => {
+		const createWargear = (
+			option: number,
+			name: string,
+			ability: Partial<Ability> = {},
+		): Wargear => ({
+			name,
+			abilities: [
+				{
+					name,
+					side: "attack",
+					effects: [{ type: "attacks", value: 1 }],
+					...ability,
+				},
+			],
+			limit: { option, takers: { count: 1, per: 5 }, each: 1, room: 1 },
+		});
+		const unit = equip(
+			createSquad({
+				wargear: [
+					createWargear(0, "Targeter"),
+					createWargear(1, "Token", { optional: true }),
+				],
+			}),
+		);
+
+		expect(
+			unit.wargear?.map((item) => [item.name, getWargearCount(unit, item)]),
+		).toEqual([
+			["Targeter", 1],
+			["Token", 0],
+		]);
 	});
 
 	test("gives weapons to units that start without any for this type of attack", () => {

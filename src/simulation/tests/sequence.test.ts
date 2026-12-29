@@ -180,6 +180,26 @@ describe("what can only be used a few times", () => {
 		expect(after.destroyed[1]).toBeCloseTo((5 / 6) ** 2, 1);
 	});
 
+	test("can be the failed saves that it changes to a 6", () => {
+		const target = createTarget([
+			{
+				models: 40,
+				save: 4,
+				effects: [{ type: "changeToSix", value: 1, rolls: ["save"] }],
+			},
+		]);
+		const { total } = simulateSequence(
+			createAttackers(
+				target,
+				{ ...SURE, attacks: "10" },
+				{ ...SURE, attacks: "10" },
+			),
+		);
+
+		// Only one of the 20 attacks, rather than one of each unit.
+		expect(total.damage.mean).toBeCloseTo(20 * (5 / 12) - 1, 1);
+	});
+
 	test("is each attacker's own", () => {
 		const target = createTarget([{ models: 40 }]);
 		const weapon: WeaponOptions = {

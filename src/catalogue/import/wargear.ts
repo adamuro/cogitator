@@ -258,7 +258,7 @@ export function importCarriedWargear(
 	const parsed = parseOptions(options, models).options;
 	const loadouts = parseLoadouts(loadout, models);
 
-	return carried.map(({ name, abilities }, index) => {
+	return carried.map(({ name, abilities, pooled }, index) => {
 		const isThis = (item: Item) => isSameName(item.name, name);
 		const offers = parsed.flatMap((option, place) =>
 			option.kind !== "other" &&
@@ -297,6 +297,7 @@ export function importCarriedWargear(
 				each: 1,
 				room: option?.picks ?? 1,
 			},
+			...(pooled && { pooled }),
 			...(standard && { standard }),
 			...getReplaced(name, offers, carried, weapons),
 		};

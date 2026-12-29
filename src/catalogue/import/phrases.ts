@@ -1,6 +1,7 @@
 import type {
 	Condition,
 	Effect,
+	LimitedChange,
 	LimitedRoll,
 	Reroll,
 } from "@/simulation/effects";
@@ -73,7 +74,7 @@ const BOTH_WEAPONS = "(?:ranged and melee|melee and ranged) ";
 export const OWN_UNIT =
 	"(?:(?:a model in |(?:all )?models in )?(?:this unit|its unit|(?:this model|the bearer)'s unit)|this model|the bearer)(?!'s)";
 
-/** How many rolls "re-roll one hit roll" is about. */
+/** How many rolls a rule such as "re-roll one hit roll" is about. */
 const COUNTS: Record<string, number> = {
 	one: 1,
 	"a single": 1,
@@ -120,7 +121,17 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 			`re-roll ${COUNT} (?:hit|wound|damage) rolls?(?:(?:,? and|,? or|,) (?:you can )?(?:re-roll )?${LIMITED_ROLL})*`,
 			"g",
 		),
-		read: ([text = ""]) => readLimitedRerolls(text),
+		read: ([text = ""]) => readLimitedRolls("limitedReroll", text),
+	},
+	{
+		// "once per phase, you can change the result of one hit roll, one wound roll or one damage roll made for this model
+		// to an unmodified 6", which works in every activation
+		pattern: new RegExp(
+			`(?:once per (?:phase|turn), you can )?change (?:the result of )?(${COUNT} (?:hit|wound|damage) rolls?(?:(?:,? or|,) ${LIMITED_ROLL})*) (made for ${OWN_UNIT}) to an unmodified 6`,
+			"g",
+		),
+		read: ([, rolls = ""]) => readLimitedRolls("changeToSix", rolls),
+		subject: 2,
 	},
 	{
 		// "re-roll hit rolls of 1", "re-roll wound rolls of 1 and 2", "add 1 to the hit roll", "-1 to hit rolls and wound
@@ -788,8 +799,9 @@ function readRoll(verb: string, roll = "", limit = ""): Effect[] {
 /**
  * Reads "re-roll one hit roll and one wound roll" as a re-roll for each, and "re-roll one hit roll or one wound
  * roll" as one for either. Other rolls in the list, such as charge rolls, are left out.
+ * @param type What the rule does to those rolls.
  */
-function readLimitedRerolls(text: string): Effect[] {
+function readLimitedRolls(type: LimitedChange, text: string): Effect[] {
 	const items = [
 		...text.matchAll(
 			/(?:up to )?(one|a single|two|three|\d) (?:(hit|wound|damage) roll|saving throw)/g,
@@ -802,22 +814,16 @@ function readLimitedRerolls(text: string): Effect[] {
 	if (!first) return [];
 
 	if (/\bor\b/.test(text)) {
-		// Saves are for the other side of a fight, where the unit has the re-roll for them instead.
+		// Saves are for the other side of a fight, where the unit has the rule for them instead.
 		const rolls = [...new Set(items.map(({ roll }) => roll))];
 		return [
 			rolls.filter((roll) => roll !== "save"),
 			rolls.filter((roll) => roll === "save"),
 		].flatMap((rolls): Effect[] =>
-			rolls.length > 0
-				? [{ type: "limitedReroll", value: first.value, rolls }]
-				: [],
+			rolls.length > 0 ? [{ type, value: first.value, rolls }] : [],
 		);
 	}
-	return items.map(({ value, roll }) => ({
-		type: "limitedReroll",
-		value,
-		rolls: [roll],
-	}));
+	return items.map(({ value, roll }) => ({ type, value, rolls: [roll] }));
 }
 
 function readCritical(roll: string, value: string): Effect[] {

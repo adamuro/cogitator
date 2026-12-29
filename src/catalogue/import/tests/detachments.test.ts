@@ -1,4 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
+import type { Effect, LimitedRoll } from "@/simulation/effects";
 import {
 	importDetachments,
 	readArmyRule,
@@ -912,6 +913,46 @@ describe("enhancements", () => {
 					},
 				],
 			},
+		]);
+	});
+
+	test("can change a roll to a 6", () => {
+		const change = (...rolls: LimitedRoll[]): Effect => ({
+			type: "changeToSix",
+			value: 1,
+			rolls,
+		});
+		const [charm, relic] =
+			readEnhancements(
+				{
+					name: "Charm",
+					description:
+						"NECRONS model only. While the bearer is leading a unit, once per phase, you can change the result of one Hit roll, one Wound roll or one saving throw made for that unit to an unmodified 6.",
+				},
+				{
+					name: "Relic",
+					description:
+						"NECRONS model only. Once per turn, just after making a Hit roll, a Wound roll or a saving throw for a model in the bearer's unit, if the moon is up, it can use this Enhancement. If it does, treat the result as an unmodified roll of 6 instead.",
+				},
+			) ?? [];
+
+		expect(charm?.abilities).toEqual([
+			{
+				name: "Charm",
+				side: "attack",
+				effects: [change("hit", "wound")],
+				leading: true,
+			},
+			{
+				name: "Charm",
+				side: "defence",
+				effects: [change("save")],
+				leading: true,
+			},
+		]);
+		expect(relic?.abilities).toMatchObject([
+			{ side: "attack", effects: [change("hit", "wound")], optional: true },
+			{ side: "defence", effects: [change("save")], optional: true },
 		]);
 	});
 

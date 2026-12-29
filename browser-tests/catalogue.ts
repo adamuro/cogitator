@@ -230,6 +230,22 @@ const NOBZ = createSquad({
 			damage: "2",
 		}),
 	],
+	wargear: [
+		{
+			name: "Lucky Charm",
+			abilities: [
+				{
+					name: "Lucky Charm",
+					side: "attack",
+					effects: [{ type: "changeToSix", value: 1, rolls: ["hit", "wound"] }],
+					single: true,
+					optional: true,
+				},
+			],
+			pooled: true,
+			limit: { option: 0, takers: { count: 1, per: 5 }, each: 1, room: 1 },
+		},
+	],
 });
 
 const WARBOSS = createLeader({

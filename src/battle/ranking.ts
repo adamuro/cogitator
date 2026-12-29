@@ -639,6 +639,11 @@ function getChanges(unit: BattleUnit, type: AttackType): Change[] {
 		for (const changed of getTrades(unit, weapon)) add(changed, isOfType);
 	}
 	for (const wargear of unit.wargear ?? []) {
+		// What only works once per battle, such as a token, stays off like the abilities that do.
+		const { abilities } = wargear;
+		if (abilities.length > 0 && abilities.every(({ optional }) => optional)) {
+			continue;
+		}
 		const count = getWargearCount(unit, wargear);
 		for (const wanted of getWanted(count, getMaxWargearCount(unit, wargear))) {
 			const changed = setWargearCount(unit, wargear, wanted);
