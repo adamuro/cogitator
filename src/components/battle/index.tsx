@@ -952,6 +952,7 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 										attack.attackType,
 									)}
 									taken={getTakenStratagems(attacks, index)}
+									hasOthers={isSeveral}
 									colors={isAlone ? colors : undefined}
 									onChangeType={(attackType) =>
 										change("attacker", { ...attack, attackType })

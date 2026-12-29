@@ -1,5 +1,5 @@
-import type { Catalogue, Unit } from "../types";
-import { importAbilities, readAbility } from "./abilities";
+import type { Catalogue, Detachment, Unit } from "../types";
+import { importAbilities } from "./abilities";
 import { grantAllyKeywords, importAllyRules, limitAllies } from "./allies";
 import { getArmies, shareWithChapters } from "./armies";
 import { addArmyRules, importArmyRules } from "./army-rules";
@@ -11,6 +11,7 @@ import { importPoints } from "./points";
 import { importStratagems, linkHelped } from "./stratagems";
 import { getCurrentDatasheets, groupBy, type Row, type Tables } from "./tables";
 import { toPlainText } from "./text";
+import { findUncountedAbilities, findUncountedRules } from "./uncounted";
 import {
 	type FactionWargear,
 	getAbilityNames,
@@ -55,9 +56,9 @@ export function buildCatalogue(
 		ownDetachments,
 		factions,
 	);
-	const detachments = grantAllyKeywords(ownDetachments, allyRules);
+	const readDetachments = grantAllyKeywords(ownDetachments, allyRules);
 	const datasheets = getCurrentDatasheets(tables);
-	const stratagems = importStratagems(tables.Stratagems, detachments, {
+	const stratagems = importStratagems(tables.Stratagems, readDetachments, {
 		keywords: [
 			...new Set(
 				[
@@ -68,10 +69,18 @@ export function buildCatalogue(
 		],
 		weapons: weaponNames,
 	});
+	const detachments = readDetachments.map((detachment): Detachment => {
+		const uncounted = findUncountedRules(detachment, stratagems, tables);
+		return uncounted.length > 0 ? { ...detachment, uncounted } : detachment;
+	});
 	// Core stratagems say themselves which units they're for, custom ones included.
-	const stratagemIds = new Set(
-		stratagems.flatMap(({ id, detachment }) => (detachment ? id : [])),
-	);
+	const linked = [
+		...stratagems.filter(({ detachment }) => detachment),
+		...detachments.flatMap(({ id: detachment, uncounted = [] }) =>
+			uncounted.flatMap(({ stratagem: id }) => (id ? { id, detachment } : [])),
+		),
+	];
+	const stratagemIds = new Set(linked.map(({ id }) => id));
 
 	const models = groupBy(tables.Datasheets_models, "datasheet_id");
 	const composition = groupBy(
@@ -92,6 +101,17 @@ export function buildCatalogue(
 		const source = sources.get(row.source_id ?? "");
 		const unitKeywords = keywords.get(id) ?? [];
 		const unitAbilities = abilities.get(id) ?? [];
+		// What changes once a model is damaged has a column of its own, but it's a rule like the others.
+		const rules = row.damaged_description
+			? [
+					...unitAbilities,
+					{
+						type: "Datasheet",
+						name: "Damaged",
+						description: row.damaged_description,
+					},
+				]
+			: unitAbilities;
 
 		const unitModels = importModels(
 			composition.get(id) ?? [],
@@ -125,7 +145,7 @@ export function buildCatalogue(
 		);
 
 		const read = importAbilities(
-			unitAbilities,
+			rules,
 			abilityNames,
 			{
 				loadout: toPlainText(row.loadout ?? ""),
@@ -147,6 +167,15 @@ export function buildCatalogue(
 			...extra.wargear,
 		];
 
+		// Those that inflict mortal wounds go last, so that the others keep their places.
+		const own = [...read.abilities, ...read.mortalWounds];
+		const uncounted = findUncountedAbilities(
+			rules,
+			abilityNames,
+			[...own, ...unitWargear].map(({ name }) => name),
+			unitKeywordNames,
+		);
+
 		const list = factions.get(row.faction_id ?? "") ?? "";
 		const faction = getFaction(list, source);
 
@@ -160,18 +189,14 @@ export function buildCatalogue(
 			models: unitModels,
 			// Weapons that come with wargear go last, so that the others keep their places.
 			weapons: [...weapons, ...extra.weapons],
-			abilities: [
-				...read.abilities,
-				...readAbility("Damaged", toPlainText(row.damaged_description ?? "")),
-				// Those that inflict mortal wounds go last, so that the others keep their places.
-				...read.mortalWounds,
-			],
+			abilities: own,
 			...(unitWargear.length > 0 && { wargear: unitWargear }),
 			leads: (leads.get(id) ?? []).flatMap((lead) => lead.attached_id ?? []),
 			stratagems: (links.get(id) ?? []).flatMap(({ stratagem_id = "" }) =>
 				stratagemIds.has(stratagem_id) ? stratagem_id : [],
 			),
 			...dice(unitAbilities, row.faction_id ?? ""),
+			...(uncounted.length > 0 && { uncounted }),
 		};
 	});
 
@@ -186,7 +211,7 @@ export function buildCatalogue(
 			mergeCopies(units),
 			detachments,
 			allyRules,
-			stratagems,
+			linked,
 			tables.Stratagems,
 		),
 		detachments,

@@ -107,7 +107,7 @@ const UNKNOWN =
  * has …" or "While this model is attached to a unit, other CHARACTER models in this unit have …".
  */
 const FOR_CHARACTERS =
-	/^While (?:an? [a-z ]+ model is leading this unit, that (?:character(?: model)?|model) has|this model is attached to a unit, other character models in this unit have) /i;
+	/^While (?:an? [a-z ]+ model is leading this unit, that (?:character(?: model)?|model) has|this model is (?:attached to|leading) a unit, other character models (?:in this|attached to that) unit have) /i;
 /** Other units, which a rule is about unless it only needs them to be near. */
 const FRIENDLY = /(?<!\bwithin \d+" of (?:an? |one or more )?)\bfriendly\b/;
 /**
@@ -123,7 +123,7 @@ const OWN_CHARACTERISTIC =
 	/\b(the bearer|this model|this unit)'s ([a-z]+) characteristic\b/g;
 /** Words that don't change what a rule does once the known phrases are removed. */
 const FILLER =
-	/\b(?:and|have|has|also|all(?: other)?|can|you|the|(?:of |for )?(?:that attack|those attacks|those weapons)|each time|that targets? an enemy (?:unit|model)|is|as well|in addition|an? move characteristic of \d+"|abilit(?:y|ies)|lone operative|infiltrators|scouts \d+"|deep strike)|[^a-z0-9"]+/g;
+	/\b(?:and|have|has|also|all(?: other)?|can|you|the|(?:of |for )?(?:that attack|those attacks|those weapons)|each time|that targets? an enemy (?:unit|model)|is|as well|in addition|abilit(?:y|ies))|[^a-z0-9"]+/g;
 
 const DEFENSIVE_EFFECTS: Effect["type"][] = [
 	"cover",

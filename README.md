@@ -55,7 +55,7 @@
 
 Each weapon of the attacker takes the same steps as at the table: the attacks, the hit and wound rolls, the saves, the damage and Feel No Pain, with every modifier, re-roll and critical result. Then it starts again with a fresh target, 10,000 times, in a web worker in your browser. That usually takes less than a second, and the same fight always gives the same result.
 
-The core rules are written into the simulation. The units, with their abilities, stratagems and detachments, come from the data export of [Wahapedia](https://wahapedia.ru/), updated every week, and Cogitator reads their rules into effects that the simulation understands. Where the rules leave a choice open, such as when to spend a Command Re-roll, [docs/rules.md](docs/rules.md) says how the app makes it. It leaves out the attacks that the target makes in return, the auras of units nearby, movement and line of sight, and Warhammer Legends units.
+The core rules are written into the simulation. The units, with their abilities, stratagems and detachments, come from the data export of [Wahapedia](https://wahapedia.ru/), updated every week, and Cogitator reads their rules into effects that the simulation understands. Where the rules leave a choice open, such as when to spend a Command Re-roll, [docs/rules.md](docs/rules.md) says how the app makes it. It leaves out the attacks that the target makes in return, the auras of units nearby, movement and line of sight, and Warhammer Legends units. A few rules that work like no others aren't counted either, and the settings of a unit name those that could change its fight.
 
 ## Running it yourself
 

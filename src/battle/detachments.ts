@@ -4,6 +4,7 @@ import type {
 	Detachment,
 	Enhancement,
 	UnitAbility,
+	UnitKeywords,
 } from "@/catalogue/types";
 import { isForAttack } from "@/simulation/effects";
 import type { AttackType } from "@/simulation/types";
@@ -193,7 +194,7 @@ export function getUnitRules(
  */
 export function getHolders(
 	unit: BattleUnit,
-	ability: UnitAbility,
+	ability: UnitKeywords & Pick<Ability, "single" | "leading">,
 	keywords: ReadonlyMap<string, string[]>,
 	bearer?: BattlePart,
 ): BattlePart[] {

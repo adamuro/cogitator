@@ -251,7 +251,7 @@ const TIMINGS: [RegExp, Condition, MortalWounds["after"]?][] = [
 	],
 	[/\bstruck by\b/i, { attack: "ranged" }, "attacks"],
 	[
-		/(?<!opponent's )\bFight phase\b|\bselected to fight\b/i,
+		/(?<!opponent's )\bFight phase\b|\bselected to fight\b|\beach time th(?:is|e) (?:unit|model|bearer)(?:'s unit)? fights?\b/i,
 		{ attack: "melee" },
 	],
 	[/\byour Shooting phase\b/i, { attack: "ranged" }],

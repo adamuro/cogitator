@@ -35,6 +35,11 @@ const FRIENDLY: Rewording[] = [
 		),
 		"If this unit is selected, $<rest>",
 	],
+	// "That unit is shrouded: …, friendly shrouded units more than 12" from that enemy unit have Stealth"
+	[
+		/(?<=\bthis unit is shrouded\b.*)\bfriendly shrouded units\b/gi,
+		"this unit",
+	],
 ];
 
 /** "PALADIN SQUAD models in this unit", which are the datasheet's own models, but not a character who leads them. */
@@ -63,6 +68,11 @@ const FRIENDLY_ATTACKS: Rewording[] = [
 			`\\bfriendly ${NAMES} units' (?=(?:[^ ]+ )?attacks that target that enemy unit\\b)`,
 			"giu",
 		),
+		"this unit's ",
+	],
+	// Anyone's attacks, so those of this unit too.
+	[
+		/(?<=\bselect one (?:visible )?enemy unit\b.*(?:^|[.,:] ))(?=(?:melee |ranged )?attacks that target that (?:enemy )?unit (?:can|have) )/gi,
 		"this unit's ",
 	],
 ];
@@ -112,6 +122,11 @@ const OTHER_WORDS: [pattern: RegExp, known: string][] = [
 	[
 		/\b((?:add|subtract) \d (?:to|from)) that attack's ([a-z ]+?) characteristic\b/gi,
 		"$1 the $2 characteristic of that attack",
+	],
+	// "Ranged weapons models in this unit are equipped with"
+	[
+		new RegExp(`\\b(weapons) (${OWN_UNIT}) (?:are|is) equipped with\\b`, "gi"),
+		"$1 equipped by $2",
 	],
 	// Attacks of enemy models, such as "melee weapons equipped by enemy models … while targeting this model's unit".
 	[
@@ -177,6 +192,11 @@ const OTHER_WORDS: [pattern: RegExp, known: string][] = [
 		/\+\d+ (A) for each model embarked within this unit \(to a maximum of (\+\d+) A ?\)/g,
 		"$2 $1 if it's fully loaded",
 	],
+	// "One model with this ability can use it …. If it does, … ranged weapons equipped by that model have …"
+	[
+		/(?<=\bone model with this ability can use it\b.*\bequipped by )that model\b/gi,
+		"this model",
+	],
 	// All of the datasheet's models, but not a character who leads them.
 	[/\bnon- ?CHARACTER models in this unit\b/g, "this model"],
 	// "Select one of the following abilities: [SUSTAINED HITS 1]; [LETHAL HITS]. … weapons … have that selected ability."
@@ -227,8 +247,9 @@ const IGNORED_LIST =
 /** An enemy unit that can't have cover, which is only known to matter while this unit shoots at it. */
 const NO_COVER =
 	/(?:that|the selected) (?:enemy )?unit cannot have the benefit of cover/gi;
-/** What rules do once the unit has shot only helps the attacks that come after. */
-const AFTER_SHOOTING = /\b(?:has|have) shot\b|\bhit by\b|after resolving/i;
+/** What rules do once the unit has shot, unlike "until this unit has shot", only helps the attacks that come after. */
+export const AFTER_SHOOTING =
+	/(?<!\buntil [^.:;]*)\b(?:has|have) shot\b|\bhit by\b|after resolving/i;
 
 const THAT_UNIT = /\bthat unit\b/gi;
 /** Mentions of units that aren't this one, which "that unit" could be, but not "a model in that unit". */

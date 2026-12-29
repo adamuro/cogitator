@@ -408,10 +408,7 @@ export function readStratagem(
 	const name = toRuleName(row.name ?? "");
 	const phase = row.phase ?? "";
 	const cp = Number.parseInt(row.cp_cost ?? "", 10) || 0;
-	const text = toPlainText(row.description ?? "");
-	const when = text.match(/WHEN:(.*?)TARGET:/)?.[1] ?? "";
-	const effect =
-		text.match(/EFFECT:(.*?)(?:RESTRICTIONS:|$)/)?.[1]?.trim() ?? "";
+	const { when, target, effect } = splitStratagem(row);
 
 	const turn = readTurn(row.turn ?? "");
 	const toKeywords: ToKeywords = (names) =>
@@ -431,7 +428,6 @@ export function readStratagem(
 
 	const inflicted = readInflicted(name, when, effect, cp, toKeywords);
 	const isShooting = /^shooting phase$/i.test(phase);
-	const target = text.split("EFFECT:")[0] ?? "";
 	if (inflicted.length > 0) {
 		const isCharge = /charge/i.test(phase);
 		return {
@@ -478,6 +474,16 @@ export function readStratagem(
 		...keywords,
 		...(forCharacter && { forCharacter }),
 		versions,
+	};
+}
+
+/** The parts of a stratagem: when it's used, which unit it targets, with when, and what it does. */
+export function splitStratagem({ description = "" }: Row<"Stratagems">) {
+	const text = toPlainText(description);
+	return {
+		when: text.match(/WHEN:(.*?)TARGET:/)?.[1] ?? "",
+		target: text.split("EFFECT:")[0] ?? "",
+		effect: text.match(/EFFECT:(.*?)(?:RESTRICTIONS:|$)/)?.[1]?.trim() ?? "",
 	};
 }
 

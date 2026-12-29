@@ -147,6 +147,10 @@ describe("abilities", () => {
 			{ when: { attack: "melee" } },
 		],
 		[
+			"Each time this model's unit fight, select one enemy unit and",
+			{ when: { attack: "melee" } },
+		],
+		[
 			"At the end of the Fight phase, select one enemy unit and",
 			{ when: { attack: "melee" }, after: "attacks" } as Partial<Effect>,
 		],

@@ -9,6 +9,8 @@ import type { Figure } from "./figures";
 
 /** The bar covers the bottom of the screen, so the result has to come above it to be in view, in pixels. */
 const BAR_ROOM = 96;
+/** More than any page is tall, in pixels. */
+const ALL_ABOVE = 1_000_000;
 /** The room above the card once the page has scrolled to it, in pixels. */
 const CARD_MARGIN = 12;
 
@@ -39,16 +41,15 @@ export function ResultBar({
 		setIsMounted(true);
 		const element = target.current;
 		if (!element) return;
+		// The bar isn't for players who have scrolled past the result, to the charts below it, so everything above the
+		// screen counts as in view. A jump past the result, such as to the end of the page, would go unnoticed otherwise,
+		// because the result is out of view before it and after it.
 		const observer = new IntersectionObserver(
-			([entry]) => {
-				if (!entry) return;
-				const bottom = entry.rootBounds?.bottom ?? window.innerHeight;
-				// Not once the player has scrolled past the result, to the charts below it.
-				setIsAway(
-					!entry.isIntersecting && entry.boundingClientRect.top >= bottom,
-				);
+			(entries) => {
+				const latest = entries.at(-1);
+				if (latest) setIsAway(!latest.isIntersecting);
 			},
-			{ rootMargin: `0px 0px -${BAR_ROOM}px 0px` },
+			{ rootMargin: `${ALL_ABOVE}px 0px -${BAR_ROOM}px 0px` },
 		);
 		observer.observe(element);
 		return () => observer.disconnect();

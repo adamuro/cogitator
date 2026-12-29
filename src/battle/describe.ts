@@ -1,4 +1,9 @@
-import type { Ability, Unit, UnitAbility } from "@/catalogue/types";
+import type {
+	Ability,
+	ListedAbility,
+	Unit,
+	UnitAbility,
+} from "@/catalogue/types";
 import type {
 	Condition,
 	Effect,
@@ -180,17 +185,73 @@ function toAbilityKey(name: string): string {
 }
 
 /**
- * Describes what the app uses of an ability that a datasheet lists, in the app's own words. Missing if the ability
- * doesn't change a fight, or if its name already says what it does, as that of Stealth does.
+ * What the app uses of abilities that aren't among those of a unit, since it has them elsewhere, such as in the weapons,
+ * or whose effects would only repeat their name, as those of Stealth would.
  */
-export function describeListedAbility(
-	{
-		abilities,
-		wargear = [],
-		armyRules = [],
-	}: Pick<Unit, "abilities" | "wargear" | "armyRules">,
-	name: string,
+const ELSEWHERE: Record<ListedAbility["kind"], Record<string, string>> = {
+	core: {
+		Leader: "Can join a unit",
+		Stealth: "Benefit of cover, even against Ignores Cover",
+		Support: "Can join a unit",
+	},
+	faction: { "Acts of Faith": "Miracle dice in place of rolls" },
+	datasheet: {
+		"Attached Unit": "Characters can join it",
+		"DS8 Support Turret": "Adds a weapon",
+		"MV15 Gun Drone": "Adds a weapon",
+	},
+	wargear: {
+		Conversion: "Critical hits on 4+ beyond half range",
+		"Recon Drone": "Adds a weapon",
+	},
+};
+
+/** The rules of a unit that its full profile is about. */
+type Rules = Pick<Unit, "abilities" | "wargear" | "armyRules" | "uncounted">;
+
+/** The abilities that a datasheet lists, by whether they count. */
+interface SortedAbilities {
+	/** With what the app uses of them. */
+	counted: (ListedAbility & { description: string })[];
+	/** With whether they could change a fight, as far as the import can tell. */
+	others: (ListedAbility & { matters: boolean })[];
+}
+
+/**
+ * Tells the abilities of a datasheet that count from the others. Both keep its order, except that the others start with
+ * those that could change a fight.
+ */
+export function sortListedAbilities(
+	rules: Rules,
+	abilities: ListedAbility[],
+): SortedAbilities {
+	const missed = new Set(
+		rules.uncounted?.map(({ name }) => toAbilityKey(name)),
+	);
+	const counted: SortedAbilities["counted"] = [];
+	const others: SortedAbilities["others"] = [];
+	for (const ability of abilities) {
+		const description = describeListedAbility(rules, ability);
+		if (description) counted.push({ ...ability, description });
+		else {
+			const matters = missed.has(toAbilityKey(ability.name));
+			others.push({ ...ability, matters });
+		}
+	}
+	others.sort((a, b) => Number(b.matters) - Number(a.matters));
+	return { counted, others };
+}
+
+/** Describes what the app uses of an ability that a datasheet lists, in the app's own words, if it counts. */
+function describeListedAbility(
+	{ abilities, wargear = [], armyRules = [] }: Rules,
+	{ kind, name }: ListedAbility,
 ): string | undefined {
+	const [, feelNoPain] = name.match(/^Feel No Pain (\d\+)$/) ?? [];
+	if (feelNoPain) return `Ignores lost wounds on ${feelNoPain}`;
+	const elsewhere = ELSEWHERE[kind][name];
+	if (elsewhere) return elsewhere;
+
 	const key = toAbilityKey(name);
 	const isIt = (other: { name: string }) => toAbilityKey(other.name) === key;
 	const own = [
@@ -201,7 +262,7 @@ export function describeListedAbility(
 		describeAbilities(own.filter(({ characters }) => !characters)),
 		...own.filter(({ characters }) => characters).map(describeAbility),
 		...armyRules.filter(isIt).map((rule) => describeAbilities(rule.abilities)),
-	].filter((description) => description && toAbilityKey(description) !== key);
+	].filter(Boolean);
 	return [...new Set(descriptions)].join(", ") || undefined;
 }
 

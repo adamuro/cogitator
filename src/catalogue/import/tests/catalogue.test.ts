@@ -303,6 +303,57 @@ describe("abilities that inflict mortal wounds", () => {
 	});
 });
 
+test("rules that can change a fight are named if the import doesn't understand them", () => {
+	const change = "you can change one Hit roll for this unit to a 6.";
+	const { units, detachments, stratagems } = buildCatalogue(
+		createTables({
+			Datasheets_abilities: [
+				{
+					datasheet_id: "1",
+					type: "Datasheet",
+					name: "Luck",
+					description: change,
+				},
+				{
+					datasheet_id: "1",
+					type: "Datasheet",
+					name: "Aim",
+					description: "This unit's attacks have [LETHAL HITS].",
+				},
+			],
+			Detachments: [{ id: "host", faction_id: "SM", name: "Host" }],
+			Detachment_abilities: [
+				{ detachment_id: "host", name: "Fate", description: change },
+			],
+			Stratagems: [
+				{
+					id: "7",
+					detachment_id: "host",
+					name: "CHANCE",
+					description: `WHEN: Fight phase. TARGET: One unit from your army. EFFECT: ${change}`,
+				},
+			],
+			Datasheets_stratagems: [{ datasheet_id: "1", stratagem_id: "7" }],
+		}),
+	);
+
+	expect(units[0]).toMatchObject({
+		abilities: [{ name: "Aim" }],
+		uncounted: [{ name: "Luck", side: "attack" }],
+		stratagems: ["7"],
+	});
+	expect(detachments[0]).toMatchObject({
+		abilities: [],
+		uncounted: [
+			{ name: "Fate", side: "attack" },
+			{ name: "Chance", side: "attack", attack: "melee", stratagem: "7" },
+		],
+	});
+	expect(stratagems).toEqual([]);
+	// Most units have none.
+	expect(importUnit()).not.toHaveProperty("uncounted");
+});
+
 describe("dice that replace rolls", () => {
 	const rule =
 		"Keep your Miracle dice to one side - this is your Miracle dice pool. Before making a dice roll, select one of the dice from your Miracle dice pool to substitute that dice roll.";
@@ -332,23 +383,51 @@ describe("dice that replace rolls", () => {
 	});
 });
 
-test("big models fight worse while they're damaged", () => {
-	const [datasheet] = createTables().Datasheets;
-	const damaged_description =
-		"While this model has 1-4 wounds remaining, each time this model makes an attack, subtract 1 from the Hit roll.";
+describe("a big model that's damaged", () => {
+	const importDamaged = (change: string) => {
+		const [datasheet] = createTables().Datasheets;
+		const damaged_description = `While this model has 1-4 wounds remaining, ${change}`;
+		return importUnit({ Datasheets: [{ ...datasheet, damaged_description }] });
+	};
+	const damaged = {
+		name: "Damaged",
+		side: "attack",
+		single: true,
+		optional: true,
+	};
 
-	expect(
-		importUnit({ Datasheets: [{ ...datasheet, damaged_description }] })
-			.abilities,
-	).toEqual([
-		{
-			name: "Damaged",
-			side: "attack",
-			effects: [{ type: "hitRoll", value: -1 }],
-			single: true,
-			optional: true,
-		},
-	]);
+	test("mostly fights worse", () => {
+		const { abilities } = importDamaged(
+			"each time this model makes an attack, subtract 1 from the Hit roll.",
+		);
+
+		expect(abilities).toEqual([
+			{ ...damaged, effects: [{ type: "hitRoll", value: -1 }] },
+		]);
+	});
+
+	test("can fight better with one of its weapons", () => {
+		const { abilities } = importDamaged(
+			"add 2 to the Attacks characteristic of this model's plasma gun.",
+		);
+
+		expect(abilities).toEqual([
+			{
+				...damaged,
+				weapon: "Plasma gun",
+				effects: [{ type: "attacks", value: 2, when: { attack: "ranged" } }],
+			},
+		]);
+	});
+
+	test("can change its fights in a way that isn't counted", () => {
+		const { abilities, uncounted } = importDamaged(
+			"the Attacks characteristics of all of its weapons are halved.",
+		);
+
+		expect(abilities).toEqual([]);
+		expect(uncounted).toEqual([{ name: "Damaged", side: "attack" }]);
+	});
 });
 
 describe("weapons", () => {

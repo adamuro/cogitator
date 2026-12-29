@@ -41,6 +41,8 @@ interface AttackerProps {
 	taken: ReadonlyMap<string, string>;
 	/** Those that the army of the unit is organised in. */
 	detachments: BattleDetachment[];
+	/** Whether other units attack the same target. */
+	hasOthers: boolean;
 	/** The colours of the weapons in the charts. Missing while the charts are about several attackers. */
 	colors?: ColorSlots;
 	onChange: (unit: BattleUnit) => void;
@@ -61,6 +63,7 @@ export function Attacker({
 	stratagem,
 	taken,
 	detachments,
+	hasOthers,
 	colors,
 	onChange,
 	onChangeType,
@@ -96,6 +99,7 @@ export function Attacker({
 				stratagem={stratagem}
 				taken={taken}
 				detachments={detachments}
+				hasOthers={hasOthers}
 				onChangeStratagem={onChangeStratagem}
 				onChangeDetachments={onChangeDetachments}
 			/>
@@ -112,7 +116,7 @@ export function Attacker({
 				}
 			/>
 			<Wargear {...shared} side="attack" />
-			<Abilities {...shared} side="attack" />
+			<Abilities {...shared} side="attack" hasOthers={hasOthers} />
 			<ArmyRules
 				{...shared}
 				side="attack"

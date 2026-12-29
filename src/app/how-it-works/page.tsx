@@ -142,6 +142,11 @@ export default function HowItWorks() {
 						as a modifier.
 					</li>
 					<li>Movement, line of sight, objectives and battle-shock.</li>
+					<li>
+						Some rules that work like no others. Where one of them could change
+						the fight, the settings of the unit name it after{" "}
+						<Term>Not counted</Term>.
+					</li>
 					<li>Warhammer Legends units.</li>
 				</ul>
 			</TextSection>

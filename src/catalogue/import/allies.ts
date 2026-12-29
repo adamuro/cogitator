@@ -120,7 +120,7 @@ export function limitAllies(
 	units: Unit[],
 	detachments: Detachment[],
 	rules: AllyRule[],
-	stratagems: Stratagem[],
+	stratagems: Pick<Stratagem, "id" | "detachment">[],
 	rows: Row<"Stratagems">[],
 ): Unit[] {
 	const sources = new Map(stratagems.map(({ id, ...rest }) => [id, rest]));

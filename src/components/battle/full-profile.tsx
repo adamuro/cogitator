@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronUp, Info } from "lucide-react";
+import { Ban, ChevronUp, Info } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
-import { describeListedAbility, formatKeyword } from "@/battle/describe";
+import { formatKeyword, sortListedAbilities } from "@/battle/describe";
 import type {
 	ListedAbility,
 	ModelProfile,
@@ -506,41 +506,96 @@ interface AbilitiesProps {
 	abilities?: ListedAbility[];
 }
 
-/** The abilities by their names, with what the app uses of them in its own words. */
+/**
+ * The abilities by their names. Those that count come first, with what the app uses of them in its own words. The others
+ * are apart from them, where those that could change a fight stand out.
+ */
 function Abilities({ unit, abilities }: AbilitiesProps) {
+	const id = useId();
 	if (!abilities) {
 		return <p className="text-sm text-muted-foreground">Not available</p>;
 	}
+	const { counted, others } = sortListedAbilities(unit, abilities);
 	return (
 		<>
-			<ul className="divide-y text-sm">
-				{abilities.map(({ kind, name }) => {
-					const description = describeListedAbility(unit, name);
-					return (
-						<li
+			{counted.length > 0 && (
+				<ul className="divide-y text-sm">
+					{counted.map(({ kind, name, description }) => (
+						<AbilityRow
 							key={`${kind} ${name}`}
-							className="flex items-baseline justify-between gap-3 py-2 leading-tight first:pt-0"
+							kind={kind}
+							className="py-2 first:pt-0"
 						>
-							<div className="min-w-0">
-								<span className="font-medium">{name}</span>
-								{description && (
-									<p className="mt-1 leading-snug text-muted-foreground">
-										{description}
-									</p>
+							<span className="font-medium">{name}</span>
+							<p className="mt-1 leading-snug text-muted-foreground">
+								{description}
+							</p>
+						</AbilityRow>
+					))}
+				</ul>
+			)}
+			{others.length > 0 && (
+				<div
+					className={cn(
+						"rounded-lg bg-muted px-3 pt-2.5 pb-1.5 text-muted-foreground",
+						counted.length > 0 && "mt-2",
+					)}
+				>
+					<h4 id={id} className="mb-1 flex items-center gap-1.5 text-xs">
+						<Ban className="size-3" />
+						Not counted
+					</h4>
+					<ul aria-labelledby={id} className="text-sm">
+						{others.map(({ kind, name, matters }) => (
+							<AbilityRow
+								key={`${kind} ${name}`}
+								kind={kind}
+								className="py-1.5"
+							>
+								<span className={cn(matters && "font-medium text-foreground")}>
+									{name}
+								</span>
+								{matters && (
+									<p className="mt-0.5 text-xs">Could change a fight</p>
 								)}
-							</div>
-							<span className="shrink-0 text-xs text-muted-foreground">
-								{KINDS[kind]}
-							</span>
-						</li>
-					);
-				})}
-			</ul>
-			<p className="border-t pt-2 text-xs text-muted-foreground">
+							</AbilityRow>
+						))}
+					</ul>
+				</div>
+			)}
+			<p
+				className={cn(
+					"text-xs text-muted-foreground",
+					others.length > 0 ? "mt-3" : "border-t pt-2",
+				)}
+			>
 				Only what Cogitator counts is described. The full rules are in the
 				codex.
 			</p>
 		</>
+	);
+}
+
+interface AbilityRowProps {
+	kind: ListedAbility["kind"];
+	className: string;
+	/** The name, and what there is to say about it. */
+	children: ReactNode;
+}
+
+function AbilityRow({ kind, className, children }: AbilityRowProps) {
+	return (
+		<li
+			className={cn(
+				"flex items-baseline justify-between gap-3 leading-tight",
+				className,
+			)}
+		>
+			<div className="min-w-0">{children}</div>
+			<span className="shrink-0 text-xs text-muted-foreground">
+				{KINDS[kind]}
+			</span>
+		</li>
 	);
 }
 

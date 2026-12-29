@@ -221,21 +221,9 @@ export function readArmyRule(name: string, description: string): UnitAbility[] {
 		description,
 	);
 	const marks = readMarks(text);
-	const sentences = splitSentences(
+	const parts = splitByUnits(
 		marks.length > 0 ? rewriteMarks(text, marks) : text,
 	);
-	// Sentences before the first that names units, such as "select one of the following abilities", are about them.
-	const parts: { units?: UnitKeywords; text: string }[] = [];
-	for (const sentence of sentences) {
-		const found = findUnits(sentence);
-		const last = parts.at(-1);
-		if (last && !(found && last.units)) {
-			last.text += ` ${sentence}`;
-			last.units ??= found;
-		} else {
-			parts.push({ units: found, text: sentence });
-		}
-	}
 	// Once the rule offers a choice, what it says about other units is part of that choice too.
 	let isChoice = false;
 	let isOneOf = marks.length > 0;
@@ -269,6 +257,25 @@ export function readArmyRule(name: string, description: string): UnitAbility[] {
 	return isChoiceOfOne
 		? different
 		: different.map(({ alternative: _, ...ability }) => ability);
+}
+
+/** Splits a rule into parts that are each about the units that their first sentence names, if the rule names any. */
+export function splitByUnits(
+	description: string,
+): { units?: UnitKeywords; text: string }[] {
+	const parts: { units?: UnitKeywords; text: string }[] = [];
+	for (const sentence of splitSentences(description)) {
+		const found = findUnits(sentence);
+		const last = parts.at(-1);
+		// Sentences before the first that names units, such as "select one of the following abilities", are about them.
+		if (last && !(found && last.units)) {
+			last.text += ` ${sentence}`;
+			last.units ??= found;
+		} else {
+			parts.push({ units: found, text: sentence });
+		}
+	}
+	return parts;
 }
 
 /**
@@ -475,11 +482,11 @@ function readInflicted(name: string, description: string): UnitAbility[] {
  * (excluding TERMINATOR models) only", "Big Mek with Shokk Attack Gun model only" or "HERETIC ASTARTES model with the
  * Deep Strike ability only", which leaves out what comes after the models.
  */
-function readBearer(sentence: string): UnitKeywords | undefined {
+export function readBearer(sentence: string): UnitKeywords | undefined {
 	const excluded = /\(excluding ([^)]*)\)/.exec(sentence)?.[1];
 	// "Kroot Flesh Shaper only" is about the model too.
 	const { names, noun = "model" } =
-		/^(?:friendly )?(?<names>[^.]+?)(?: (?<noun>units?|models?)(?: with [^.]+)?)? only\.?$/iu.exec(
+		/^(?:friendly )?(?<names>[^.]+?)(?: (?<noun>units?|models?)(?: (?:equipped )?with [^.]+)?)? only\.?$/iu.exec(
 			sentence.replace(/ ?\(excluding [^)]*\)/, ""),
 		)?.groups ?? {};
 	return names === undefined
@@ -556,7 +563,7 @@ const BEARER_AURA =
  * Calls the units that a sentence is about "this unit", so that it reads like a rule of a datasheet, and so is "that
  * unit" unless it's an enemy unit.
  */
-function toThisUnit(sentence: string): string {
+export function toThisUnit(sentence: string): string {
 	const named = UNITS.reduce(
 		(text, pattern) =>
 			text.replace(

@@ -1,0 +1,53 @@
+name: Check unit rules
+
+# Fails if the site counts less of a rule than at the last run, so that GitHub sends an email. Wahapedia can reword a rule
+# so that the import doesn't understand it any more. Every deployment brings the latest data, not only the weekly update,
+# so this looks at the units that the site has. The page of the run shows the rules.
+on:
+  schedule:
+    - cron: "17 9 * * *" # Every day at 09:17 UTC, after the updates
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # They're in the cache of the workflows, since the project doesn't commit any data. It keeps what's used once a week.
+      - name: Get the units of the last run
+        uses: actions/cache/restore@v6
+        with:
+          path: site-units.json
+          key: site-units-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: site-units-
+
+      # The first run has nothing to compare them with but themselves.
+      - name: Download the units of the site
+        id: download
+        run: |
+          if [ -f site-units.json ]; then mv site-units.json last-units.json; fi
+          curl --fail --silent --show-error --retry 5 --compressed --output site-units.json https://www.cogitator.pro/units.json
+          if [ ! -f last-units.json ]; then cp site-units.json last-units.json; fi
+
+      - name: Compare the rules
+        shell: bash
+        run: npm run --silent compare-units -- last-units.json site-units.json 2>&1 | tee "$GITHUB_STEP_SUMMARY"
+
+      # Also if a rule is lost, so that the next run doesn't say it again.
+      - name: Keep the units for the next run
+        if: ${{ !cancelled() && steps.download.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: site-units.json
+          key: site-units-${{ github.run_id }}-${{ github.run_attempt }}

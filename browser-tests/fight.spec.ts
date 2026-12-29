@@ -37,6 +37,11 @@ const SHOOTING: SharedFight = {
 	u: [[EXAMPLE_IDS.attacker], ["nobz"]],
 	g: [null, null],
 };
+/** The same with a second attacker. */
+const WITH_BOYZ: SharedFight = {
+	...SHOOTING,
+	a: [{ v: 1, u: [["boyz"], null], g: [null, null] }],
+};
 
 test("two units fight, and the fight is still there the next time", async ({
 	page,
@@ -130,11 +135,7 @@ test("the last fight's result doesn't wait for the units, which phones only ask 
 /** Links to a fight with one attacker and to one with several, each with what the browser would play it out from. */
 const LINKS: [name: string, SharedFight, needed: string][] = [
 	["Hellblaster Squad vs Nobz", SHOOTING, "fight"],
-	[
-		"Hellblaster Squad, Boyz vs Nobz",
-		{ ...SHOOTING, a: [{ v: 1, u: [["boyz"], null], g: [null, null] }] },
-		"attackers",
-	],
+	["Hellblaster Squad, Boyz vs Nobz", WITH_BOYZ, "attackers"],
 ];
 
 for (const [name, fight, needed] of LINKS) {
@@ -405,6 +406,81 @@ test("the settings of a unit change the result", async ({ page }) => {
 	await expect
 		.poll(async () => Number.parseFloat(await read(slain)))
 		.toBeGreaterThan(before);
+});
+
+test("phones show the result at the bottom of the screen while it's further down the page", async ({
+	page,
+	isMobile,
+}) => {
+	// While it's out of sight, it's still on the page, but inert.
+	const bar = page.locator("button:not([inert])", {
+		hasText: "Go to the result",
+	});
+	const slain = getFigure(page, "models slain on average");
+	/** Moves the page in one step, as the End key does, so that the result is never in view on the way. */
+	const jump = (to: "start" | "end") =>
+		page.evaluate((to) => {
+			const top = to === "end" ? document.body.scrollHeight : 0;
+			window.scrollTo({ top, behavior: "instant" });
+		}, to);
+	await openFight(page);
+	await expect(bar).toBeHidden();
+	await showPanel(page, "attacker");
+	await jump("start");
+	await expect(bar).toBeVisible({ visible: isMobile });
+
+	await jump("end");
+	await expect(bar).toBeHidden();
+	await jump("start");
+	await expect(bar).toBeVisible({ visible: isMobile });
+	if (!isMobile) return;
+
+	await expect(slain).not.toBeInViewport();
+	await bar.click();
+	await expect(slain).toBeInViewport();
+	await expect(bar).toBeHidden();
+});
+
+test("the settings and the full profile of a unit name the rules that aren't counted", async ({
+	page,
+}) => {
+	const nameUncounted = (names: string) =>
+		page.getByText(`Not counted: ${names}`, { exact: true });
+	await openFight(page);
+	await showPanel(page, "attacker");
+	await expect(nameUncounted("Spare Cells")).toBeVisible();
+	// It's a rule for shooting.
+	await page.getByRole("button", { name: "Fighting", exact: true }).click();
+	await expect(nameUncounted("Spare Cells")).toBeHidden();
+
+	await page
+		.getByRole("button", { name: "Choose a detachment" })
+		.first()
+		.click();
+	await page.getByRole("option", { name: "Firestorm Assault Force" }).click();
+	await expect(nameUncounted("Trial by Fire")).toBeVisible();
+	await page.keyboard.press("Escape");
+
+	await page
+		.getByRole("button", { name: "Full profile of Hellblaster Squad" })
+		.click();
+	const profile = getWindow(page, "Hellblaster Squad");
+	await profile.getByRole("button", { name: "Abilities" }).click();
+	await expect(profile.getByRole("listitem")).toHaveText([
+		/^Attached Unit/,
+		/^Spare Cells.*Could change a fight/,
+		/^Marked Target.*Could change a fight/,
+		/^Deep Strike/,
+	]);
+	await expect(
+		profile.getByRole("list", { name: "Not counted" }).getByRole("listitem"),
+	).toHaveCount(3);
+	await profile.getByRole("button", { name: "Close" }).click();
+
+	// What only helps other units matters once there are some.
+	await openLink(page, getFightPath(await encodeFight(WITH_BOYZ)));
+	await showPanel(page, "attacker");
+	await expect(nameUncounted("Spare Cells, Marked Target")).toBeVisible();
 });
 
 test("a saved fight opens again after another one", async ({ page }) => {

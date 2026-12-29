@@ -121,6 +121,17 @@ export interface Ability {
 	weapon?: string;
 }
 
+/** A rule that can change a fight, but that the app doesn't count. */
+export interface UncountedRule {
+	name: string;
+	/** Whether it's about the unit's own attacks or about those that target it, like an ability. */
+	side: Ability["side"];
+	/** Missing if it can be about both types of attacks. */
+	attack?: AttackType;
+	/** Whether it only helps other units, such as those that attack the same enemy unit after this one has shot. */
+	forOthers?: boolean;
+}
+
 /** Something other than a weapon that models can take as well, such as a drone or a shield generator. */
 export interface Wargear {
 	name: string;
@@ -179,10 +190,12 @@ export interface Unit {
 	armyRules?: ArmyRule[];
 	/** The ids of the units that this unit can lead or support. */
 	leads: string[];
-	/** The ids of the stratagems of detachments that can be used on it, out of those in the catalogue. */
+	/** The ids of the stratagems of detachments that can be used on it, including those that aren't counted. */
 	stratagems: string[];
 	/** The dice that its army keeps to use instead of rolling, such as "Miracle dice". */
 	dice?: string;
+	/** The rules of its datasheet that aren't among its abilities, although they can change a fight. */
+	uncounted?: UncountedRule[];
 }
 
 /** A rule that the units of an army share, such as "Dark Pacts" or "Voice of Command". */
@@ -212,6 +225,16 @@ export interface Detachment {
 	gains?: (ArmyRule & UnitKeywords)[];
 	/** The names of the army's rules that units don't have with it, or that its own rule includes. */
 	loses?: string[];
+	/** Its rules, enhancements and stratagems that aren't in the catalogue, although they can change a fight. */
+	uncounted?: UncountedDetachmentRule[];
+}
+
+/** Something of a detachment that isn't counted, with the units that it's for. */
+export interface UncountedDetachmentRule extends UncountedRule, UnitKeywords {
+	/** The id of the stratagem, if it's one, which the units that it can target have among theirs. */
+	stratagem?: string;
+	/** Whether it's an enhancement, which only characters can have. */
+	enhancement?: boolean;
 }
 
 /**

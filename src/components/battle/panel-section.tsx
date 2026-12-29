@@ -72,7 +72,10 @@ interface PanelSectionProps {
 	summary?: ReactNode;
 	/** What the player switched on in it, shown while it's closed, since it changes the result. */
 	active?: string[];
-	children: ReactNode;
+	/** The rules that belong in it but aren't counted, which are named whether it's open or closed. */
+	uncounted?: string[];
+	/** Left out if there's nothing to set. */
+	children?: ReactNode;
 }
 
 /** A part of the settings of a unit, under a title that opens and closes it. */
@@ -81,13 +84,27 @@ export function PanelSection({
 	title,
 	summary,
 	active = [],
+	uncounted = [],
 	children,
 }: PanelSectionProps) {
 	const sections = useSections();
 	const isOpen = sections.isOpen(id);
 	const content = useId();
 	const hasSummary = Boolean(summary) || active.length > 0;
+	const note = uncounted.length > 0 && (
+		<p className="-mt-1 px-4 pb-3 text-sm leading-snug text-muted-foreground">
+			Not counted: {uncounted.join(", ")}
+		</p>
+	);
 
+	if (!children) {
+		return (
+			<section className="rounded-xl bg-card">
+				<h3 className="px-4 py-3 leading-tight font-semibold">{title}</h3>
+				{note}
+			</section>
+		);
+	}
 	return (
 		<section className="relative rounded-xl bg-card">
 			{/* All of a closed section can be pressed, and only the title of an open one. */}
@@ -130,6 +147,7 @@ export function PanelSection({
 			<Collapse id={content} isOpen={isOpen}>
 				<div className="px-4 pt-1 pb-4">{children}</div>
 			</Collapse>
+			{note}
 		</section>
 	);
 }

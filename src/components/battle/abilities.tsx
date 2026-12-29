@@ -1,8 +1,10 @@
 import { describeAbility } from "@/battle/describe";
 import { listActive } from "@/battle/rules";
 import type { BattleAbility, BattleUnit } from "@/battle/types";
+import { listUncountedAbilities } from "@/battle/uncounted";
 import { getDatasheetAbilities, groupByPart, replaceItem } from "@/battle/unit";
 import { Switch } from "@/components/ui/switch";
+import { useDatasheets } from "@/hooks/catalogue";
 import type { AttackType } from "@/simulation/types";
 import { PanelSection } from "./panel-section";
 
@@ -11,6 +13,8 @@ interface AbilitiesProps {
 	side: BattleAbility["side"];
 	/** Missing for a defender that's attacked in both ways. */
 	attackType?: AttackType;
+	/** Whether other units attack the same target. */
+	hasOthers?: boolean;
 	onChange: (unit: BattleUnit) => void;
 }
 
@@ -19,15 +23,23 @@ export function Abilities({
 	unit,
 	side,
 	attackType,
+	hasOthers,
 	onChange,
 }: AbilitiesProps) {
 	const abilities = getDatasheetAbilities(unit, side, attackType);
-	if (abilities.length === 0) return null;
+	const uncounted = listUncountedAbilities(unit, useDatasheets(), {
+		side,
+		attackType,
+		hasOthers,
+	});
+	const shared = { id: "abilities", title: "Abilities", uncounted } as const;
+	if (abilities.length === 0) {
+		return uncounted.length > 0 && <PanelSection {...shared} />;
+	}
 
 	return (
 		<PanelSection
-			id="abilities"
-			title="Abilities"
+			{...shared}
 			active={listActive(
 				abilities.map((ability) => ({ ability, active: ability.active })),
 				attackType,

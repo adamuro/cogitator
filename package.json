@@ -19,6 +19,7 @@
 		"check-site": "playwright test --config playwright.site.config.ts",
 		"check:unsafe": "biome check --write --unsafe .",
 		"check:write": "biome check --write .",
+		"compare-units": "tsx scripts/compare-units.ts",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
 		"db:push": "drizzle-kit push",

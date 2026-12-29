@@ -121,6 +121,10 @@ const HELLBLASTERS = createSquad({
 		arm("Close combat weapon", "melee", {}),
 	],
 	stratagems: ["storm-of-fire"],
+	uncounted: [
+		{ name: "Spare Cells", side: "attack", attack: "ranged" },
+		{ name: "Marked Target", side: "attack", forOthers: true },
+	],
 });
 
 const CAPTAIN = createLeader({
@@ -364,6 +368,7 @@ export const CATALOGUE: Catalogue = {
 			army: "Space Marines",
 			abilities: [],
 			enhancements: [],
+			uncounted: [{ name: "Trial by Fire", side: "attack" }],
 		},
 		{
 			id: "war-horde",
@@ -406,10 +411,18 @@ export const CATALOGUE: Catalogue = {
 export const DETAILS: DetailsCatalogue = {
 	updated: UPDATED,
 	units: Object.fromEntries(
-		UNITS.map(({ id, faction }) => [
+		UNITS.map(({ id, faction, uncounted = [] }) => [
 			id,
 			{
-				abilities: [{ name: "Deep Strike", kind: "core" }],
+				abilities: [
+					{ name: "Deep Strike", kind: "core" },
+					...uncounted.map(({ name }) => ({
+						name,
+						kind: "datasheet" as const,
+					})),
+					// The only one that counts, which the full profile has first.
+					{ name: "Attached Unit", kind: "datasheet" },
+				],
 				factionKeywords: [faction.toUpperCase()],
 			},
 		]),

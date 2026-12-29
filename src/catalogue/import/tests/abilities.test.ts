@@ -100,6 +100,11 @@ describe("abilities that always apply", () => {
 				"While this model is attached to a unit, other CHARACTER models in this unit have Feel No Pain 4+.",
 			),
 		).toEqual(protect(4));
+		expect(
+			read(
+				"While this model is leading a unit, other CHARACTER models attached to that unit have Feel No Pain 4+.",
+			),
+		).toEqual(protect(4));
 	});
 });
 
@@ -462,6 +467,42 @@ describe("attacks", () => {
 		]);
 	});
 
+	test("with weapons that models are equipped with, whichever the rule names first", () => {
+		expect(
+			read(
+				"Ranged weapons models in this unit are equipped with have the [INDIRECT FIRE] ability.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{
+						type: "keyword",
+						value: "INDIRECT FIRE",
+						when: { attack: "ranged" },
+					},
+				],
+			},
+		]);
+	});
+
+	test("with the weapons of the model that uses the ability", () => {
+		expect(
+			read(
+				"Once per turn, one model with this ability can use it. If it does, until the end of the phase, ranged weapons equipped by that model have the [LETHAL HITS] ability.",
+			),
+		).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "keyword", value: "LETHAL HITS", when: { attack: "ranged" } },
+				],
+				single: true,
+				optional: true,
+			},
+		]);
+	});
+
 	test("against the unit that a character leads, whichever it is", () => {
 		expect(
 			read(
@@ -740,6 +781,30 @@ describe("characteristics", () => {
 		]);
 	});
 
+	test("of the models in a unit that improve", () => {
+		const improve = (characteristic: string) =>
+			read(
+				`Improve the ${characteristic} characteristic of models in this unit by 1.`,
+			);
+
+		expect(improve("Toughness")).toEqual([
+			{ side: "defence", effects: [{ type: "toughness", value: 1 }] },
+		]);
+		// Weapons have the skills, and only those of one type use each of them.
+		expect(improve("Weapon Skill")).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "skill", value: 1, when: { attack: "melee" } }],
+			},
+		]);
+		expect(improve("Ballistic Skill")).toEqual([
+			{
+				side: "attack",
+				effects: [{ type: "skill", value: 1, when: { attack: "ranged" } }],
+			},
+		]);
+	});
+
 	test("of the model that has the wargear", () => {
 		expect(read("Add 1 to the bearer's Wounds characteristic.")).toEqual([
 			{
@@ -793,15 +858,23 @@ describe("short wordings", () => {
 		]);
 	});
 
-	test("of a list that starts with what doesn't change a fight", () => {
-		expect(read("This model has: +1 OC and Ld. Feel No Pain 5+.")).toEqual([
-			{
-				side: "defence",
-				effects: [{ type: "feelNoPain", value: 5 }],
-				single: true,
-			},
-		]);
-	});
+	test.each([
+		"This model has: +1 OC and Ld. Feel No Pain 5+.",
+		"This model has: 3 OC. 6+ Ld. Feel No Pain 5+.",
+		'This model has a Move characteristic of 8" and Feel No Pain 5+.',
+		"This model has: Infiltrators. Feel No Pain 5+.",
+	])(
+		"of a list that starts with what doesn't change a fight: %s",
+		(description) => {
+			expect(read(description)).toEqual([
+				{
+					side: "defence",
+					effects: [{ type: "feelNoPain", value: 5 }],
+					single: true,
+				},
+			]);
+		},
+	);
 
 	test("of the Stealth ability, which is more than the benefit of cover", () => {
 		const stealth = { type: "stealth", when: { attack: "ranged" } };
@@ -973,6 +1046,20 @@ describe("rules for friendly units nearby", () => {
 		).toEqual([]);
 	});
 
+	test("can shroud them, which hides them from enemies that aren't near", () => {
+		const shroud = (keyword: string) =>
+			`While a friendly ${keyword} unit is within 3" of this unit, that unit is shrouded: Friendly shrouded units more than 9" from an enemy unit have Stealth.`;
+
+		expect(read(shroud("ADEPTUS ASTARTES"), OWN)).toEqual([
+			{
+				side: "defence",
+				effects: [{ type: "stealth", when: { attack: "ranged" } }],
+				optional: true,
+			},
+		]);
+		expect(read(shroud("NECRONS"), OWN)).toEqual([]);
+	});
+
 	test("can be for the attacks against an enemy unit that the player selects", () => {
 		expect(
 			read(
@@ -982,6 +1069,22 @@ describe("rules for friendly units nearby", () => {
 		).toMatchObject([
 			{ side: "attack", effects: [{ type: "rerollWounds", value: "ones" }] },
 		]);
+	});
+
+	test("can be for anyone's attacks against such a unit, unless this one has shot", () => {
+		const rule =
+			"select one visible enemy unit. Ranged attacks that target that enemy unit have [LETHAL HITS].";
+
+		expect(read(`In your Shooting phase, ${rule}`, OWN)).toEqual([
+			{
+				side: "attack",
+				effects: [
+					{ type: "keyword", value: "LETHAL HITS", when: { attack: "ranged" } },
+				],
+				optional: true,
+			},
+		]);
+		expect(read(`After this unit has shot, ${rule}`, OWN)).toEqual([]);
 	});
 });
 

@@ -6,14 +6,20 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - Links to fights open much faster. The result comes with the page, so phones show it before the rest of Cogitator has loaded, even on a slow connection. ([4d4a381])
 - On phones and tablets, a link to a fight always opens on its result, even if you left your own settings unfolded. The browser's tab has the name of the fight for as long as it's on show. ([4d4a381])
-- Share an army list with a link: the new button next to its name, in My lists, copies the link, or opens the share menu on phones. Whoever opens it sees every unit with its weapons, without an account, and can compare the list with their own or add it to theirs. Import a list takes such a link too.
-- Importing a list that you already have, as a text, a file or a link, opens yours, with the name that you gave it, instead of adding it again.
-- In My lists on phones, the name of a list has a line of its own, so that long ones take less room.
-- Lists can be imported after the connection is gone. Before, their units didn't load until it was back.
-- The Skull Cannon keeps its cannon in lists imported from the Warhammer 40,000 app.
-- A fight that you opened with a link stays as you changed it when you come back from another page, such as How it works. The link opened it again before, without your changes.
+- Share an army list with a link: the new button next to its name, in My lists, copies the link, or opens the share menu on phones. Whoever opens it sees every unit with its weapons, without an account, and can compare the list with their own or add it to theirs. Import a list takes such a link too. ([1efd9cd])
+- Importing a list that you already have, as a text, a file or a link, opens yours, with the name that you gave it, instead of adding it again. ([1efd9cd])
+- In My lists on phones, the name of a list has a line of its own, so that long ones take less room. ([1efd9cd])
+- Lists can be imported after the connection is gone. Before, their units didn't load until it was back. ([1efd9cd])
+- The Skull Cannon keeps its cannon in lists imported from the Warhammer 40,000 app. ([1efd9cd])
+- A fight that you opened with a link stays as you changed it when you come back from another page, such as How it works. The link opened it again before, without your changes. ([1efd9cd])
+- The settings of a unit name the rules that could change its fight but aren't counted, such as the Aspect Shrine Token of Dire Avengers, so that you know what the result leaves out.
+- The full profile of a unit lists the abilities that count first, each with what Cogitator makes of it. Those that aren't counted come last, in a box of their own that starts with those that could change a fight.
+- Three rules that Wahapedia has reworded work again: Warp Rift Firepower of Obliterators, Accelerator Mandible of Canoptek Macrocytes, and Hammer Aflame of Grand Master Voldus, which was also offered for shooting.
+- More rules are counted: those of the Arkanyst Evaluator (Resource Transmutation), the Daemon Prince of Chaos (Prince of Darkness), the Incursor Squad (Divinator-class Auspexes), the Librarian in Phobos Armour (Soul Sight), the Locus (Bodyguard), Mortifiers (Anchorite Sarcophagus), The Visarch (Yvraine's Champion), Venomthropes (Foul Spores) and Vulkan He'stan (Seeker of the Unfound), and Kill Kommanda, an enhancement of the Taktikal Brigade. After the bombs of the Ares Gunship and the Burna-bommer, their shooting ignores cover, Skarbrand of the Chaos Daemons has more attacks once he's damaged, and Experimental Augmentations of the Creations of Bile can give +1 Toughness too.
+- On phones, the bar with the result no longer covers the links at the end of the page if you jump there, and it's there again if you jump back to the top.
 - For developers: the server plays out the fight of a link once and keeps its page until the next deployment. `docs/architecture.md` says how the app takes over from it. ([4d4a381])
-- For developers: a link to a list has characters made from the names of its units and wargear, so that it still opens after an update. `docs/architecture.md` says what's in it.
+- For developers: a link to a list has characters made from the names of its units and wargear, so that it still opens after an update. `docs/architecture.md` says what's in it. ([1efd9cd])
+- For developers: a new workflow compares the rules of the units on the site with those of the day before, and fails if one of them does less, such as after Wahapedia has reworded it. `npm run compare-units` compares two files with units in the same way.
 
 ## 2026-12-28
 
@@ -170,6 +176,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
 
 [4d4a381]: https://github.com/adamuro/cogitator/commit/4d4a381
+[1efd9cd]: https://github.com/adamuro/cogitator/commit/1efd9cd
 [8ab7e73]: https://github.com/adamuro/cogitator/commit/8ab7e73
 [7038c6b]: https://github.com/adamuro/cogitator/commit/7038c6b
 [b2c5976]: https://github.com/adamuro/cogitator/commit/b2c5976

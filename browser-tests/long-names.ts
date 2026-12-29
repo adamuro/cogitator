@@ -24,6 +24,8 @@ const LONGEST_NAMES: Record<string, string> = {
 	"Firestorm Assault Force": "Veiled Blade Elimination Force",
 	"Fire Discipline": "Standard of the Emperor Ascendant",
 	"Storm of Fire": "Protocol of the Conquering Tyrant",
+	"Trial by Fire": "Triptych of the Macharian Crusade",
+	"Spare Cells": "Death Visions of Sanguinius",
 	"Deep Strike":
 		"Horrors Are Pink. Horrors Are Blue. Whereonce There Was One, Now There Are Two.",
 };

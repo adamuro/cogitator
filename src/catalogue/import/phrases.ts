@@ -139,10 +139,10 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 			readCharacteristics(names, Number(value)),
 	},
 	{
-		// "+1 OC and Ld", "+6" R" or "add 2" to the Move characteristic", which don't change a fight, but can come
-		// before something in the same list that does
+		// "+1 OC and Ld", "5+ Ld", "+6" R", "add 2" to the Move characteristic", "a Move characteristic of 7"" or "Deep
+		// Strike", which don't change a fight, but can come before something in the same list that does
 		pattern:
-			/[+-]\d+"? (?:oc|ld|m|r)\b(?:(?:, | and )(?:oc|ld|m|r)\b)*|add \d+" to the (?:move|range) characteristic|increase the range characteristic of (?:such|those) weapons by \d+"/g,
+			/(?:[+-]\d+"?|\d+["+]?) (?:oc|ld|m|r)\b(?:(?:, | and )(?:oc|ld|m|r)\b)*|add \d+" to the (?:move|range) characteristic|increase the range characteristic of (?:such|those) weapons by \d+"|an? move characteristic of \d+"|\b(?:deep strike|fights first|infiltrators|lone operative|scouts \d+")/g,
 		read: () => [],
 	},
 	{
@@ -216,6 +216,16 @@ export const EFFECTS: Phrase<Effect[]>[] = [
 			},
 		],
 		subject: 2,
+	},
+	{
+		// "improve the weapon skill characteristic of models in this unit by 1", which is the one of their weapons
+		pattern: new RegExp(
+			`(improve|worsen) the ${CHARACTERISTIC_LIST} characteristics? (of ${OWN_UNIT}) by (\\d)`,
+			"g",
+		),
+		read: ([, verb = "", names = "", , value = ""]) =>
+			readCharacteristics(names, Number(value) * (verb === "improve" ? 1 : -1)),
+		subject: 3,
 	},
 	{
 		// "2+ Sv", "a Save characteristic of 3+" or "a 3+ Save characteristic"

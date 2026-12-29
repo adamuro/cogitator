@@ -9,6 +9,7 @@ If the app reads a rule differently than you do, please [open an issue](https://
 - The attacks that the target makes in return.
 - Auras and other abilities of units nearby. Players can add what they do as a modifier.
 - Movement, line of sight, objectives and battle-shock.
+- Some rules that work like no others, such as a token that turns a roll into a 6. The settings of a unit name those of its datasheets and detachments that could change the fight after "Not counted". Its full profile lists every ability that isn't counted last, starting with them.
 - Warhammer Legends units.
 
 ## Choices

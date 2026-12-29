@@ -6,7 +6,7 @@ Thanks for helping to make Cogitator better. It's a hobby project with one maint
 
 This is the most useful help of all, because no test knows every datasheet.
 
-1. Check [docs/rules.md](docs/rules.md) first. Some rules are left out on purpose, and some abilities start switched off because they depend on something that only you know, such as an objective marker.
+1. Check [docs/rules.md](docs/rules.md) first. Some rules are left out on purpose, which the settings of a unit name after "Not counted", and some abilities start switched off because they depend on something that only you know, such as an objective marker.
 2. Open the fight and press **Report a bug**, at the top of the page or in the menu on phones. It opens the forms on GitHub with the link to the fight filled in, which holds both units with everything that you set.
 3. Pick **A rule is wrong**, and say what the app does and what should happen.
 
@@ -24,7 +24,7 @@ For anything bigger than a small fix, open an issue first, so that we can agree 
 2. Add tests for what you change, in the `tests` folder next to the code. A rule gets a test with the situation that it's for. A new page or window gets a line in [`browser-tests/layout.spec.ts`](browser-tests/layout.spec.ts), which checks that it fits every screen.
 3. Before you push, run `npm test`, `npm run typecheck` and `npm run check`. CI runs the same three on every pull request, and the [tests in a browser](docs/development.md#tests-in-a-browser), which are worth running yourself if you change what's on the page.
 4. If the change shows, add screenshots of it on a phone and on a wide screen.
-5. If it changes how a rule is read or which rules are included, update [docs/rules.md](docs/rules.md), and the [How it works](src/app/how-it-works/page.tsx) page if players would notice.
+5. If it changes how a rule is read or which rules are included, look at what it does to every unit with [`npm run compare-units`](docs/development.md#unit-data), and update [docs/rules.md](docs/rules.md), and the [How it works](src/app/how-it-works/page.tsx) page if players would notice.
 6. If players would notice the change, add a line for it under today's date in [CHANGELOG.md](CHANGELOG.md), in plain words. A line that only developers would notice starts with "For developers:", and the site leaves it out. Leave out the link to the commit: it's added once the change is merged.
 
 ## What the project sticks to

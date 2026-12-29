@@ -1,11 +1,12 @@
-import { expect, it } from "@jest/globals";
+import { describe, expect, it } from "@jest/globals";
+import type { ListedAbility } from "@/catalogue/types";
 import type { Effect } from "@/simulation/effects";
 import {
 	describeAbilities,
 	describeAbility,
 	describeEffect,
 	describeEffects,
-	describeListedAbility,
+	sortListedAbilities,
 } from "../describe";
 
 const CRITICAL = { criticalWound: true } as const;
@@ -254,10 +255,10 @@ it("describes the abilities of an enhancement together, with the choices that th
 	).toBe("+1 strength, +1 AP, or Lethal Hits");
 });
 
-it("describes what the app uses of the abilities that a datasheet lists", () => {
+describe("the abilities that a datasheet lists", () => {
 	const lethal: Effect = { type: "keyword", value: "LETHAL HITS" };
 	const sustained: Effect = { type: "keyword", value: "SUSTAINED HITS 1" };
-	const unit = {
+	const rules = {
 		abilities: [
 			{
 				name: "Psychic Hood",
@@ -295,17 +296,53 @@ it("describes what the app uses of the abilities that a datasheet lists", () => 
 				})),
 			},
 		],
+		uncounted: [{ name: "Lucky Token", side: "attack" as const }],
 	};
-	const describe = (name: string) => describeListedAbility(unit, name);
+	const list = (kind: ListedAbility["kind"], ...names: string[]) =>
+		names.map((name) => ({ name, kind }));
 
-	expect(describe("Psychic Hood (Psychic)")).toBe(
-		"Feel No Pain 4+ against psychic attacks",
-	);
-	expect(describe("Damaged: 1-4 wounds remaining")).toBe("-1 to hit");
-	expect(describe("Damaged 5")).toBe("-1 to hit");
-	expect(describe("Hunters")).toBe("Lethal Hits, -1 to wound");
-	expect(describe("Dark Pacts")).toBe("Lethal Hits or Sustained Hits 1");
-	// The name says it already, or the app doesn't use it.
-	expect(describe("Stealth")).toBeUndefined();
-	expect(describe("Deep Strike")).toBeUndefined();
+	it.each<[string, ListedAbility["kind"], string]>([
+		[
+			"Psychic Hood (Psychic)",
+			"datasheet",
+			"Feel No Pain 4+ against psychic attacks",
+		],
+		["Damaged: 1-4 wounds remaining", "datasheet", "-1 to hit"],
+		["Damaged 5", "core", "-1 to hit"],
+		["Hunters", "datasheet", "Lethal Hits, -1 to wound"],
+		["Dark Pacts", "faction", "Lethal Hits or Sustained Hits 1"],
+		// The effect only has the same name, and the app has the others in other places than the abilities of a unit.
+		["Stealth", "core", "Benefit of cover, even against Ignores Cover"],
+		["Feel No Pain 5+", "core", "Ignores lost wounds on 5+"],
+		["Leader", "core", "Can join a unit"],
+		["Acts of Faith", "faction", "Miracle dice in place of rolls"],
+		["Conversion", "wargear", "Critical hits on 4+ beyond half range"],
+	])("are described if they count: %s", (name, kind, description) => {
+		expect(sortListedAbilities(rules, list(kind, name))).toEqual({
+			counted: [{ name, kind, description }],
+			others: [],
+		});
+	});
+
+	it("come last if they don't count, after those of them that could change a fight", () => {
+		const core = list("core", "Deep Strike", "Stealth", "Deadly Demise 1");
+		const own = list("datasheet", "Hunters", "Rally", "Lucky Token (Aura)");
+		const { counted, others } = sortListedAbilities(rules, [...core, ...own]);
+
+		expect(counted.map(({ name }) => name)).toEqual(["Stealth", "Hunters"]);
+		expect(others).toEqual([
+			{ name: "Lucky Token (Aura)", kind: "datasheet", matters: true },
+			{ name: "Deep Strike", kind: "core", matters: false },
+			{ name: "Deadly Demise 1", kind: "core", matters: false },
+			{ name: "Rally", kind: "datasheet", matters: false },
+		]);
+	});
+
+	it("don't say that they could change a fight if the units are from before the app knew", () => {
+		const { uncounted: _, ...before } = rules;
+
+		expect(
+			sortListedAbilities(before, list("datasheet", "Lucky Token")).others,
+		).toEqual([{ name: "Lucky Token", kind: "datasheet", matters: false }]);
+	});
 });

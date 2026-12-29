@@ -33,6 +33,7 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 | `npm run typecheck`        | Checks the types of the app and of the service worker.                                               |
 | `npm run check`            | Lints and checks the formatting with Biome. `npm run check:write` fixes what it can.                 |
 | `npm run update-units`     | Downloads the unit data and checks it. See [Unit data](#unit-data).                                  |
+| `npm run compare-units`    | Lists the rules that changed since an older copy of the unit data. See [Unit data](#unit-data).      |
 | `npm run download-targets` | Downloads the numbers of the best units. See [Best units](#best-units).                              |
 | `npm run update-targets`   | Works out the numbers of the best units again.                                                       |
 | `npm run check-rules`      | Compares the core rules with the version that the simulation follows. See [Core rules](#core-rules). |
@@ -55,7 +56,7 @@ Accounts, and the fights that signed-in players save, need a PostgreSQL database
 | `src/app`                | The pages and API routes of Next.js.                                                                       |
 | `src/server`             | Accounts, saved fights and the database.                                                                   |
 | `browser-tests`          | The tests in a browser. See [Tests in a browser](#tests-in-a-browser).                                     |
-| `scripts`                | The updates of the unit data and the best units, the core rules check and the links of the changelog.      |
+| `scripts`                | The updates of the unit data and the best units, the checks of the rules and the links of the changelog.   |
 | `public/sw.js`           | The service worker. See [Without a connection](#without-a-connection).                                     |
 
 Tests are in a `tests` folder next to the code that they're for. How the parts work together is in [architecture.md](architecture.md).
@@ -97,6 +98,8 @@ The script checks the data before it saves any of it ([check.ts](../src/catalogu
 - There can't be far less than before of anything: units, also of each army, weapons, points, abilities, the wargear on the pages of factions and so on. The numbers to compare with are in `scripts/unit-counts.json`.
 
 If something isn't right, the script says what and fails without saving anything, so a deployment fails too and the site stays as it is. If the game really has that much less now, or the check counts something new, run `npm run update-units -- --accept` and commit the new numbers.
+
+The script doesn't notice when a single rule goes missing, though. Wahapedia rewords one now and then, and the import can't always read the new wording. `npm run compare-units -- before.json` compares the rules in `public/units.json` with those in an older copy of it ([compare.ts](../src/catalogue/import/compare.ts)), and fails if one of them does less than before: if it isn't counted any more, has lost a part of its effects, or has to be switched on now. It also lists the other rules that have changed and the new ones that aren't counted, so it shows what a change of the import does as well. The "Check unit rules" workflow compares the units of the live site [every day](#what-runs-by-itself).
 
 The files aren't in git because the data belongs to Games Workshop. A deployment has to create them before the build:
 
@@ -157,9 +160,12 @@ These workflows start on their own, and can be started by hand from the Actions 
 | Update units     | Every day at 05:23                | Brings the [unit data](#unit-data) to the site, once a week. |
 | Check core rules | On Mondays and Thursdays at 05:37 | Fails if the [core rules](#core-rules) have changed.         |
 | Best units       | Every day at 06:43                | Works out the [best units](#best-units) again, once a week.  |
+| Check unit rules | Every day at 09:17                | Fails if the site counts less of a [rule](#unit-data).       |
 | Check the site   | Every day at 09:47                | Fails if something on the live site doesn't work.            |
 
 GitHub leaves out a run now and then, above all at the start of an hour. That's why "Update units" and "Best units" look every day whether there's data of this week, which begins on Monday, and only go on if there's none yet.
+
+"Check unit rules" compares the units that the site has with those that it had at the last run, because every deployment brings the latest data, not only the weekly one. It keeps them in the cache of GitHub's workflows, so there's nothing to commit. A rule that stops being counted makes one run fail, and the page of the run says which rule it is.
 
 "Check the site" runs `npm run check-site`, which plays out the example, opens one of the best units and shares its fight, opens a shared list, and signs in as far as Google's page. The other [tests in a browser](#tests-in-a-browser) use a build of their own, so they can't see a problem with the real units, the server or the database.
 

@@ -9,6 +9,7 @@ import type {
 	BattleUnit,
 	Side,
 } from "@/battle/types";
+import { listUncountedRules } from "@/battle/uncounted";
 import { getSubstitute } from "@/battle/unit";
 import {
 	useDatasheets,
@@ -33,6 +34,8 @@ interface DetachmentSectionProps {
 	taken?: ReadonlyMap<string, string>;
 	/** Those that the army of the unit is organised in. */
 	detachments: BattleDetachment[];
+	/** Whether other units attack the same target. */
+	hasOthers?: boolean;
 	onChange: (unit: BattleUnit) => void;
 	onChangeStratagem: (stratagem: BattleStratagem | null) => void;
 	onChangeDetachments: (detachments: BattleDetachment[]) => void;
@@ -46,6 +49,7 @@ export function DetachmentSection({
 	stratagem,
 	taken,
 	detachments,
+	hasOthers,
 	onChange,
 	onChangeStratagem,
 	onChangeDetachments,
@@ -86,6 +90,11 @@ export function DetachmentSection({
 			id="detachment"
 			title={hasDetachments ? "Detachment" : "Stratagem"}
 			active={active}
+			uncounted={listUncountedRules(unit, detachments, datasheets, {
+				side: abilitySide,
+				attackType,
+				hasOthers,
+			})}
 		>
 			<div className="-mb-1 space-y-1">
 				<DetachmentMenu
