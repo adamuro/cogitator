@@ -98,7 +98,7 @@ A list that the player has already isn't there twice: theirs opens instead, whet
 
 The app is a single page, so going back, which phones do with a button or a swipe, would leave it. That's why everything that the player opens adds an entry to the browser's history ([open-steps.ts](../src/lib/open-steps.ts)). Going back takes back what was opened last, and closing it in the app takes its entry away again.
 
-- **Windows and menus** do this on their own: `Dialog`, `Sheet` and `Popover` in [src/components/ui](../src/components/ui) use `useWindow()` ([back.ts](../src/hooks/back.ts)). What has steps of its own in one, such as the armies in the choice of another unit, uses `useBack()`.
+- **Windows and menus** do this on their own: `Dialog`, `Sheet` and `Popover` in [src/components/ui](../src/components/ui) use `useWindow()` ([back.ts](../src/hooks/back.ts)). What has steps of its own in one, such as the armies in the choice of another unit, uses `useBack()`. Such a step always counts as on top of its window, even if both open at once.
 - **The page** goes back through the choice of both units, the fight, and the windows that fights open from ([src/battle/steps.ts](../src/battle/steps.ts), [page-steps.ts](../src/hooks/page-steps.ts)). A step only says which part of the battle is on show, so nothing that the player has set up is lost, and going forward shows it again.
 
 ## Opening quickly

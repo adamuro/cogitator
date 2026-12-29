@@ -189,6 +189,32 @@ test("the page stays where it is as a menu closes, however far the player scroll
 	expect(await getTop()).toBe(lower);
 });
 
+test("a window that has just closed opens again with the next press", async ({
+	page,
+	isMobile,
+}) => {
+	await openFight(page);
+	const name = isMobile ? "Menu" : "My lists";
+	const window = getWindow(page, name);
+	const button = page.getByRole("button", { name, exact: true });
+	const element = await button.elementHandle();
+	const box = await button.boundingBox();
+	if (!element || !box) throw new Error("The button isn't there.");
+	const place = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+
+	for (let time = 0; time < 3; time++) {
+		// The press comes as soon as the last window no longer covers the button, even if there's still something of it.
+		await page.waitForFunction(
+			({ element, x, y }) => element.contains(document.elementFromPoint(x, y)),
+			{ element, ...place },
+		);
+		await page.mouse.click(place.x, place.y);
+		// This waits until the window has stopped moving, so it fails if the window closes again by itself.
+		await window.getByRole("button", { name: /^Close/ }).click();
+	}
+	await expect(window).toBeHidden();
+});
+
 test.describe("going back closes", () => {
 	/** Opens something by a button, which may be in the settings of a unit. */
 	const press = async (page: Page, name: string) => {

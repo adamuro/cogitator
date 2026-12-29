@@ -32,15 +32,18 @@ function skipAnimations({ hasUAVisualTransition }: PopStateEvent) {
 	setTimeout(() => delete dataset.swiped, ANIMATION);
 }
 
-/** Whether the windows that a component is in are open. What's in one that closes is there a moment longer. */
-export const WindowContext = createContext(true);
+/**
+ * How many windows a component is in, which is 0 on the page itself, or null if one of them is closed. What's in one that
+ * closes is there a moment longer.
+ */
+export const WindowContext = createContext<number | null>(0);
 
 /**
  * Whether what's in a window is needed, which it is from the first time that the window opens. Until then, the page has
  * less to do, above all as it opens itself. It then stays, so that the window can close smoothly.
  */
 export function useIsNeeded(): boolean {
-	return useHasBeen(useContext(WindowContext));
+	return useHasBeen(useContext(WindowContext) !== null);
 }
 
 /**
@@ -49,17 +52,19 @@ export function useIsNeeded(): boolean {
  * @param onBack Takes back the last step.
  */
 export function useBack(steps: boolean | number, onBack: () => void) {
-	const count = useContext(WindowContext) ? Number(steps) : 0;
+	const depth = useContext(WindowContext);
+	const count = Number(steps);
 	const goBack = useEffectEvent(onBack);
 
 	useEffect(() => {
+		if (depth === null) return;
 		const closed = Array.from({ length: count }, () =>
-			getOpenSteps().add(() => goBack()),
+			getOpenSteps().add(() => goBack(), depth),
 		);
 		return () => {
 			for (const close of closed) close();
 		};
-	}, [count]);
+	}, [count, depth]);
 }
 
 interface WindowProps {
@@ -72,7 +77,7 @@ interface WindowProps {
 
 /**
  * Has going back close a window or a menu.
- * @returns What its root needs for that, and whether it's on show, for what's in it.
+ * @returns What its root needs for that, and how deep in windows it puts what's in it.
  */
 export function useWindow({
 	open,
@@ -80,6 +85,7 @@ export function useWindow({
 	onOpenChange,
 	isPageStep = false,
 }: WindowProps) {
+	const around = useContext(WindowContext);
 	const [isOpenHere, setOpenHere] = useState(defaultOpen);
 	const isOpen = open ?? isOpenHere;
 	const changeOpen = (changed: boolean) => {
@@ -89,7 +95,7 @@ export function useWindow({
 	useBack(isOpen && !isPageStep, () => changeOpen(false));
 	return {
 		root: { open: isOpen, onOpenChange: changeOpen },
-		isShown: useContext(WindowContext) && isOpen,
+		depth: around !== null && isOpen ? around + 1 : null,
 	};
 }
 

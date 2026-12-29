@@ -17,7 +17,7 @@ function Dialog({
 }) {
 	const window = useWindow({ ...props, isPageStep });
 	return (
-		<WindowContext value={window.isShown}>
+		<WindowContext value={window.depth}>
 			<DialogPrimitive.Root data-slot="dialog" {...props} {...window.root} />
 		</WindowContext>
 	);
@@ -41,6 +41,10 @@ function DialogClose({
 	return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+/**
+ * What's between a window and the page. It takes as long as the window to close: a press on the page before the window
+ * is gone would count as one outside it, which closes it again if the press opened it.
+ */
 function DialogOverlay({
 	className,
 	...props
@@ -49,7 +53,7 @@ function DialogOverlay({
 		<DialogPrimitive.Overlay
 			data-slot="dialog-overlay"
 			className={cn(
-				"fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+				"fixed inset-0 z-50 bg-black/50 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
 				className,
 			)}
 			{...props}

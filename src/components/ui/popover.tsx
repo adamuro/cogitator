@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root>) {
 	const window = useWindow(props);
 	return (
-		<WindowContext value={window.isShown}>
+		<WindowContext value={window.depth}>
 			<PopoverPrimitive.Root data-slot="popover" {...props} {...window.root} />
 		</WindowContext>
 	);

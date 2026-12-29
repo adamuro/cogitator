@@ -17,6 +17,16 @@ export interface PageSteps {
 	restart: () => void;
 }
 
+/** Something that's open on top of the page, such as a window or a menu. */
+interface Step {
+	/** Takes it back. */
+	onBack: () => void;
+	/** How many windows it's in. */
+	depth: number;
+	/** Whether it's one of those that open right now, all at once. */
+	isNew: boolean;
+}
+
 /** What it needs of the browser. */
 export interface Browser {
 	history: Pick<
@@ -35,8 +45,8 @@ export interface Browser {
  * the app.
  */
 export class OpenSteps {
-	/** What takes back each step on top of the page, the last one at the end. */
-	private readonly steps: { onBack: () => void }[] = [];
+	/** The steps on top of the page, the last one at the end. */
+	private readonly steps: Step[] = [];
 	/** The page on show, if it has steps of its own. */
 	private page: PageSteps | null = null;
 	/** The place of the step that it shows. */
@@ -52,11 +62,16 @@ export class OpenSteps {
 	/**
 	 * Adds a step on top of the others.
 	 * @param onBack Called once the player goes back from it.
+	 * @param depth How many windows it's in. If a window opens with a step inside it, React adds the one inside first, which
+	 * belongs on top all the same.
 	 * @returns A function that takes it away, once it's closed.
 	 */
-	add(onBack: () => void): () => void {
-		const step = { onBack };
-		this.steps.push(step);
+	add(onBack: () => void, depth: number): () => void {
+		const step = { onBack, depth, isNew: true };
+		const inside = this.steps.findIndex(
+			(other) => other.isNew && other.depth > depth,
+		);
+		this.steps.splice(inside < 0 ? this.steps.length : inside, 0, step);
 		this.plan();
 		return () => {
 			const index = this.steps.indexOf(step);
@@ -128,6 +143,7 @@ export class OpenSteps {
 		this.isPlanned = true;
 		queueMicrotask(() => {
 			this.isPlanned = false;
+			for (const step of this.steps) step.isNew = false;
 			this.changeEntries();
 		});
 	}

@@ -29,8 +29,7 @@ const SIMULATED_KEYWORDS = [
 const USAGE_KEYWORDS = ["ASSAULT", "EXTRA ATTACKS", "ONE SHOT"] as const;
 
 export type KeywordName =
-	| (typeof SIMULATED_KEYWORDS)[number]
-	| (typeof USAGE_KEYWORDS)[number];
+	(typeof SIMULATED_KEYWORDS)[number] | (typeof USAGE_KEYWORDS)[number];
 
 export interface Keyword {
 	name: KeywordName;

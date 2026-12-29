@@ -64,8 +64,7 @@ export function showPart(battle: Battle, part: Part): Battle {
 
 /** A window that a fight can open from, which going back from the fight leads back to. */
 export type PageWindow =
-	| { kind: "matchups" | "ranking"; list: string }
-	| { kind: "attackers" };
+	{ kind: "matchups" | "ranking"; list: string } | { kind: "attackers" };
 
 /**
  * A step of the page: the choice of a unit for one side, the fight itself, or a window on top of either. Going back

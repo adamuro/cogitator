@@ -98,13 +98,17 @@ class FakeWindow {
 	isOpen = false;
 	private close: (() => void) | undefined;
 
-	constructor(private readonly steps: OpenSteps) {}
+	/** @param depth How many other windows it's in. */
+	constructor(
+		private readonly steps: OpenSteps,
+		private readonly depth = 0,
+	) {}
 
 	open() {
 		this.isOpen = true;
 		this.close = this.steps.add(() => {
 			this.isOpen = false;
-		});
+		}, this.depth);
 	}
 
 	/** Closes it the way that its own button does. */
@@ -185,6 +189,40 @@ describe("windows and menus", () => {
 		expect(browser.hasLeft).toBe(false);
 		await browser.press("back");
 		expect(browser.hasLeft).toBe(true);
+	});
+
+	it("close after what's in them, even if that says first that it's open", async () => {
+		const { browser, steps } = start();
+		const window = new FakeWindow(steps);
+		const inside = new FakeWindow(steps, 1);
+		inside.open();
+		window.open();
+		await browser.wait();
+		expect(browser.place).toBe(2);
+
+		await browser.press("back");
+		expect([window.isOpen, inside.isOpen]).toEqual([true, false]);
+		await browser.press("back");
+		expect([window.isOpen, inside.isOpen]).toEqual([false, false]);
+		expect(browser.hasLeft).toBe(false);
+	});
+
+	it("close before what's in another one, if they opened after it", async () => {
+		const { browser, steps } = start();
+		const window = new FakeWindow(steps);
+		const inside = new FakeWindow(steps, 1);
+		window.open();
+		inside.open();
+		await browser.wait();
+		const last = new FakeWindow(steps);
+		last.open();
+		await browser.wait();
+
+		await browser.press("back");
+		const windows = [window, inside, last];
+		expect(windows.map(({ isOpen }) => isOpen)).toEqual([true, true, false]);
+		await browser.press("back");
+		expect(windows.map(({ isOpen }) => isOpen)).toEqual([true, false, false]);
 	});
 
 	it("take their entry with them once they're closed in the app", async () => {

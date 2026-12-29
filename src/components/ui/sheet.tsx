@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
 	const window = useWindow(props);
 	return (
-		<WindowContext value={window.isShown}>
+		<WindowContext value={window.depth}>
 			<SheetPrimitive.Root data-slot="sheet" {...props} {...window.root} />
 		</WindowContext>
 	);
@@ -34,9 +34,11 @@ function SheetContent({
 	if (!useIsNeeded()) return null;
 	return (
 		<SheetPrimitive.Portal>
+			{/* It takes as long as the panel to close. A press on the page before the panel is gone would count as one outside it,
+				which closes it again if the press opened it. */}
 			<SheetPrimitive.Overlay
 				data-slot="sheet-overlay"
-				className="fixed inset-0 z-50 bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+				className="fixed inset-0 z-50 bg-black/60 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0"
 			/>
 			<SheetPrimitive.Content
 				data-slot="sheet-content"

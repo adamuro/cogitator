@@ -10,8 +10,7 @@ import type { Battle, BattleUnit } from "./types";
 
 /** A unit to rank: one of an army, which gets its best weapons, or one of a list, which keeps those of the list. */
 export type RankedCandidate =
-	| { candidate: Candidate; army: string }
-	| { candidate: ListCandidate };
+	{ candidate: Candidate; army: string } | { candidate: ListCandidate };
 
 /** A unit to rank as the attacker of a battle, or the attack of a saved one, with its id. */
 export type RankingRequest = { battle: Battle } & (

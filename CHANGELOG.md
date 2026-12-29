@@ -12,7 +12,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - Lists can be imported after the connection is gone. Before, their units didn't load until it was back. ([1efd9cd])
 - The Skull Cannon keeps its cannon in lists imported from the Warhammer 40,000 app. ([1efd9cd])
 - A fight that you opened with a link stays as you changed it when you come back from another page, such as How it works. The link opened it again before, without your changes. ([1efd9cd])
-- Rules that change a roll to a 6 are counted: the shrine tokens of Aspect Warriors and Incubi, which you give a unit under Wargear, the abilities of the Farseer, the Fluxmaster, the Infernal Master and Ûthar the Destined, and the enhancements Artisan and Pledge of Unholy Fortune. Cogitator uses the 6 where it's worth most, such as for the one shot of a melta gun that misses.
+- Rules that change a roll to a 6 are counted: the shrine tokens of Aspect Warriors and Incubi, which you give a unit under Wargear, the abilities of the Farseer, the Fluxmaster, the Infernal Master and Ûthar the Destined, and the enhancements Artisan and Pledge of Unholy Fortune. Cogitator uses the 6 where it's worth most, such as for the one shot of a melta gun that misses. ([c2caa66])
 - The settings of a unit name the rules that could change its fight but aren't counted, such as the Nova Charge of a Riptide, so that you know what the result leaves out. ([e8dae5d])
 - The full profile of a unit lists the abilities that count first, each with what Cogitator makes of it. Those that aren't counted come last, in a box of their own that starts with those that could change a fight. ([e8dae5d])
 - Three rules that Wahapedia has reworded work again: Warp Rift Firepower of Obliterators, Accelerator Mandible of Canoptek Macrocytes, and Hammer Aflame of Grand Master Voldus, which was also offered for shooting. ([e8dae5d])
@@ -21,6 +21,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - For developers: the server plays out the fight of a link once and keeps its page until the next deployment. `docs/architecture.md` says how the app takes over from it. ([4d4a381])
 - For developers: a link to a list has characters made from the names of its units and wargear, so that it still opens after an update. `docs/architecture.md` says what's in it. ([1efd9cd])
 - For developers: a new workflow compares the rules of the units on the site with those of the day before, and fails if one of them does less, such as after Wahapedia has reworded it. `npm run compare-units` compares two files with units in the same way. ([e8dae5d])
+- For developers: Next.js, Radix and the other libraries are up to date, so run `npm install` after you pull. TypeScript stays at version 6 for now.
 
 ## 2026-12-28
 
@@ -178,6 +179,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 [4d4a381]: https://github.com/adamuro/cogitator/commit/4d4a381
 [1efd9cd]: https://github.com/adamuro/cogitator/commit/1efd9cd
+[c2caa66]: https://github.com/adamuro/cogitator/commit/c2caa66
 [e8dae5d]: https://github.com/adamuro/cogitator/commit/e8dae5d
 [8ab7e73]: https://github.com/adamuro/cogitator/commit/8ab7e73
 [7038c6b]: https://github.com/adamuro/cogitator/commit/7038c6b
