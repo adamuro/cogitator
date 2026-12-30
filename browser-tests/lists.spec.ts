@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { drawQrCode } from "@/lib/qr-code";
 import { SITE_TITLE } from "@/lib/site";
 import { LISTS_KEY } from "@/lib/storage";
 import { getListPath } from "@/lists/share";
@@ -439,6 +440,27 @@ test("the server says what a shared list has, and keeps its page", async ({
 	await expect
 		.poll(async () => (await request.get(link)).headers()["x-nextjs-cache"])
 		.toBe("HIT");
+});
+
+test("a list has its link as a QR code, for the phone of the opponent", async ({
+	page,
+}) => {
+	const link = await getListLink(NIGHT_WATCH);
+	await openLink(page, link);
+	const myLists = getWindow(page, "My lists");
+	await myLists.getByRole("button", { name: "QR code of Night Watch" }).click();
+	const code = page.getByRole("img", { name: "Link to Night Watch" });
+	await expect(code).toBeVisible();
+	const { path } = drawQrCode(new URL(link, page.url()).href);
+	await expect(code.locator("path")).toHaveAttribute("d", path);
+
+	// Going back leads to the list again, and the list is in the same place.
+	await goBack(page);
+	await expect(code).toBeHidden();
+	await expect(getUnits(myLists)).toHaveCount(4);
+	await expect(
+		myLists.getByRole("button", { name: "QR code of Night Watch" }),
+	).toBeFocused();
 });
 
 test("touch screens share a list with the menu of the device", async ({

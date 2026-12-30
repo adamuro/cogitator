@@ -4,6 +4,12 @@
  */
 import "./src/env.js";
 
+const PREVIEW_FILES = [
+	"./public/units.json",
+	"./src/server/fonts/*.woff",
+	"./src/app/opengraph-image.jpg",
+];
+
 /**
  * Next.js turns the regular expression of `htmlLimitedBots` into a string in the config that it reads. The dev server
  * reads the config more than once, so each read gets a new one, which still has the regular expression.
@@ -17,12 +23,8 @@ export default function config() {
 		htmlLimitedBots: /.*/,
 		// The previews of shared fights and lists read these files while the server runs, so they're deployed with it.
 		outputFileTracingIncludes: {
-			"/fight/**": [
-				"./public/units.json",
-				"./src/server/fonts/*.woff",
-				"./src/app/opengraph-image.jpg",
-			],
-			"/list/**": ["./public/units.json"],
+			"/fight/**": PREVIEW_FILES,
+			"/list/**": PREVIEW_FILES,
 		},
 	};
 }

@@ -1,4 +1,5 @@
 import {
+	type APIResponse,
 	test as base,
 	expect,
 	type Locator,
@@ -71,6 +72,13 @@ export async function openFight(page: Page) {
 export async function openLink(page: Page, link: string) {
 	await page.goto(link);
 	await page.waitForURL("/");
+}
+
+/** Gets the picture in the preview of a link to the page that's open. It has the address of the live site. */
+export async function getPicture(page: Page): Promise<APIResponse> {
+	const picture = page.locator("meta[property='og:image']");
+	const address = new URL((await picture.getAttribute("content")) ?? "");
+	return page.request.get(address.pathname + address.search);
 }
 
 /** Opens the app again with an attacker that it can't show, as a fight from another version could have. */

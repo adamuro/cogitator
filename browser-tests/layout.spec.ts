@@ -236,6 +236,12 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 			page.getByRole("button", { name: "Add to my lists" }),
 		).toBeVisible();
 	},
+	"the QR code of a list": async (page) => {
+		await openApp(page);
+		const myLists = await importLists(page, LONG_LIST);
+		await myLists.getByRole("button", { name: /^QR code of/ }).click();
+		await expect(page.getByRole("img", { name: /^Link to/ })).toBeVisible();
+	},
 	"the new name of a list": async (page) => {
 		await openApp(page);
 		const myLists = await importLists(page, LONG_LIST);

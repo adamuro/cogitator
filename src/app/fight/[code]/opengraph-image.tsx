@@ -1,7 +1,3 @@
-// biome-ignore-all lint/performance/noImgElement: Satori draws this picture, and next/image only works in a browser
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { ImageResponse } from "next/og";
 import {
 	type Column,
 	formatChance,
@@ -10,25 +6,26 @@ import {
 	getColumns,
 } from "@/battle/outcome";
 import { type FightPreview, previewFight } from "@/battle/preview";
-import { BLADE } from "@/components/blade";
 import { formatFixed } from "@/lib/number";
+import {
+	Card,
+	CONTENT_WIDTH,
+	drawPicture,
+	getTitleSize,
+	MUTED,
+	Name,
+	PICTURE_SIZE,
+	PRIMARY,
+} from "@/server/link-picture";
 import { openSharedFight } from "@/server/shared-fight";
 
 export const alt =
 	"How the fight usually ends: the average result, and how likely each result is";
-export const size = { width: 1200, height: 630 };
+export const size = PICTURE_SIZE;
 export const contentType = "image/png";
 /** See the page. */
 export const maxDuration = 10;
 
-/** The colours of the app. */
-const BACKGROUND = "#0b0c0e";
-const FOREGROUND = "#f3f4f6";
-const MUTED = "#9aa2af";
-const PRIMARY = "#838eed";
-
-const PADDING_X = 64;
-const CONTENT_WIDTH = size.width - 2 * PADDING_X;
 /** The figures are on the left, and the chart takes the rest. */
 const FIGURES_WIDTH = 450;
 const CHART_GAP = 64;
@@ -44,46 +41,12 @@ export default async function Image({
 	params: Promise<{ code: string }>;
 }) {
 	const { code } = await params;
-	const [opened, { fonts, fallback }] = await Promise.all([
-		openSharedFight(code),
-		loadAssets(),
-	]);
-	const preview = opened && previewFight(opened);
-	return new ImageResponse(
-		preview ? (
-			<FightCard preview={preview} />
-		) : (
-			// A broken link gets the picture of the app.
-			<img src={fallback} alt="" width={size.width} height={size.height} />
-		),
-		{ ...size, fonts },
+	return drawPicture(
+		openSharedFight(code).then((opened) => {
+			const preview = opened && previewFight(opened);
+			return preview && <FightCard preview={preview} />;
+		}),
 	);
-}
-
-/**
- * Satori can't read variable fonts, so the font of the app comes in the weights that the image uses.
- * next.config.js deploys these files with the server, so the build is told not to look for them, which would deploy
- * the whole project.
- */
-async function loadAssets() {
-	const read = (path: string) =>
-		readFile(join(/* turbopackIgnore: true */ process.cwd(), path));
-	const [medium, semibold, expanded, condensed, fallback] = await Promise.all([
-		read("src/server/fonts/mona-sans-medium.woff"),
-		read("src/server/fonts/mona-sans-semibold.woff"),
-		read("src/server/fonts/mona-sans-bold-semi-expanded.woff"),
-		read("src/server/fonts/mona-sans-extrabold-condensed.woff"),
-		read("src/app/opengraph-image.jpg"),
-	]);
-	return {
-		fonts: [
-			{ name: "Mona Sans", data: medium, weight: 500 as const },
-			{ name: "Mona Sans", data: semibold, weight: 600 as const },
-			{ name: "Mona Sans Expanded", data: expanded, weight: 700 as const },
-			{ name: "Mona Sans Condensed", data: condensed, weight: 800 as const },
-		],
-		fallback: `data:image/jpeg;base64,${fallback.toString("base64")}`,
-	};
 }
 
 interface FightCardProps {
@@ -95,54 +58,31 @@ function FightCard({ preview }: FightCardProps) {
 	const { attacker, defender, type, outcome, destroyed, points } = preview;
 	const { noun, verb, mean, total, chances } = outcome;
 	const average = formatNumber(mean);
-	const nameSize = getNameSize(attacker, `vs ${defender}`);
+	const nameSize = getTitleSize(attacker, `vs ${defender}`);
 
 	return (
-		<div
-			style={{
-				display: "flex",
-				flexDirection: "column",
-				width: "100%",
-				height: "100%",
-				padding: `52px ${PADDING_X}px 56px`,
-				backgroundColor: BACKGROUND,
-				backgroundImage: `radial-gradient(circle at 50% 45%, #17191d, ${BACKGROUND} 75%)`,
-				color: FOREGROUND,
-				fontFamily: "Mona Sans",
-				fontWeight: 500,
-			}}
-		>
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "space-between",
-				}}
-			>
-				<Logo />
-				<div style={{ fontSize: 28, color: MUTED }}>{type}</div>
-			</div>
-			<div
-				style={{
-					display: "flex",
-					flexDirection: "column",
-					marginTop: 30,
-					fontFamily: "Mona Sans Expanded",
-					fontWeight: 700,
-					fontSize: nameSize,
-					lineHeight: 1.15,
-				}}
-			>
-				<Name>{attacker}</Name>
-				<div style={{ display: "flex" }}>
-					<span
-						style={{ flexShrink: 0, marginRight: nameSize * 0.3, color: MUTED }}
-					>
-						vs
-					</span>
-					<Name>{defender}</Name>
+		<Card
+			label={type}
+			title={
+				// Satori would put what's in a fragment side by side.
+				<div style={{ display: "flex", flexDirection: "column" }}>
+					<Name>{attacker}</Name>
+					<div style={{ display: "flex" }}>
+						<span
+							style={{
+								flexShrink: 0,
+								marginRight: nameSize * 0.3,
+								color: MUTED,
+							}}
+						>
+							vs
+						</span>
+						<Name>{defender}</Name>
+					</div>
 				</div>
-			</div>
+			}
+			titleSize={nameSize}
+		>
 			<div
 				style={{
 					display: "flex",
@@ -187,69 +127,8 @@ function FightCard({ preview }: FightCardProps) {
 				</div>
 				<Chart columns={getColumns(chances)} />
 			</div>
-		</div>
+		</Card>
 	);
-}
-
-/** The size of the name of the app, which makes the logo about 150 by 45 pixels. */
-const LOGO_SIZE = 38;
-
-/** The logo at the top of the app, drawn the same way: the name in narrow capitals over a blade as wide as the name. */
-function Logo() {
-	return (
-		<div
-			style={{
-				display: "flex",
-				flexDirection: "column",
-				gap: LOGO_SIZE * 0.14,
-			}}
-		>
-			<div
-				style={{
-					paddingTop: LOGO_SIZE * 0.04,
-					fontFamily: "Mona Sans Condensed",
-					fontWeight: 800,
-					fontSize: LOGO_SIZE,
-					lineHeight: 0.74,
-					letterSpacing: LOGO_SIZE * 0.01,
-				}}
-			>
-				COGITATOR
-			</div>
-			<svg
-				viewBox={BLADE.viewBox}
-				preserveAspectRatio="none"
-				aria-hidden="true"
-				width="100%"
-				height={LOGO_SIZE * 0.27}
-			>
-				<path d={BLADE.path} fill={PRIMARY} />
-			</svg>
-		</div>
-	);
-}
-
-/** The name of a unit on its own line, which ends in "…" if the name doesn't fit. */
-function Name({ children }: { children: string }) {
-	return (
-		<div
-			style={{
-				display: "block",
-				whiteSpace: "nowrap",
-				overflow: "hidden",
-				textOverflow: "ellipsis",
-			}}
-		>
-			{children}
-		</div>
-	);
-}
-
-/** Long names get smaller, so that most of them fit on their line. */
-function getNameSize(...lines: string[]): number {
-	const longest = Math.max(...lines.map((line) => line.length));
-	const fitting = Math.floor(CONTENT_WIDTH / (longest * 0.64));
-	return Math.min(56, Math.max(40, fitting));
 }
 
 interface FigureProps {

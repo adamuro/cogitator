@@ -34,7 +34,7 @@
 - **The best attackers.** The units of an army, with the attackers that you saved for it, or those of your own list, ranked by the points that it takes to destroy your target.
 - **The best units against popular targets.** From Boyz to the Silent King, [Best units](https://www.cogitator.pro/best-units-against) shows which units of every army destroy a target with the fewest points, updated every week.
 - **Your list against theirs.** The three units of your list that do the most to each unit of another one, and the three best targets of each of yours, by wounds or by points, shooting or fighting. Each of them opens as a fight, and so do several that attack the same target together.
-- **Your army lists.** Import a list from the Warhammer 40,000 app, New Recruit, ListForge, BattleScribe (`.ros` and `.rosz`) or Yellowscribe, and pick its units as you built them. Share a list with a link, so that your opponent can compare it with theirs. Lists stay in your browser, or in your account once you sign in.
+- **Your army lists.** Import a list from the Warhammer 40,000 app, New Recruit, ListForge, BattleScribe (`.ros` and `.rosz`) or Yellowscribe, and pick its units as you built them. Share a list with a link or a QR code, so that your opponent can compare it with theirs. Lists stay in your browser, or in your account once you sign in.
 - **Custom units.** Enter the models and weapons yourself, for anything that isn't in the data.
 - **Free, on any device.** No ads, and no account needed. Share a fight with a link, install the app on your phone, and keep using it without a connection. Signing in with Google or Discord keeps your saved fights on all of your devices.
 

@@ -1,6 +1,6 @@
 import { test as base, expect } from "@playwright/test";
 import { getFightPath, readFightHash } from "@/battle/share";
-import { getFigure, noteErrors } from "./app";
+import { getFigure, getPicture, noteErrors } from "./app";
 import { getListLink, NIGHT_WATCH } from "./lists";
 
 /** A test of the live site, which fails if there's an error in the console. See playwright.site.config.ts. */
@@ -38,19 +38,18 @@ test("the best units against a target open as fights, which can be shared", asyn
 	// The server plays out a shared fight too, for the texts and the picture of its link.
 	await page.goto(getFightPath(readFightHash(link.hash) ?? ""));
 	await expect(page).toHaveTitle(/ vs .+ – Cogitator$/);
-	const picture = page.locator("meta[property='og:image']");
-	const response = await page.request.get(
-		(await picture.getAttribute("content")) ?? "",
-	);
-	expect(response.headers()["content-type"]).toBe("image/png");
+	const picture = await getPicture(page);
+	expect(picture.headers()["content-type"]).toBe("image/png");
 	await expect(getFigure(page, "destroyed")).toHaveText(CHANCE);
 });
 
 test("a shared list opens with its units", async ({ page }) => {
 	const units = await page.request.get("/units.json");
 	await page.goto(await getListLink(NIGHT_WATCH, await units.json()));
-	// The server reads it as well, for the name of the page and the preview of its link.
+	// The server reads it as well, for the name of the page and the texts and the picture of its link.
 	await expect(page).toHaveTitle("Night Watch – Cogitator");
+	const picture = await getPicture(page);
+	expect(picture.headers()["content-type"]).toBe("image/png");
 	await expect(
 		page.getByRole("button", { name: "Attack with Redemptor Dreadnought" }),
 	).toBeVisible();

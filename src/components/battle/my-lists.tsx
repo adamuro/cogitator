@@ -45,6 +45,7 @@ import { MAX_LIST_NAME_LENGTH, type StoredList } from "@/lists/stored";
 import { COMPARISON_BUTTON } from "./comparison";
 import { ForgetfulNote } from "./forgetful-note";
 import { ImportList } from "./import-list";
+import { ListCode } from "./list-code";
 import { LoadoutLines } from "./loadout";
 import { formatDate, keepOpenWhileRenaming } from "./saved-fights";
 
@@ -483,6 +484,12 @@ function ListHeader({
 	/** What the names of the list are in the catalogue, once that's known. */
 	found: ImportedList | undefined;
 }) {
+	const { data: catalogue } = useCatalogue();
+	/** Makes the address of a link to the list, which has all of it. */
+	const getPath =
+		catalogue && found
+			? () => getListPath(shareList(list, found, catalogue))
+			: null;
 	/** The list that the player is renaming, with the name that they're typing. */
 	const [renaming, setRenaming] = useState<{ id: string; name: string }>();
 	/** Whether renaming hasn't ended yet, so that the name losing the focus as it ends doesn't end it again. */
@@ -515,8 +522,7 @@ function ListHeader({
 
 	return (
 		<div className="border-b px-4 pt-4 pb-3 sm:px-5 sm:py-4">
-			{/* Phones have no room for a name between the buttons, so it has a line of its own below them there. */}
-			<div className="flex items-start gap-x-1 gap-y-3 max-sm:flex-wrap">
+			<div className="flex flex-wrap items-start gap-x-1 gap-y-3">
 				<div className={cn(NAME_LINE, "-ml-2 sm:hidden")}>
 					<Button
 						variant="ghost"
@@ -581,9 +587,10 @@ function ListHeader({
 					</h3>
 				)}
 				{!isTyping && (
-					<div className={cn(NAME_LINE, "-mr-2 max-sm:ml-auto")}>
+					<div className={cn(NAME_LINE, "-mr-2 ml-auto")}>
 						{/* The tick is about one list. */}
-						<ShareListButton key={list.id} list={list} found={found} />
+						<ShareListButton key={list.id} name={list.name} getPath={getPath} />
+						<ListCode name={list.name} getPath={getPath} />
 						{onRename && (
 							<Button
 								ref={renameButton}
@@ -625,14 +632,14 @@ function ListHeader({
 }
 
 interface ShareListButtonProps {
-	list: StoredList;
-	/** What its names are in the catalogue, once that's known. */
-	found: ImportedList | undefined;
+	/** What the list is called. */
+	name: string;
+	/** Makes the address of the link to the list, or null until its names have been looked up. */
+	getPath: (() => string) | null;
 }
 
-/** Shares a link to the list, which has all of it. */
-function ShareListButton({ list, found }: ShareListButtonProps) {
-	const { data: catalogue } = useCatalogue();
+/** Shares a link to a list. */
+function ShareListButton({ name, getPath }: ShareListButtonProps) {
 	const { isCopied, share } = useShare();
 
 	return (
@@ -640,12 +647,11 @@ function ShareListButton({ list, found }: ShareListButtonProps) {
 			variant="ghost"
 			size="icon"
 			title="Share"
-			aria-label={`Share ${list.name}`}
-			disabled={!catalogue || !found}
+			aria-label={`Share ${name}`}
+			disabled={!getPath}
 			onClick={() => {
-				if (!catalogue || !found) return;
-				const path = getListPath(shareList(list, found, catalogue));
-				void share({ title: list.name, what: "this list", path });
+				if (!getPath) return;
+				void share({ title: name, what: "this list", path: getPath() });
 			}}
 		>
 			{isCopied ? <Check /> : <Share2 />}
@@ -662,8 +668,12 @@ function ShareListButton({ list, found }: ShareListButtonProps) {
  */
 const NAME_LINE = "flex h-[1lh] items-center gap-1 text-xl leading-tight";
 
-/** Where the name is, or the field that takes its place: next to the buttons, or below them on phones. */
-const NAME_PLACE = "min-w-0 flex-1 max-sm:order-last max-sm:basis-full";
+/**
+ * Where the name is, or the field that takes its place: next to the buttons, or below them where they leave no room for
+ * it, which is on phones and in a narrow column.
+ */
+const NAME_PLACE =
+	"min-w-0 flex-1 max-sm:order-last max-sm:basis-full @max-sm:order-last @max-sm:basis-full";
 
 /** Its buttons are white on the grey of the card on light pages, where those of the card's own grey wouldn't show. */
 const SIDE_BUTTON = "light:bg-background light:hover:bg-card";
