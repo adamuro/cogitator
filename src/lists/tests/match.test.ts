@@ -52,6 +52,53 @@ describe("lists", () => {
 		});
 	});
 
+	it("keep a name that is the one of their detachment", () => {
+		const named = matchList(
+			{ ...createList([SQUAD]), name: "Gladius Task Force" },
+			catalogue,
+		);
+		const exported = matchList(
+			{
+				// The player and the list builder have both named it.
+				name: "Gladius Task Force - Space Marines - Gladius Task Force",
+				about: [],
+				units: [SQUAD],
+			},
+			catalogue,
+		);
+
+		expect(named).toMatchObject({
+			name: "Gladius Task Force",
+			detachments: ["gladius"],
+		});
+		expect(exported).toMatchObject({
+			name: "Gladius Task Force",
+			detachments: ["gladius"],
+		});
+	});
+
+	it("aren't in a detachment that they're only named after", () => {
+		const name = "Firestorm Assault Force";
+		// The text of a list says its name as well.
+		const about = [name, "Space Marines", "Gladius Task Force"];
+		const list = matchList({ ...createList([SQUAD], about), name }, catalogue);
+
+		expect(list).toMatchObject({ name, detachments: ["gladius"] });
+	});
+
+	it("can name their army in their own name only", () => {
+		const list = matchList(
+			{
+				name: "World Eaters - Skulls",
+				about: [],
+				units: [{ name: "Chaos Rhino", items: [] }],
+			},
+			catalogue,
+		);
+
+		expect(list).toMatchObject({ name: "Skulls", army: "World Eaters" });
+	});
+
 	it("can name their army as list builders do", () => {
 		const list = matchList(
 			createList([SQUAD], ["Imperium - Adeptus Astartes"]),

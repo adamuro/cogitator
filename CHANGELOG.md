@@ -7,7 +7,13 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - The units that you used last come first when you choose one, for each side, set up as you had them. Saved ones have the names that you gave them, and open as you saved them.
 - Show an army list to your opponent at the table: the new QR code next to Share, in My lists, opens it on their phone.
 - A link to an army list has a picture in its preview, with the name of the list, its army and its units.
+- If the connection drops just as a fight starts, Cogitator says that part of it didn't load, and plays the fight out once the connection is back or you press Try again. Before, it said that the fight can't be simulated.
+- An imported list that's named after its detachment, such as Green Tide, keeps that name. Before, it got the name of its army.
+- An imported list no longer gets the rule of a detachment that only its name mentions.
+- An address that has no page leads to one that says so, with a way to Cogitator.
+- On tablets, windows such as My lists no longer touch the edges of the screen.
 - For developers: a small library draws the QR codes, so run `npm install` after you pull.
+- For developers: the browser tests find windows that touch the edge of the screen.
 
 ## 2026-12-29
 

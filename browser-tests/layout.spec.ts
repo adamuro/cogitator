@@ -10,6 +10,7 @@ import {
 	getFigure,
 	getWindow,
 	importLists,
+	ON_PURPOSE,
 	openApp,
 	openMyLists,
 	openSavedFights,
@@ -268,6 +269,7 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		await page.goto(getFightPath("anything"));
 		await expect(page.getByText("Loading the fight…")).toBeVisible();
 	},
+	"an address without a page": (page) => page.goto(`/${ON_PURPOSE}`),
 	"the page of a crash": async (page) => {
 		await openFight(page);
 		await breakFight(page);

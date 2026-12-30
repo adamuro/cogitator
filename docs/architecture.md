@@ -53,7 +53,7 @@ The simulation knows nothing about datasheets, armies or the player's choices. A
 
 ## Playing out a fight
 
-[useAnalysis()](../src/hooks/analysis.ts) sends each new fight to a web worker ([src/simulation/worker.ts](../src/simulation/worker.ts)), so that the page stays smooth. Only the fight of a shared link comes [with its result](#links-and-saved-fights). The worker starts with the app's script, before there's a fight, so that the first result doesn't have to wait for its files too. A newer fight stops the one before, and the page keeps showing the last result until the new one is ready.
+[useAnalysis()](../src/hooks/analysis.ts) sends each new fight to a web worker ([src/simulation/worker.ts](../src/simulation/worker.ts)), so that the page stays smooth. Only the fight of a shared link comes [with its result](#links-and-saved-fights). The worker starts with the app's script, before there's a fight, so that the first result doesn't have to wait for its files too. A newer fight stops the one before, and the page keeps showing the last result until the new one is ready. If the files of the worker don't load, the page says so, and the fight is sent again once the connection is back or the player tries again.
 
 `simulate()` ([simulate.ts](../src/simulation/simulate.ts)) plays the fight out 10,000 times, or as few as 500 if it has a huge number of attacks:
 
@@ -145,6 +145,7 @@ Saved fights, attackers and defenders are kept the same way as links. Without an
 | `/privacy`, `/terms`           | The small print.                                                                           |
 | `/api/auth`, `/api/trpc`       | Signing in, and the saved fights and imported lists of accounts.                           |
 | `/api/yellowscribe`            | Lists from Yellowscribe.                                                                   |
+| Any other                      | A page that says so and leads to the app, [not-found.tsx](../src/app/not-found.tsx).       |
 
 [public/sw.js](../public/sw.js) keeps the unit data and every page but those of the best units working without a connection, see [development.md](development.md#without-a-connection).
 

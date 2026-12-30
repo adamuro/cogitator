@@ -86,12 +86,13 @@ export function matchList(
 	{ units, detachments }: Pick<Catalogue, "units" | "detachments">,
 	details?: DetailsCatalogue,
 ): ImportedList {
-	const phrases = [...list.about, ...(list.name ? [list.name] : [])].flatMap(
-		toPhrases,
-	);
-	const found = findDetachments(phrases, detachments);
+	const [said, titled] = toAllPhrases(list);
+	// Players can name a list after a detachment that it isn't in, so its name only counts if nothing else says which.
+	const organised = findDetachments(said, detachments);
+	const found =
+		organised.length > 0 ? organised : findDetachments(titled, detachments);
 	const army =
-		findArmy(phrases, units) ??
+		findArmy([...said, ...titled], units) ??
 		getMostCommon(found.map((detachment) => detachment.army)) ??
 		guessArmy(list.units, units);
 	// Of detachments with the same name, the army's.
@@ -150,9 +151,16 @@ interface Context {
 	details?: DetailsCatalogue;
 }
 
+/** The names in what a list says about its army, apart from those in the name of the list. */
+function toAllPhrases({ name, about }: ReadList): [string[], string[]] {
+	// The text of a list starts with its name, which can also be the army.
+	const said = name !== undefined && about[0] === name ? about.slice(1) : about;
+	return [said.flatMap(toPhrases), name ? toPhrases(name) : []];
+}
+
 /**
- * The names in what a list says about its army, as in "Imperium - Adeptus Astartes - Space Wolves" or "Emissaries
- * Imperatus, Honoured Companions, and Might of the Moritoi (3 Detachment Points)".
+ * The names in something that a list says about its army, as in "Imperium - Adeptus Astartes - Space Wolves" or
+ * "Emissaries Imperatus, Honoured Companions, and Might of the Moritoi (3 Detachment Points)".
  */
 function toPhrases(text: string): string[] {
 	const plain = text.replace(/\([^)]*\)|\[[^\]]*\]/g, " ").trim();
@@ -201,21 +209,22 @@ function getMostCommon(values: string[]): string | undefined {
 
 /**
  * The name of a list without the names of its army and detachments, which some list builders put in it, as in "all gas
- * no breaks - Chaos Daemons - Daemonic Incursion".
+ * no breaks - Chaos Daemons - Daemonic Incursion". One that the player named after its detachment keeps that.
  */
 function getListName(
-	{ name }: ReadList,
-	army: string | undefined,
+	{ name = "" }: ReadList,
+	army = "",
 	detachments: Detachment[],
 ): string {
-	const known = new Set(
-		[army ?? "", ...detachments.map((detachment) => detachment.name)].map(
-			toLooseKey,
-		),
-	);
-	const left = (name ?? "")
+	const organised = new Set(detachments.map(({ name }) => toLooseKey(name)));
+	const parts = name
 		.split(/\s+[-–—]\s+/)
-		.filter((part) => !known.has(toLooseKey(part)) && toKey(part) !== "");
+		.filter(
+			(part) => toKey(part) !== "" && toLooseKey(part) !== toLooseKey(army),
+		);
+	const own = parts.filter((part) => !organised.has(toLooseKey(part)));
+	// Both the player and the list builder can have named the same one.
+	const left = own.length > 0 ? own : [...new Set(parts)];
 	return left.join(" - ") || army || "Imported list";
 }
 

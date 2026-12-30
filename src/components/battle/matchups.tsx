@@ -170,7 +170,7 @@ export function Matchups({
 				<ComparisonContent
 					onCloseAutoFocus={onCloseAutoFocus}
 					// All of the screen on phones, where the names of the lists and of the units need the room.
-					className="max-sm:h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:h-[min(64rem,100dvh-2.5rem)] sm:max-w-[min(96rem,100%-2.5rem)]"
+					className="max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0 sm:h-[min(64rem,100dvh-2.5rem)] sm:max-w-[min(96rem,100%-2.5rem)]"
 				>
 					<ComparedLists
 						key={shown}

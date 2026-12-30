@@ -442,7 +442,8 @@ function ColumnNames() {
 		<div
 			// Each row says what its numbers are.
 			aria-hidden
-			className="sticky top-0 z-10 border-b bg-card px-2 py-2 text-xs text-muted-foreground sm:text-sm"
+			// On many screens, the rows would show in a thin line above it as they scroll. The shadow covers that.
+			className="sticky top-0 z-10 border-b bg-card px-2 py-2 text-xs text-muted-foreground shadow-[0_-1px_var(--card)] sm:text-sm"
 		>
 			<div className={GRID}>
 				<span>Unit</span>

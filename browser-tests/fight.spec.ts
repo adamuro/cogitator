@@ -296,26 +296,56 @@ test("what plays out the fights loads before there's one", async ({ page }) => {
 	await script;
 });
 
-test("a fight that couldn't be played out is tried again with the next change", async ({
+/** What has the app play out a fight after its script didn't load, by when that is. */
+const RECOVERIES: Record<string, (page: Page) => Promise<void>> = {
+	"when the player tries again": (page) =>
+		page.getByRole("button", { name: "Try again" }).click(),
+	"with the next change": (page) => pressInHeader(page, "Swap sides"),
+	"once the connection is back": (page) =>
+		page.evaluate(() => {
+			window.dispatchEvent(new Event("online"));
+		}),
+};
+
+for (const [when, recover] of Object.entries(RECOVERIES)) {
+	test(`a fight whose script didn't load is played out ${when}`, async ({
+		page,
+	}) => {
+		// It's broken when the page opens, and for the first fight.
+		let sent = 0;
+		await page.route("**/turbopack-worker-*", (route) =>
+			++sent <= 2
+				? route.fulfill({
+						contentType: "text/javascript",
+						body: `throw new Error("${ON_PURPOSE}")`,
+					})
+				: route.continue(),
+		);
+		await openApp(page);
+		await expect.poll(() => sent).toBe(1);
+		await page.getByRole("button", { name: "See an example" }).click();
+		const failure = page.getByText("part of Cogitator didn't load");
+		await expect(failure).toBeVisible();
+
+		await recover(page);
+		await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
+		await expect(failure).toBeHidden();
+	});
+}
+
+test("a fight that can't be simulated says so, and isn't tried again", async ({
 	page,
 }) => {
-	// The script that plays out the fights is broken when the page opens, and for the first fight.
-	let sent = 0;
 	await page.route("**/turbopack-worker-*", (route) =>
-		++sent <= 2
-			? route.fulfill({
-					contentType: "text/javascript",
-					body: `throw new Error("${ON_PURPOSE}")`,
-				})
-			: route.continue(),
+		route.fulfill({
+			contentType: "text/javascript",
+			body: "onmessage = ({ data }) => postMessage({ id: data.id, isFailed: true })",
+		}),
 	);
 	await openApp(page);
-	await expect.poll(() => sent).toBe(1);
 	await page.getByRole("button", { name: "See an example" }).click();
 	await expect(page.getByText("can't be simulated")).toBeVisible();
-
-	await pressInHeader(page, "Swap sides");
-	await expect(getFigure(page, "destroyed")).toHaveText(/^\d+%$/);
+	await expect(page.getByRole("button", { name: "Try again" })).toBeHidden();
 });
 
 test("a unit without a weapon for its attack asks for one", async ({

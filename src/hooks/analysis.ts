@@ -2,6 +2,7 @@ import {
 	startTransition,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -38,6 +39,8 @@ interface AnalysisState<Analysis> {
 	analysis: Analysis | null;
 	/** Set if the battle couldn't be simulated. */
 	isFailed: boolean;
+	/** Tries again. It's only there if what simulates battles didn't load, for example without a connection. */
+	retry: (() => void) | null;
 }
 
 /**
@@ -48,7 +51,7 @@ export function useAnalysis(
 	battle: Battle,
 	played?: Played | null,
 ): AnalysisState<BattleAnalysis> {
-	const simulate = useSimulator(true);
+	const { simulate, retry } = useSimulator(true);
 	const [first] = useState(() => (played ? analyse(battle, played) : null));
 	const [analysis, setAnalysis] = useState(first);
 	const [failed, setFailed] = useState<Battle | null>(null);
@@ -75,7 +78,7 @@ export function useAnalysis(
 		);
 	}, [battle, first, simulate]);
 
-	return { analysis, isFailed: failed === battle };
+	return { analysis, isFailed: failed === battle, retry };
 }
 
 /** Puts together what came out of a battle with one attacker. It's null for one with several. */
@@ -116,7 +119,7 @@ export function useSequence(
 	attacks: Battle[] | null,
 	played?: Played | null,
 ): AnalysisState<SequenceAnalysis> {
-	const simulate = useSimulator();
+	const { simulate, retry } = useSimulator();
 	const [first] = useState(() =>
 		attacks && played ? analyseSequence(attacks, played) : null,
 	);
@@ -141,7 +144,7 @@ export function useSequence(
 		);
 	}, [attacks, first, simulate]);
 
-	return { analysis, isFailed: attacks !== null && failed === attacks };
+	return { analysis, isFailed: attacks !== null && failed === attacks, retry };
 }
 
 /** Puts together what came out of the attacks of several units. It's null for a battle with one attacker. */
@@ -180,14 +183,16 @@ function takeEarlyWorker(): Worker | null {
 }
 
 /**
- * Returns a function that simulates something in the background, or nothing. Only what was asked for last is answered,
- * in as many parts as it takes.
+ * Simulates something in the background, or nothing. Only what was asked for last is answered, in as many parts as it
+ * takes. If the worker's files didn't load, it's asked for again as soon as the connection is back, or once the player
+ * tries again.
  * @param isEarly Whether the worker starts before there's anything to simulate, so that the first result doesn't have to
  * wait for its files too.
  */
 function useSimulator(isEarly = false) {
 	const worker = useRef<Worker>(null);
 	const lastId = useRef(0);
+	const [retry, setRetry] = useState<(() => void) | null>(null);
 
 	const stop = useCallback(() => {
 		worker.current?.terminate();
@@ -207,32 +212,44 @@ function useSimulator(isEarly = false) {
 		return stop;
 	}, [isEarly, stop]);
 
-	return useCallback(
+	// It listens from the moment that the page says what didn't load, so that it can't miss the connection.
+	useLayoutEffect(() => {
+		if (!retry) return;
+		window.addEventListener("online", retry);
+		return () => window.removeEventListener("online", retry);
+	}, [retry]);
+
+	const simulate = useCallback(
 		(
 			simulated: Simulated | null,
 			onResponse: (response: Omit<SimulationResponse, "id">) => void,
 		) => {
 			const id = ++lastId.current;
-			if (!simulated) return;
+			if (!simulated) return setRetry(null);
 
-			worker.current ??= startWorker();
-			worker.current.onmessage = ({
-				data,
-			}: MessageEvent<SimulationResponse>) => {
-				if (data.id === lastId.current) onResponse(data);
+			const send = () => {
+				setRetry(null);
+				worker.current ??= startWorker();
+				worker.current.onmessage = ({
+					data,
+				}: MessageEvent<SimulationResponse>) => {
+					if (data.id === lastId.current) onResponse(data);
+				};
+				// Failures of the fights themselves come as messages. This is for the worker itself, so there has to be
+				// another one.
+				worker.current.onerror = (event) => {
+					event.preventDefault();
+					stop();
+					if (id === lastId.current) setRetry(() => send);
+				};
+				worker.current.postMessage({
+					...simulated,
+					id,
+				} satisfies SimulationRequest);
 			};
-			// Failures of the fights themselves come as messages. This is for the worker itself, so the next fight gets
-			// another one.
-			worker.current.onerror = (event) => {
-				event.preventDefault();
-				stop();
-				onResponse({ isFailed: true });
-			};
-			worker.current.postMessage({
-				...simulated,
-				id,
-			} satisfies SimulationRequest);
+			send();
 		},
 		[stop],
 	);
+	return { simulate, retry };
 }

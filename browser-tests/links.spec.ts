@@ -1,6 +1,28 @@
 import { encodeFight, getFightPath } from "@/battle/share";
-import { expect, getPicture, test } from "./app";
+import { TARGETS_PATH } from "@/targets/page";
+import { expect, getPicture, ON_PURPOSE, test } from "./app";
 import { GREEN_TIDE, getListLink } from "./lists";
+
+/** Addresses that have no page, by what they're close to. */
+const MISSING: Record<string, string> = {
+	"the app": `/${ON_PURPOSE}`,
+	"the best units against a target": `${TARGETS_PATH}/${ON_PURPOSE}`,
+};
+
+for (const [name, path] of Object.entries(MISSING)) {
+	test(`a wrong address of ${name} says so, and leads to the app`, async ({
+		page,
+	}) => {
+		const response = await page.goto(path);
+		expect(response?.status()).toBe(404);
+		await expect(page).toHaveTitle("Page not found – Cogitator");
+		await expect(page.getByText("There's no page")).toBeVisible();
+
+		await page.getByRole("link", { name: "Open Cogitator" }).click();
+		await expect(page.getByText("Who attacks?")).toBeVisible();
+		await expect(page).toHaveURL("/");
+	});
+}
 
 /** Links that players send to others, by what they open. */
 const SHARED: Record<string, () => Promise<string>> = {

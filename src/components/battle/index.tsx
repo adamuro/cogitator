@@ -6,6 +6,7 @@ import {
 	ArrowRight,
 	Bookmark,
 	Play,
+	RotateCw,
 	ScrollText,
 	Shield,
 	Swords,
@@ -487,9 +488,11 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 		showFight(swapped[0]);
 		setAside(swapped[1]);
 	};
-	const { analysis: latest, isFailed } = useAnalysis(attack, arriving?.played);
+	const alone = useAnalysis(attack, arriving?.played);
 	const sequence = useSequence(isSeveral ? attacks : null, arriving?.played);
+	const { isFailed, retry } = isAlone ? alone : sequence;
 	// What an attacker does on its own is known once all of them are, so that choosing another one shows it at once.
+	const latest = alone.analysis;
 	const known =
 		latest?.battle !== attack && sequence.analysis?.attacks === attacks
 			? pickAttack(sequence.analysis, index)
@@ -497,7 +500,7 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 	const analysis = known ? { ...known, repeats: latest?.repeats } : latest;
 	const isAwaited =
 		isComplete &&
-		!(isAlone ? isFailed || analysis : sequence.isFailed || sequence.analysis);
+		!(isFailed || retry || (isAlone ? analysis : sequence.analysis));
 	/** Whether the first result is on its way, which it isn't if nothing can attack. */
 	const isResultDue = useMemo(
 		() => isAwaited && (isAlone ? [attack] : attacks).some(getFight),
@@ -1040,7 +1043,16 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 								className="px-3 pt-3"
 							/>
 						)}
-						{(isAlone ? isFailed : sequence.isFailed) ? (
+						{retry ? (
+							<Message>
+								The fight couldn't be played out, because part of Cogitator
+								didn't load.
+								<Button variant="outline" onClick={retry} className="mt-4 flex">
+									<RotateCw />
+									Try again
+								</Button>
+							</Message>
+						) : isFailed ? (
 							<Message>
 								Something in this fight can't be simulated. Try changing the
 								last thing you changed.

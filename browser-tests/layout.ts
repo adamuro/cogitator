@@ -3,8 +3,8 @@ import type { Page } from "@playwright/test";
 /**
  * Finds what looks wrong on any page, without knowing what's on it: text that's cut off, sticks out of its button or
  * covers other text, buttons that can't be pressed, aren't level with the one next to them or are too close to it for a
- * finger, fields that iPhones zoom in on, and anything that scrolls though it shouldn't. Returns a sentence for each
- * problem.
+ * finger, fields that iPhones zoom in on, windows that touch the edge of the screen, and anything that scrolls though it
+ * shouldn't. Returns a sentence for each problem.
  */
 export async function findProblems(page: Page): Promise<string[]> {
 	const size = page.viewportSize();
@@ -151,9 +151,20 @@ function inspect({ width, height }: { width: number; height: number }) {
 			problems.add(`${name(element)} scrolls sideways`);
 		}
 		if (!element.matches("[role=dialog]") || !isShown(element)) continue;
+		const box = element.getBoundingClientRect();
 		const screen = { left: 0, top: 0, right: width, bottom: height };
-		if (isOutside(element.getBoundingClientRect(), screen)) {
+		const inner = { left: 8, top: 8, right: width - 8, bottom: height - 8 };
+		if (isOutside(box, screen)) {
 			problems.add(`The window ${name(element)} isn't all on the screen`);
+		} else if (
+			element.matches("[data-slot=dialog-content]") &&
+			isOutside(box, inner) &&
+			// Some take all of the screen on phones.
+			isOutside(screen, box)
+		) {
+			problems.add(
+				`The window ${name(element)} touches the edge of the screen`,
+			);
 		}
 		// The browser still scrolls it, to what gets the focus for example, and the player can't scroll back.
 		if (

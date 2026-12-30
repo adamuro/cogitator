@@ -9,7 +9,7 @@ import type { Side } from "@/battle/types";
 import { BATTLE_KEY } from "@/lib/storage";
 import { CATALOGUE, DETAILS } from "./catalogue";
 
-/** What errors name if a test made the app crash, see breakFight(). */
+/** What errors name if a test made the app crash, see breakFight(), or opened a page that isn't there. */
 export const ON_PURPOSE = "brokenOnPurpose";
 
 /** Notes every error in the console, since a page can look right and still have some. */
@@ -17,7 +17,9 @@ export function noteErrors(page: Page): string[] {
 	const errors: string[] = [];
 	page.on("pageerror", ({ message }) => errors.push(message));
 	page.on("console", (message) => {
-		if (message.type() === "error") errors.push(message.text());
+		if (message.type() !== "error") return;
+		// Browsers don't say in the text what they couldn't load.
+		errors.push(`${message.text()} (${message.location().url})`);
 	});
 	return errors;
 }
