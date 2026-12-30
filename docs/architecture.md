@@ -32,7 +32,9 @@ flowchart TD
 
 Before anything is saved, [check.ts](../src/catalogue/import/check.ts) makes sure that the export is complete. [compare.ts](../src/catalogue/import/compare.ts) compares the rules with those of an older version, to find the ones that the import can't read any more. [development.md](development.md#unit-data) says when both of them run. Only the numbers, keywords and effects are saved, in `public/units.json`. `public/details.json` has what only the full profiles show: the names of the abilities and the faction keywords. Neither file has the text of the rules, and neither is in git. The types of the catalogue are in [src/catalogue/types.ts](../src/catalogue/types.ts), and the effects that the simulation knows in [src/simulation/effects.ts](../src/simulation/effects.ts).
 
-In the browser, a script in the page asks for the units while the app is still loading ([src/lib/units.ts](../src/lib/units.ts)), so that both arrive together. `CatalogueProvider` ([src/hooks/catalogue.tsx](../src/hooks/catalogue.tsx)) takes them from there for the whole page, which gets them with `useCatalogue()`, and [src/catalogue/search.ts](../src/catalogue/search.ts) groups them by army and finds them by name.
+In the browser, a script in the page asks for the units while the app is still loading ([src/lib/units.ts](../src/lib/units.ts)), so that both arrive together. `CatalogueProvider` ([src/hooks/catalogue.tsx](../src/hooks/catalogue.tsx)) takes them from there for the whole page, which gets them with `useCatalogue()`, and [src/catalogue/search.ts](../src/catalogue/search.ts) groups them by army and finds them by what the player types.
+
+The search gives each unit a cost for how well it fits, shows the cheapest first, and leaves out those that cost a lot more. Words that sound the same ([spelling.ts](../src/catalogue/spelling.ts)) cost a little, and [nicknames.ts](../src/catalogue/nicknames.ts) has the names that players use for some units and armies. Mistakes and words that no unit has are only allowed if nothing fits without them, so a guess never hides what the player typed.
 
 ## A battle
 

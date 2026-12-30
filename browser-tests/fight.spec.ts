@@ -495,6 +495,21 @@ test("the units used last also come before the armies, each on their side", asyn
 	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
 });
 
+test("the search knows units by other spellings, and with mistakes", async ({
+	page,
+}) => {
+	await openApp(page);
+	const search = page.getByPlaceholder("Search units");
+	const found = page.getByRole("option");
+	await search.fill("hellblatsers");
+	await expect(found).toHaveText([/^Hellblaster Squad/]);
+	await search.press("Enter");
+	await search.fill("ork nobs");
+	await expect(found).toHaveText([/^Nobz/]);
+	await search.press("Enter");
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+});
+
 test("a saved unit has its name among the units used last, and opens as it was saved", async ({
 	page,
 }) => {

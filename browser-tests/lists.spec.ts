@@ -46,6 +46,19 @@ test("an imported list has its units, which can attack and defend", async ({
 	);
 });
 
+test("a search in a list finds its units first, also with mistakes", async ({
+	page,
+}) => {
+	await openApp(page);
+	await page.getByRole("button", { name: "Import an army list" }).click();
+	await importList(page, NIGHT_WATCH);
+	await page.getByPlaceholder("Search units").fill("interscessors");
+	await expect(page.getByRole("option")).toHaveText([
+		/^Intercessor Squad \+ Captain/,
+		/^Intercessor Squad/,
+	]);
+});
+
 test("a list opens from a file, which phones let the player choose freely", async ({
 	page,
 	isMobile,

@@ -20,8 +20,10 @@ import {
 	canTake,
 	getArmies,
 	getArmyUnits,
-	matchesName,
+	prepareSearch,
+	type Search,
 	searchUnits,
+	splitByArmy,
 	type UnitGroup,
 } from "@/catalogue/search";
 import type { Unit } from "@/catalogue/types";
@@ -108,6 +110,7 @@ export function UnitBrowser({
 	className,
 }: UnitBrowserProps) {
 	const { army, list: listId, query = "", top = 0 } = place;
+	const { data: catalogue } = useCatalogue();
 	const { lists, shared, add, showShared, remove, canChange } =
 		useImportedLists();
 	const list = lists.find(({ id }) => id === listId);
@@ -202,6 +205,7 @@ export function UnitBrowser({
 						ref={input}
 						value={query}
 						onValueChange={(query) => visit({ army, list: listId, query })}
+						onFocus={() => catalogue && prepareSearch(catalogue.units)}
 						placeholder="Search units"
 						className="text-base"
 					/>
@@ -317,14 +321,15 @@ function Choices({
 	}
 
 	const { units } = catalogue;
+	const search = query ? searchUnits(units, query) : null;
 	const fighting = (inFight ?? []).filter(
-		({ name }) => !query || matchesName(name, query),
+		({ name }) => !search || search.matches(name),
 	);
 	// A unit that takes the place of another one has its own button for the saved ones.
 	const isSavedShown = (!army && !list) || inFight !== undefined;
 	const saved = fights.filter(
 		(fight) =>
-			(query ? matchesName(fight.name, query) : isSavedShown) &&
+			(search ? search.matches(fight.name) : isSavedShown) &&
 			canRebuild(fight, datasheets),
 	);
 	const ownUnits = [fighting, recent, saved].some(
@@ -363,12 +368,12 @@ function Choices({
 		return (
 			<>
 				{ownUnits}
-				<ListUnits list={list} query={query} onSelect={onSelectReady} />
-				{query && groups(searchUnits(units, query, list.army), list.army)}
+				<ListUnits list={list} search={search} onSelect={onSelectReady} />
+				{search && groups(splitByArmy(search.units, list.army), list.army)}
 			</>
 		);
 	}
-	if (!query && !army) {
+	if (!search && !army) {
 		return (
 			<>
 				{ownUnits}
@@ -395,8 +400,8 @@ function Choices({
 		);
 	}
 
-	const found = query
-		? searchUnits(units, query, army)
+	const found = search
+		? splitByArmy(search.units, army)
 		: getArmyUnits(units, army ?? "");
 	// The lists of the army are a step away, as when a unit from one is changed.
 	const armyLists = query ? [] : lists.filter((stored) => stored.army === army);
@@ -502,7 +507,8 @@ function ListRows({ lists, onOpen }: ListRowsProps) {
 
 interface ListUnitsProps {
 	list: StoredList;
-	query: string;
+	/** What the player is looking for, if it isn't all of them. */
+	search: Search | null;
 	onSelect: (unit: BattleUnit, detachments: BattleDetachment[]) => void;
 }
 
@@ -510,7 +516,7 @@ interface ListUnitsProps {
  * The units of a list, set up as it has them, with what they attack with, and what the list has for them that they
  * couldn't be set up with. The heading names the army and the detachments, which come with the units.
  */
-function ListUnits({ list, query, onSelect }: ListUnitsProps) {
+function ListUnits({ list, search, onSelect }: ListUnitsProps) {
 	// The full profiles say which wargear changes no fight, which lists can name without a problem.
 	const found = useMatchedList(list);
 	if (!found) return <Message>Loading units…</Message>;
@@ -518,7 +524,7 @@ function ListUnits({ list, query, onSelect }: ListUnitsProps) {
 	const { list: matched, detachments } = found;
 	const shown = matched.units
 		.map((imported, index) => ({ ...imported, index }))
-		.filter(({ unit }) => !query || matchesName(getUnitName(unit), query));
+		.filter(({ unit }) => !search || search.matches(getUnitName(unit)));
 	if (shown.length === 0) return null;
 
 	const heading = [matched.army, ...detachments.map(({ name }) => name)]
@@ -535,7 +541,7 @@ function ListUnits({ list, query, onSelect }: ListUnitsProps) {
 					onSelect={() => onSelect(unit, detachments)}
 				/>
 			))}
-			{!query && matched.missing.length > 0 && (
+			{!search && matched.missing.length > 0 && (
 				<p className="flex gap-1.5 px-2 py-1.5 text-sm text-muted-foreground">
 					<TriangleAlert className="mt-[0.2em] size-3.5 shrink-0 opacity-70" />
 					<span>Not found: {matched.missing.join(", ")}</span>

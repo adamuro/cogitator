@@ -18,7 +18,7 @@ Please describe rules in your own words, and say where they're from, such as a c
 
 ## Pull requests
 
-For anything bigger than a small fix, open an issue first, so that we can agree on the approach before you spend time on it.
+For anything bigger than a small fix, open an issue first, so that we can agree on the approach before you spend time on it. An easy one to start with is a nickname that the search for units doesn't know yet, which is one line in [`src/catalogue/nicknames.ts`](src/catalogue/nicknames.ts).
 
 1. Set up the app as [docs/development.md](docs/development.md) describes, and make a branch for your change. [docs/architecture.md](docs/architecture.md) shows where things are.
 2. Add tests for what you change, in the `tests` folder next to the code. A rule gets a test with the situation that it's for. A new page or window gets a line in [`browser-tests/layout.spec.ts`](browser-tests/layout.spec.ts), which checks that it fits every screen.

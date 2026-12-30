@@ -4,16 +4,18 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 ## 2026-12-30
 
-- The units that you used last come first when you choose one, for each side, set up as you had them. Saved ones have the names that you gave them, and open as you saved them.
-- Show an army list to your opponent at the table: the new QR code next to Share, in My lists, opens it on their phone.
-- A link to an army list has a picture in its preview, with the name of the list, its army and its units.
-- If the connection drops just as a fight starts, Cogitator says that part of it didn't load, and plays the fight out once the connection is back or you press Try again. Before, it said that the fight can't be simulated.
-- An imported list that's named after its detachment, such as Green Tide, keeps that name. Before, it got the name of its army.
-- An imported list no longer gets the rule of a detachment that only its name mentions.
-- An address that has no page leads to one that says so, with a way to Cogitator.
-- On tablets, windows such as My lists no longer touch the edges of the screen.
-- For developers: a small library draws the QR codes, so run `npm install` after you pull.
-- For developers: the browser tests find windows that touch the edge of the screen.
+- The search finds units by plurals, first letters, nicknames and other spellings, such as Hellblasters, LRBT, manz or berserkers, and forgives typing mistakes. A word that no unit has, as in "10 boyz", no longer leaves the list empty.
+- The units that you used last come first when you choose one, for each side, set up as you had them. Saved ones have the names that you gave them, and open as you saved them. ([84108d0])
+- Show an army list to your opponent at the table: the new QR code next to Share, in My lists, opens it on their phone. ([8f9a200])
+- A link to an army list has a picture in its preview, with the name of the list, its army and its units. ([8f9a200])
+- If the connection drops just as a fight starts, Cogitator says that part of it didn't load, and plays the fight out once the connection is back or you press Try again. Before, it said that the fight can't be simulated. ([aeab37a])
+- An imported list that's named after its detachment, such as Green Tide, keeps that name. Before, it got the name of its army. ([aeab37a])
+- An imported list no longer gets the rule of a detachment that only its name mentions. ([aeab37a])
+- An address that has no page leads to one that says so, with a way to Cogitator. ([aeab37a])
+- On tablets, windows such as My lists no longer touch the edges of the screen. ([aeab37a])
+- For developers: a small library draws the QR codes, so run `npm install` after you pull. ([8f9a200])
+- For developers: the browser tests find windows that touch the edge of the screen. ([aeab37a])
+- For developers: the nicknames that the search knows are in `src/catalogue/nicknames.ts`, one line for each.
 
 ## 2026-12-29
 
@@ -190,6 +192,9 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 
 - The first version: a form for the attacker's weapons and the defender's statistics, played out on the server, with the mean, median, mode, minimum and maximum of each weapon's result. Tests run on every push to main. ([14 commits][first-version])
 
+[84108d0]: https://github.com/adamuro/cogitator/commit/84108d0
+[8f9a200]: https://github.com/adamuro/cogitator/commit/8f9a200
+[aeab37a]: https://github.com/adamuro/cogitator/commit/aeab37a
 [4d4a381]: https://github.com/adamuro/cogitator/commit/4d4a381
 [1efd9cd]: https://github.com/adamuro/cogitator/commit/1efd9cd
 [c2caa66]: https://github.com/adamuro/cogitator/commit/c2caa66
