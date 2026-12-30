@@ -487,6 +487,22 @@ export function SavedFights({
 	);
 }
 
+/** Marks a saved attacker or defender that's among other units, next to the name that the player gave it. */
+export function SavedMark({
+	side,
+	className,
+}: {
+	side: Side;
+	className: string;
+}) {
+	return (
+		<span title={`Saved ${side}`} className={className}>
+			<Bookmark className="inline size-3.5 fill-current align-[-0.125em] text-primary" />
+			<span className="sr-only">(saved)</span>
+		</span>
+	);
+}
+
 /** The buttons of a saved fight stand out from its line, which is highlighted at the same time. */
 const ROW_BUTTON =
 	"relative z-10 text-muted-foreground hover:bg-foreground/10 focus-visible:bg-foreground/10";

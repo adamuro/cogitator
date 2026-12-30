@@ -1,12 +1,6 @@
 "use client";
 
-import {
-	Bookmark,
-	ChevronRight,
-	ChevronsUpDown,
-	Trophy,
-	X,
-} from "lucide-react";
+import { ChevronRight, ChevronsUpDown, Trophy, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ATTACK_TYPES } from "@/battle/describe";
 import { formatChance, formatCount } from "@/battle/outcome";
@@ -46,6 +40,7 @@ import {
 	useWhileOpen,
 } from "./comparison";
 import { ItemList } from "./loadout";
+import { SavedMark } from "./saved-fights";
 
 /** What stands in for a value that there isn't. */
 const NO_VALUE = "–";
@@ -489,10 +484,7 @@ function RankedUnit({
 		>
 			<span className="leading-tight font-medium wrap-break-word">
 				{savedName !== undefined && (
-					<span title="Saved attacker">
-						<Bookmark className="mr-1.5 inline size-3.5 fill-current align-[-0.125em] text-primary" />
-						<span className="sr-only">Saved: </span>
-					</span>
+					<SavedMark side="attacker" className="mr-1.5" />
 				)}
 				{savedName ?? getUnitName(unit)}
 			</span>

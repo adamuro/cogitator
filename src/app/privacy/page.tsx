@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 /** What the app keeps about players, in the plain words of the app. It has to change when what the app keeps does. */
 export default function Privacy() {
 	return (
-		<TextPage title="Privacy" updated="2026-12-29">
+		<TextPage title="Privacy" updated="2026-12-30">
 			<p className="mt-6">
 				Cogitator is a free damage calculator for Warhammer 40,000, run by{" "}
 				{SITE_OWNER}, who is responsible for what it keeps about you. This page
@@ -24,11 +24,12 @@ export default function Privacy() {
 			<TextSection title="Without an account">
 				<p>
 					You can use Cogitator without an account. Your browser then remembers
-					the fight that you left open, which panels you folded, whether you
-					switched between light and dark, and what you saved: up to{" "}
-					{MAX_BROWSER_FIGHTS} fights, {MAX_BROWSER_FIGHTS} attackers and{" "}
-					{MAX_BROWSER_FIGHTS} defenders. All of that stays on your device, and
-					clearing the site's data in your browser deletes it.
+					the fight that you left open, the units that you used last, which
+					panels you folded, whether you switched between light and dark, and
+					what you saved: up to {MAX_BROWSER_FIGHTS} fights,{" "}
+					{MAX_BROWSER_FIGHTS} attackers and {MAX_BROWSER_FIGHTS} defenders. All
+					of that stays on your device, and clearing the site's data in your
+					browser deletes it.
 				</p>
 				<p>
 					The army lists that you import stay in your browser too, up to{" "}

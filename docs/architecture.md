@@ -40,7 +40,7 @@ A `Battle` ([src/battle/types.ts](../src/battle/types.ts)) is everything that th
 
 Each `BattleUnit` has its own copy of its datasheets, so that the player can change anything about it: the unit and the characters attached to it, its models, weapons, wargear, abilities and enhancement. [src/battle/unit.ts](../src/battle/unit.ts) creates units, attaches characters and changes their weapons and wargear within the limits of the options. Once the catalogue loads, [refresh.ts](../src/battle/refresh.ts) gives the units of a remembered or saved fight the latest rules of their datasheets, and keeps what the player chose.
 
-The panels in [src/components/battle](../src/components/battle/index.tsx) show the battle and change it. The browser remembers it between visits with `useStoredState()`.
+The panels in [src/components/battle](../src/components/battle/index.tsx) show the battle and change it. The browser remembers it between visits with `useStoredState()`. It also remembers the last units that left a fight, for each side ([recent.ts](../src/battle/recent.ts)). They come first when the player chooses a unit, set up as they had it, and are kept the same way as [saved ones](#links-and-saved-fights), so that they get the latest rules too. One that was a saved unit has its name, and opens as it was saved.
 
 ## From a battle to a fight
 

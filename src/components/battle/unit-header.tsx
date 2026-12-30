@@ -13,6 +13,7 @@ import {
 import type { ReactNode } from "react";
 import { formatKeyword } from "@/battle/describe";
 import { UNIT_KEYWORDS } from "@/battle/modifiers";
+import type { RecentUnit } from "@/battle/recent";
 import type {
 	BattleDetachment,
 	BattlePart,
@@ -113,7 +114,9 @@ interface UnitSetupProps {
 	unit: BattleUnit;
 	/** The saved units of this side, with everything that was chosen for them. */
 	saved: SavedFightsProps & { kind: Side };
-	/** Called with the changed unit, or another one with the detachments of the list that it's from. */
+	/** The units that the player used last on this side. */
+	recent: RecentUnit[];
+	/** Called with the changed unit, or another one with the detachments of its list, or those that it had before. */
 	onChange: (unit: BattleUnit, detachments?: BattleDetachment[]) => void;
 	/** Gets the unit without a character that the player removed. */
 	onRemove: (unit: BattleUnit, name: string) => void;
@@ -126,6 +129,7 @@ export function UnitSetup({
 	side,
 	unit,
 	saved,
+	recent,
 	onChange,
 	onRemove,
 	children,
@@ -153,6 +157,7 @@ export function UnitSetup({
 					side={side}
 					army={unit.army}
 					chosen={main.custom ? undefined : main.id}
+					recent={recent}
 					onSelect={onChange}
 					onOpenSaved={saved.onOpen}
 				>

@@ -229,7 +229,7 @@ function createFight(
 }
 
 /** Leaves out what JSON can't hold, like keys that are undefined, so that the values compare as JSON. */
-function toJson(value: unknown): Json {
+export function toJson(value: unknown): Json {
 	return JSON.parse(JSON.stringify(value));
 }
 

@@ -2,6 +2,10 @@
 
 What changed in Cogitator, newest first. Each line links to the commits that made it. The units and their rules also update every Monday, and those updates aren't listed here. The [What's new](https://www.cogitator.pro/changelog) page of the site shows the same lines, apart from those for developers.
 
+## 2026-12-30
+
+- The units that you used last come first when you choose one, for each side, set up as you had them. Saved ones have the names that you gave them, and open as you saved them.
+
 ## 2026-12-29
 
 - Links to fights open much faster. The result comes with the page, so phones show it before the rest of Cogitator has loaded, even on a slow connection. ([4d4a381])
@@ -21,7 +25,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - For developers: the server plays out the fight of a link once and keeps its page until the next deployment. `docs/architecture.md` says how the app takes over from it. ([4d4a381])
 - For developers: a link to a list has characters made from the names of its units and wargear, so that it still opens after an update. `docs/architecture.md` says what's in it. ([1efd9cd])
 - For developers: a new workflow compares the rules of the units on the site with those of the day before, and fails if one of them does less, such as after Wahapedia has reworded it. `npm run compare-units` compares two files with units in the same way. ([e8dae5d])
-- For developers: Next.js, Radix and the other libraries are up to date, so run `npm install` after you pull. TypeScript stays at version 6 for now.
+- For developers: Next.js, Radix and the other libraries are up to date, so run `npm install` after you pull. TypeScript stays at version 6 for now. ([c89085d])
 
 ## 2026-12-28
 
@@ -181,6 +185,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 [1efd9cd]: https://github.com/adamuro/cogitator/commit/1efd9cd
 [c2caa66]: https://github.com/adamuro/cogitator/commit/c2caa66
 [e8dae5d]: https://github.com/adamuro/cogitator/commit/e8dae5d
+[c89085d]: https://github.com/adamuro/cogitator/commit/c89085d
 [8ab7e73]: https://github.com/adamuro/cogitator/commit/8ab7e73
 [7038c6b]: https://github.com/adamuro/cogitator/commit/7038c6b
 [b2c5976]: https://github.com/adamuro/cogitator/commit/b2c5976

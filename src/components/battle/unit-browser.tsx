@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { getPoints } from "@/battle/points";
+import type { RebuiltUnit, RecentUnit } from "@/battle/recent";
 import { canRebuild, type SavedFight } from "@/battle/saved";
 import type { Place } from "@/battle/steps";
 import type { BattleDetachment, BattleUnit, Side } from "@/battle/types";
@@ -35,6 +36,7 @@ import {
 import { useToast } from "@/components/ui/toast";
 import { useCatalogue, useDatasheets } from "@/hooks/catalogue";
 import { useImportedLists, useMatchedList } from "@/hooks/imported-lists";
+import { useRebuiltUnits } from "@/hooks/recent-units";
 import { useSavedFights } from "@/hooks/saved-fights";
 import { isTouchScreen } from "@/lib/touch";
 import { cn } from "@/lib/utils";
@@ -42,13 +44,16 @@ import { describeProblems, getLoadout } from "@/lists/describe";
 import type { StoredList } from "@/lists/stored";
 import { ImportList } from "./import-list";
 import { LoadoutLines } from "./loadout";
-import { formatDate } from "./saved-fights";
+import { formatDate, SavedMark } from "./saved-fights";
 
 /** How many matches from other armies are shown. */
 const MAX_OTHERS = 100;
 
 /** About how many armies there are, whose places are kept while they load. */
 const ARMY_COUNT = 29;
+
+/** How many of the units that the player used last are shown, which leaves the armies on the screen of a phone. */
+const MAX_RECENT = 6;
 
 /** How many saved units are shown above the armies, until the player searches for others. */
 const MAX_SAVED = 10;
@@ -66,10 +71,14 @@ interface UnitBrowserProps {
 	side: Side;
 	/** Where the player is: among all armies, or in one of them or in an imported list, and what they search for. */
 	place: Place;
+	/** Whether the choice starts there, where the units that the player used last come first, whatever army it is. */
+	isStart?: boolean;
 	/** Goes to another place. Also called with how far down the player was, unless it's the page that scrolls. */
 	onVisit: (place: Place, top: number) => void;
-	/** The id of the datasheet that's chosen already, which the list starts at. */
+	/** The id of the datasheet that's chosen already, which the list starts at unless there are recent units. */
 	chosen?: string;
+	/** The units that the player used last on that side. */
+	recent: RecentUnit[];
 	/** The units that the new one joins, which come first, with the saved ones. */
 	inFight?: FightingUnit[];
 	/** Called with the chosen unit, and the detachments of the list that it's from, if it's from one. */
@@ -82,14 +91,16 @@ interface UnitBrowserProps {
 }
 
 /**
- * Shows the saved units, the imported lists and every army, every unit of an army or of a list, or the results of a
- * search.
+ * Shows the units that the player used last, the saved ones, the imported lists and every army, every unit of an army or
+ * of a list, or the results of a search.
  */
 export function UnitBrowser({
 	side,
 	place,
+	isStart = false,
 	onVisit,
 	chosen,
+	recent,
 	inFight,
 	onSelect,
 	onOpenSaved,
@@ -107,14 +118,19 @@ export function UnitBrowser({
 	/** The army whose units come first, which units from other books are in if they can be. */
 	const shownArmy = army ?? list?.army;
 	const title = list?.name ?? army;
+	const rebuilt = useRebuiltUnits(recent, side);
+	const shownRecent =
+		!query.trim() && (isStart || !title) ? rebuilt.slice(0, MAX_RECENT) : [];
 
 	// Another place starts at its top, or where the player was when they left it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: it's about each place
 	useLayoutEffect(() => {
 		results.current?.scrollTo({ top });
 	}, [army, listId, query, top]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: it's about how the list starts
 	useEffect(() => {
 		if (!isTouchScreen()) input.current?.focus({ preventScroll: true });
+		if (shownRecent.length > 0) return;
 		results.current
 			?.querySelector("[data-chosen]")
 			?.scrollIntoView({ block: "center" });
@@ -145,7 +161,7 @@ export function UnitBrowser({
 	return (
 		<Command
 			shouldFilter={false}
-			defaultValue={chosen}
+			defaultValue={shownRecent.length > 0 ? undefined : chosen}
 			className={cn("rounded-none bg-transparent", className)}
 			onKeyDown={({ key }) => {
 				if (key === "Backspace" && !query) openArmy();
@@ -220,6 +236,7 @@ export function UnitBrowser({
 					list={list}
 					lists={lists}
 					chosen={chosen}
+					recent={shownRecent}
 					inFight={inFight}
 					onOpenArmy={openArmy}
 					onOpenList={(id) => open({ list: id })}
@@ -234,7 +251,7 @@ export function UnitBrowser({
 							),
 						)
 					}
-					onSelectImported={onSelect}
+					onSelectReady={onSelect}
 				/>
 			</CommandList>
 		</Command>
@@ -249,13 +266,15 @@ interface ChoicesProps {
 	list?: StoredList;
 	lists: StoredList[];
 	chosen?: string;
+	/** Those of the units that the player used last that are shown here. */
+	recent: RebuiltUnit[];
 	inFight?: FightingUnit[];
 	onOpenArmy: (army: string) => void;
 	onOpenList: (id: string) => void;
 	onOpenSaved: (saved: SavedFight) => void;
 	onSelect: (unit: Unit) => void;
-	/** Called with a unit of a list, set up as the list has it, and the detachments of the list. */
-	onSelectImported: (unit: BattleUnit, detachments: BattleDetachment[]) => void;
+	/** Called with a unit that's set up already, as a list or the player had it, and the detachments of its army. */
+	onSelectReady: (unit: BattleUnit, detachments?: BattleDetachment[]) => void;
 }
 
 function Choices({
@@ -265,12 +284,13 @@ function Choices({
 	list,
 	lists,
 	chosen,
+	recent,
 	inFight,
 	onOpenArmy,
 	onOpenList,
 	onOpenSaved,
 	onSelect,
-	onSelectImported,
+	onSelectReady,
 }: ChoicesProps) {
 	const { data: catalogue, isError, retry } = useCatalogue();
 	const datasheets = useDatasheets();
@@ -307,9 +327,19 @@ function Choices({
 			(query ? matchesName(fight.name, query) : isSavedShown) &&
 			canRebuild(fight, datasheets),
 	);
-	const ownUnits = (fighting.length > 0 || saved.length > 0) && (
+	const ownUnits = [fighting, recent, saved].some(
+		({ length }) => length > 0,
+	) && (
 		<>
 			{fighting.length > 0 && <FightingUnits units={fighting} />}
+			{recent.length > 0 && (
+				<RecentUnits
+					side={side}
+					units={recent}
+					onSelect={onSelectReady}
+					onOpenSaved={onOpenSaved}
+				/>
+			)}
 			{saved.length > 0 && (
 				<SavedUnits
 					title={`Saved ${side}s`}
@@ -333,7 +363,7 @@ function Choices({
 		return (
 			<>
 				{ownUnits}
-				<ListUnits list={list} query={query} onSelect={onSelectImported} />
+				<ListUnits list={list} query={query} onSelect={onSelectReady} />
 				{query && groups(searchUnits(units, query, list.army), list.army)}
 			</>
 		);
@@ -563,17 +593,97 @@ function FightingUnits({ units }: { units: FightingUnit[] }) {
 	return (
 		<Columns title="In this fight">
 			{units.map(({ name, points, onSelect }) => (
-				<CommandItem
+				<ReadyUnit
 					key={name}
 					value={`again ${name}`}
+					name={name}
+					points={points}
 					onSelect={onSelect}
-					className="break-inside-avoid items-baseline justify-between gap-4"
-				>
-					<span className="min-w-0 wrap-break-word">{name}</span>
-					<span className="text-muted-foreground">{points}</span>
-				</CommandItem>
+				/>
 			))}
 		</Columns>
+	);
+}
+
+interface RecentUnitsProps {
+	side: Side;
+	units: RebuiltUnit[];
+	onSelect: (unit: BattleUnit, detachments?: BattleDetachment[]) => void;
+	onOpenSaved: (saved: SavedFight) => void;
+}
+
+/**
+ * The units that the player used last, as they had them. Saved ones have the names that the player gave them, and open
+ * as they were saved. Those with the same name say which army they're from.
+ */
+function RecentUnits({ side, units, onSelect, onOpenSaved }: RecentUnitsProps) {
+	const getName = ({ unit, saved }: RebuiltUnit) =>
+		saved?.name ?? getUnitName(unit);
+	const names = units.map(getName);
+	return (
+		<Columns title={`Recent ${side}s`}>
+			{units.map((recent, index) => {
+				const { key, unit, detachments, saved } = recent;
+				const name = getName(recent);
+				return (
+					<ReadyUnit
+						key={key}
+						value={`recent ${key}`}
+						name={name}
+						mark={saved && <SavedMark side={side} className="ml-1.5" />}
+						army={
+							names.some((other, place) => other === name && place !== index)
+								? unit.army
+								: undefined
+						}
+						points={getPoints(unit)}
+						onSelect={() => {
+							if (saved) return onOpenSaved(saved);
+							// An army without any keeps those that it has in the fight.
+							onSelect(unit, detachments.length > 0 ? detachments : undefined);
+						}}
+					/>
+				);
+			})}
+		</Columns>
+	);
+}
+
+interface ReadyUnitProps {
+	value: string;
+	name: string;
+	/** What comes after the name, such as the mark of a saved unit. */
+	mark?: ReactNode;
+	/** Shown below the name, if it takes that to tell the unit from another one. */
+	army?: string;
+	points: number | null;
+	onSelect: () => void;
+}
+
+/** A unit that's set up already, with what it costs that way. */
+function ReadyUnit({
+	value,
+	name,
+	mark,
+	army,
+	points,
+	onSelect,
+}: ReadyUnitProps) {
+	return (
+		<CommandItem
+			value={value}
+			onSelect={onSelect}
+			className="break-inside-avoid items-baseline justify-between gap-4"
+		>
+			<span className="min-w-0 wrap-break-word">
+				{name}
+				{mark}
+				{army && (
+					<span className="block text-xs text-muted-foreground">{army}</span>
+				)}
+			</span>
+			<span className="text-muted-foreground">{points}</span>
+		</CommandItem>
 	);
 }
 

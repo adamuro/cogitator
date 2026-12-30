@@ -1,11 +1,15 @@
+import type { Locator, Page } from "@playwright/test";
 import { EXAMPLE_IDS } from "@/battle/example";
+import { addSavedFight } from "@/battle/saved";
 import {
 	encodeFight,
 	getFightAddress,
 	getFightPath,
 	type SharedFight,
 } from "@/battle/share";
+import type { Side } from "@/battle/types";
 import { SITE_TITLE } from "@/lib/site";
+import { SAVED_KEY } from "@/lib/storage";
 import {
 	breakFight,
 	chooseUnit,
@@ -395,6 +399,146 @@ test("the best attackers of an army are ranked, and one takes the attacker's pla
 
 	await expect(ranking).toBeHidden();
 	await expect(getFight(page)).toHaveText("Redemptor Dreadnought vs Nobz");
+});
+
+/** The units that the player used last on a side, where they choose one. */
+function getRecent(page: Page, side: Side): Locator {
+	return page
+		.getByRole("group", { name: `Recent ${side}s` })
+		.getByRole("option");
+}
+
+test("the units used last come first when the player changes one, set up as they were", async ({
+	page,
+}) => {
+	const recent = getRecent(page, "attacker");
+	const slain = getFigure(page, "models slain on average");
+	/** Puts another unit in the place of the attacker. */
+	const change = async (from: string, to: Locator) => {
+		await showPanel(page, "attacker");
+		await page.getByRole("button", { name: from, exact: true }).click();
+		await to.click();
+		await expect(getWindow(page, "Choose the attacker")).toBeHidden();
+	};
+	await openFight(page);
+	const before = await read(slain);
+	await showPanel(page, "attacker");
+	await page.getByRole("button", { name: "More Hellblaster" }).click();
+	await expect(slain).not.toHaveText(before);
+	const changed = await read(slain);
+	await change(
+		"Hellblaster Squad",
+		page.getByRole("option", { name: "Redemptor Dreadnought" }),
+	);
+	await expect(getFight(page)).toHaveText("Redemptor Dreadnought vs Nobz");
+
+	// They're still there the next time.
+	await page.reload();
+	await expect(getFigure(page, "destroyed")).toBeVisible();
+	await change("Redemptor Dreadnought", recent);
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+	await expect(slain).toHaveText(changed);
+	await page
+		.getByRole("button", { name: "Hellblaster Squad", exact: true })
+		.click();
+	await expect(recent).toHaveText([/^Redemptor Dreadnought\d+$/]);
+});
+
+test("the units used last also come before the armies, each on their side", async ({
+	page,
+}) => {
+	await openFight(page);
+	await goBack(page);
+	await page.getByRole("option", { name: "Boyz" }).click();
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Boyz");
+	await goBack(page);
+	await page.getByRole("button", { name: "Orks, back to all armies" }).click();
+	await expect(getRecent(page, "defender")).toHaveText([/^Nobz\d+$/]);
+	await expect(getRecent(page, "attacker")).toHaveCount(0);
+
+	// A search looks for units in all books, which has them where they belong.
+	const search = page.getByPlaceholder("Search units");
+	await search.fill("nob");
+	await expect(page.getByRole("option", { name: "Nobz" })).toHaveCount(1);
+	await search.clear();
+	await getRecent(page, "defender").click();
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+});
+
+test("a saved unit has its name among the units used last, and opens as it was saved", async ({
+	page,
+}) => {
+	const settings = page.locator("#defender-details");
+	const inCover = settings.getByRole("button", { name: "In cover" });
+	/** What the card about the situation says while it's closed, as it is for a new unit. */
+	const said = settings.getByRole("listitem").filter({ hasText: "In cover" });
+	const recent = getRecent(page, "defender");
+	await openFight(page);
+	await showPanel(page, "defender");
+	await settings.getByRole("button", { name: "Situation" }).click();
+	await inCover.click();
+	await settings.getByRole("button", { name: "Saved defenders" }).click();
+	await page.getByRole("button", { name: "Save this defender" }).click();
+	const toast = page.getByRole("status");
+	await toast.getByRole("button", { name: "Rename" }).click();
+	await toast.getByRole("textbox", { name: "Name" }).fill("Krumpers");
+	await page.keyboard.press("Enter");
+	await expect(toast.getByRole("textbox")).toBeHidden();
+
+	// What's true of one fight doesn't make it another unit.
+	await inCover.click();
+	await settings.getByRole("button", { name: "Nobz", exact: true }).click();
+	await page.getByRole("option", { name: "Boyz" }).click();
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Boyz");
+	await expect(said).toHaveCount(0);
+	await settings.getByRole("button", { name: "Boyz", exact: true }).click();
+	await expect(recent).toHaveText([/^Krumpers\(saved\)\d+$/]);
+	await recent.click();
+	await expect(getFight(page)).toHaveText("Hellblaster Squad vs Nobz");
+	await expect(said).toBeVisible();
+});
+
+test("saved units keep their names if they have to do without their stratagems", async ({
+	page,
+}) => {
+	// An update did away with that of the defender, and with that of the second attacker.
+	const saved = addSavedFight(
+		addSavedFight([], "Krumpers", {
+			v: 1,
+			u: [null, ["nobz"]],
+			g: [null, "gone"],
+		}),
+		"Plasma for days",
+		{ v: 1, u: [[EXAMPLE_IDS.attacker], null], g: ["gone", null] },
+	);
+	await page.addInitScript(([key, units]) => localStorage.setItem(key, units), [
+		SAVED_KEY,
+		JSON.stringify(saved),
+	] as const);
+	await openApp(page);
+	await chooseUnit(page, "Space Marines", "Redemptor Dreadnought");
+	await page.getByRole("option", { name: "Krumpers" }).click();
+	await expect(getFight(page)).toHaveText("Redemptor Dreadnought vs Nobz");
+	await showPanel(page, "defender");
+	const defender = page.locator("#defender-details");
+	await defender.getByRole("button", { name: "Nobz", exact: true }).click();
+	await page.getByRole("option", { name: "Boyz" }).click();
+	await expect(getFight(page)).toHaveText("Redemptor Dreadnought vs Boyz");
+	await defender.getByRole("button", { name: "Boyz", exact: true }).click();
+	await expect(getRecent(page, "defender")).toHaveText([
+		/^Krumpers\(saved\)\d+$/,
+	]);
+	await page.keyboard.press("Escape");
+
+	await showPanel(page, "attacker");
+	const add = page.getByRole("button", { name: "Add an attacker" });
+	await add.click();
+	await page.getByRole("option", { name: "Plasma for days" }).click();
+	await page.getByRole("button", { name: "Remove Hellblaster Squad" }).click();
+	await add.click();
+	await expect(getRecent(page, "attacker")).toHaveText([
+		/^Plasma for days\(saved\)\d+$/,
+	]);
 });
 
 test("the settings of a unit change the result", async ({ page }) => {

@@ -172,8 +172,20 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
 		await page.getByRole("button", { name: "Save this fight" }).click();
 		await page.getByRole("button", { name: "Rename", exact: true }).click();
 	},
-	"the choice of a unit": (page) =>
-		openFromPanel(page, ATTACKER, "Choose the attacker"),
+	"the choice of a unit": async (page) => {
+		const other = lengthen("Redemptor Dreadnought");
+		const picker = getWindow(page, "Choose the attacker");
+		await openFight(page);
+		await showPanel(page, "attacker");
+		await page.getByRole("button", { name: "Saved attackers" }).click();
+		await page.getByRole("button", { name: "Save this attacker" }).click();
+		await page.getByRole("button", { name: ATTACKER }).first().click();
+		await picker.getByRole("option", { name: other }).click();
+		await expect(picker).toBeHidden();
+		// It then starts with the unit from before, which had a character and was saved.
+		await page.getByRole("button", { name: other }).first().click();
+		await expect(picker.getByText("Recent attackers")).toBeVisible();
+	},
 	"the full profile of a unit": async (page) => {
 		const profile = await openFromPanel(
 			page,

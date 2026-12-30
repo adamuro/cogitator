@@ -1,6 +1,7 @@
 "use client";
 
 import { type ComponentProps, type ReactNode, useState } from "react";
+import type { RecentUnit } from "@/battle/recent";
 import type { SavedFight } from "@/battle/saved";
 import { type Place, visit } from "@/battle/steps";
 import type { BattleDetachment, BattleUnit, Side } from "@/battle/types";
@@ -22,6 +23,8 @@ interface UnitPickerProps {
 	army?: string;
 	/** The id of the datasheet that's chosen already. */
 	chosen?: string;
+	/** The units that the player used last on that side. */
+	recent: RecentUnit[];
 	/** The units that are in the fight already, if the new one joins them rather than taking the place of one. */
 	inFight?: FightingUnit[];
 	/** Called with the chosen unit, and the detachments of the list that it's from, if it's from one. */
@@ -37,6 +40,7 @@ export function UnitPicker({
 	side,
 	army,
 	chosen,
+	recent,
 	inFight,
 	onSelect,
 	onOpenSaved,
@@ -61,6 +65,7 @@ export function UnitPicker({
 					side={side}
 					army={army}
 					chosen={chosen}
+					recent={recent}
 					inFight={inFight?.map((unit) => ({
 						...unit,
 						onSelect: () => {
@@ -87,7 +92,7 @@ export function UnitPicker({
 function Units({
 	army,
 	...props
-}: Omit<ComponentProps<typeof UnitBrowser>, "place" | "onVisit"> & {
+}: Omit<ComponentProps<typeof UnitBrowser>, "place" | "isStart" | "onVisit"> & {
 	army?: string;
 }) {
 	const [trail, setTrail] = useState(() => startTrail<Place>({ army }));
@@ -97,6 +102,7 @@ function Units({
 		<UnitBrowser
 			{...props}
 			place={trail.step}
+			isStart={trail.before.length === 0}
 			onVisit={(place, top) =>
 				setTrail(visit({ ...trail, step: { ...trail.step, top } }, place))
 			}

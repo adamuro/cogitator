@@ -13,6 +13,9 @@ export const THEME_KEY = `${STORAGE_PREFIX}theme`;
 /** Where earlier versions remembered the fight that the player could go back to, which is now forgotten on reload. */
 export const OLD_ASIDE_KEY = `${STORAGE_PREFIX}aside`;
 
+/** The units that the player used last on each side, which come first when they choose one. */
+export const RECENT_KEY = `${STORAGE_PREFIX}recent`;
+
 /** The fights, attackers and defenders that the player saved in the browser, before they signed in. */
 export const SAVED_KEY = `${STORAGE_PREFIX}saved`;
 

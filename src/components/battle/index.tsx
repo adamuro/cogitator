@@ -112,6 +112,7 @@ import {
 	useImportedLists,
 } from "@/hooks/imported-lists";
 import { usePageSteps } from "@/hooks/page-steps";
+import { useRecentUnits } from "@/hooks/recent-units";
 import {
 	SavedFightsProvider,
 	type ShownFight,
@@ -291,6 +292,10 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 		"defender",
 		described?.defender ?? null,
 	);
+	const recent = useRecentUnits(stored, {
+		attacker: lastAttacker.id,
+		defender: lastDefender.id,
+	});
 	const [storedSections, setSections] = useStoredState(
 		SECTIONS_KEY,
 		FIRST_SECTIONS,
@@ -456,6 +461,8 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 			if (side === "attacker") return showAttack(changed, saved);
 			change(side, changed);
 			changeSections(side, {});
+			// It can differ from the saved one, whose stratagem can be gone since.
+			lastDefender.set(saved.id);
 		};
 		if (attack[side] || page.isFightHidden) {
 			changeUndoably(
@@ -465,12 +472,14 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 		} else open();
 		return true;
 	};
-	/** Adds an attacker, whose settings are then in the panel, next to what all of them do. */
-	const addAttacker = (added: Battle) => {
+	/** Adds an attacker, which can be a saved one. Its settings are then in the panel, next to what all of them do. */
+	const addAttacker = (added: Battle, saved?: SavedFight) => {
 		const changed = addAttack(attacks, added);
 		setBattle(setAttacks(battle, changed.attacks));
 		setShown({ index: changed.index, isAlone: false });
 		changeSections("attacker", {});
+		// It can differ from the saved one, such as if another attacker uses its stratagem already.
+		if (saved) lastAttacker.set(saved.id);
 	};
 	const goBackToAside = () => {
 		const swapped = stored && goBack(stored, aside);
@@ -654,10 +663,11 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 			<AddAttacker
 				attacks={attacks}
 				beside={attack}
+				recent={recent.attacker}
 				onAdd={addAttacker}
 				onOpenSaved={(saved) => {
 					const opened = rebuildSaved(saved);
-					if (opened) addAttacker(opened);
+					if (opened) addAttacker(opened, saved);
 				}}
 			/>
 		</div>
@@ -930,6 +940,7 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 									side="attacker"
 									unit={attacker}
 									saved={getSavedUnitsProps("attacker", shownAttacker)}
+									recent={recent.attacker}
 									onChange={(unit, detachments) =>
 										changeUnit("attacker", unit, detachments)
 									}
@@ -983,6 +994,7 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 									side="defender"
 									unit={defender}
 									saved={getSavedUnitsProps("defender", shownDefender)}
+									recent={recent.defender}
 									onChange={(unit, detachments) =>
 										changeUnit("defender", unit, detachments)
 									}
@@ -1135,6 +1147,7 @@ function Simulator({ link: given, opened, providers }: BattleSimulatorProps) {
 						place={page.step}
 						onVisit={page.visit}
 						chosen={chosen}
+						recent={recent[choosing]}
 						onSelect={(unit, detachments) => {
 							const isChosen = chosen && getDatasheet(unit) === chosen;
 							// Units of a list are set up in their own way.

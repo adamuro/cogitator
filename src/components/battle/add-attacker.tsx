@@ -5,6 +5,7 @@ import {
 	MAX_ATTACKERS,
 } from "@/battle/attackers";
 import { getPoints } from "@/battle/points";
+import type { RecentUnit } from "@/battle/recent";
 import type { SavedFight } from "@/battle/saved";
 import { organiseAsList } from "@/battle/sides";
 import type { Battle } from "@/battle/types";
@@ -16,6 +17,8 @@ interface AddAttackerProps {
 	attacks: Battle[];
 	/** The one whose settings are on show, whose army the new one is in. */
 	beside: Battle;
+	/** The attackers that the player used last. */
+	recent: RecentUnit[];
 	onAdd: (attack: Battle) => void;
 	/** Called with the attacker that the player saved earlier and chose now. */
 	onOpenSaved: (saved: SavedFight) => void;
@@ -29,6 +32,7 @@ interface AddAttackerProps {
 export function AddAttacker({
 	attacks,
 	beside,
+	recent,
 	onAdd,
 	onOpenSaved,
 	className,
@@ -40,6 +44,7 @@ export function AddAttacker({
 			title="Add an attacker"
 			side="attacker"
 			army={beside.attacker?.army}
+			recent={recent}
 			inFight={listCopyable(attacks).map(({ name, attack }) => ({
 				name,
 				points: attack.attacker && getPoints(attack.attacker),
@@ -47,7 +52,7 @@ export function AddAttacker({
 			}))}
 			onSelect={(unit, detachments) => {
 				const attack = createAttack(unit, beside);
-				// A unit from a list comes with the detachments of the list.
+				// A unit from a list comes with the detachments of the list, and a recent one with those that it had.
 				onAdd(
 					detachments
 						? organiseAsList(attack, "attacker", detachments)
