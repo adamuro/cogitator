@@ -13,6 +13,7 @@ What changed in Cogitator, newest first. Each line links to the commits that mad
 - An imported list no longer gets the rule of a detachment that only its name mentions. ([aeab37a])
 - An address that has no page leads to one that says so, with a way to Cogitator. ([aeab37a])
 - On tablets, windows such as My lists no longer touch the edges of the screen. ([aeab37a])
+- When you signed in on a browser, and from which IP address, is deleted once that sign-in has run out. Before, it stayed for as long as your account.
 - For developers: a small library draws the QR codes, so run `npm install` after you pull. ([8f9a200])
 - For developers: the browser tests find windows that touch the edge of the screen. ([aeab37a])
 - For developers: the nicknames that the search knows are in `src/catalogue/nicknames.ts`, one line for each.

@@ -49,6 +49,17 @@
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/matchups.webp" alt="Matchups: every unit of an Ork list, each with the three units of a Space Marine list that do the most to it"></td>
+    <td width="50%"><img src="docs/images/best-units.webp" alt="Best units against a Land Raider: the three best of every army, by the points that it takes to destroy one"></td>
+  </tr>
+  <tr>
+    <td>Your list against theirs: what does the most to each of their units.</td>
+    <td>The units of every army that destroy a Land Raider with the fewest points.</td>
+  </tr>
+</table>
+
 ![An imported army list: each unit with its ranged and melee weapons, its enhancement and its points](docs/images/imported-list.webp)
 
 ## How it works

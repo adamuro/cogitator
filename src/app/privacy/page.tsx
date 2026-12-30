@@ -139,7 +139,8 @@ export default function Privacy() {
 				<p>
 					Your account and what's in it stay until you delete them. You stay
 					signed in until you sign out, or for {SIGNED_IN_DAYS} days after your
-					last visit.
+					last visit. Signing out deletes that sign-in, with its IP address. One
+					that has run out is deleted the next time that a player signs in.
 				</p>
 			</TextSection>
 

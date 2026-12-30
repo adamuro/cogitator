@@ -2,6 +2,8 @@ import "server-only";
 
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { lt, sql } from "drizzle-orm";
+import { after } from "next/server";
 
 import { env } from "@/env";
 import { SIGNED_IN_DAYS } from "@/lib/sign-in";
@@ -57,6 +59,14 @@ function createAuth() {
 			// Most visits then only read the signed cookie, without asking the database.
 			cookieCache: { enabled: true, maxAge: 5 * 60 },
 		},
+		databaseHooks: {
+			session: {
+				create: {
+					// The player doesn't wait for it, and is signed in even if it fails.
+					after: async () => after(deleteExpiredSessions),
+				},
+			},
+		},
 		// The fights that the account saved go with it.
 		user: { deleteUser: { enabled: true } },
 		account: {
@@ -66,4 +76,13 @@ function createAuth() {
 		// A player who couldn't sign in goes back to the app, which tells them why, instead of to a page of Better Auth.
 		onAPIError: { errorURL: "/" },
 	});
+}
+
+/**
+ * Deletes the sign-ins of all players that have run out, each time that one of them signs in. Better Auth only does so
+ * when a browser comes back with one, but browsers forget them by then, so their IP addresses would stay for good. The
+ * time is the database's, so that a computer with a wrong clock doesn't delete those that are still valid.
+ */
+async function deleteExpiredSessions() {
+	await db.delete(sessions).where(lt(sessions.expiresAt, sql`now()`));
 }

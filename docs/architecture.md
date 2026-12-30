@@ -131,7 +131,7 @@ Until a fight or a list is on show, a turning cog says that it's loading ([worki
 
 If the app crashes, a page with Report a bug takes its place ([failsafe.tsx](../src/components/battle/failsafe.tsx)). The report has the error, where in the built files it happened, and the link to the fight that the browser remembers, which shows the same crash.
 
-Saved fights, attackers and defenders are kept the same way as links. Without an account they're in the browser. With one, they go through tRPC ([src/server/api/routers/fights.ts](../src/server/api/routers/fights.ts)) to PostgreSQL ([src/server/db/schema.ts](../src/server/db/schema.ts)). Better Auth signs players in with Google or Discord ([src/server/auth.ts](../src/server/auth.ts)), and is off without their credentials.
+Saved fights, attackers and defenders are kept the same way as links. Without an account they're in the browser. With one, they go through tRPC ([src/server/api/routers/fights.ts](../src/server/api/routers/fights.ts)) to PostgreSQL ([src/server/db/schema.ts](../src/server/db/schema.ts)). Better Auth signs players in with Google or Discord ([src/server/auth.ts](../src/server/auth.ts)), and is off without their credentials. Each new sign-in deletes those of all players that have run out.
 
 ## Pages
 
